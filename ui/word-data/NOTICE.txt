@@ -1,0 +1,5 @@
+Word lists for Moon's Wordle
+Source: FrequencyWords, 2018 English, French and Portuguese 50k frequency lists, compiled by Hermit Dave from OpenSubtitles.
+Source repository: https://github.com/hermitdave/FrequencyWords
+Data license: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/
+Changes: retained alphabetic words of 4 to 8 letters after NFD accent removal, excluded selected explicit terms, removed normalized duplicates, split by language and length, and selected the most frequent eligible entries as answer candidates. This derived dictionary data is distributed under CC BY-SA 4.0. The separate technology terms were curated for Moon.

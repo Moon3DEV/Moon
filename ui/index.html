@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{name}</title><link rel="stylesheet" href="moon.css">
+</head>
+<body>
+  <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="crescent" viewBox="0 0 24 24"><path d="M20.8 13.3A8.7 8.7 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></symbol>
+    <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.4"/><path d="M12 10v4l3 1.4M10 2.5h4M12 3v3"/></symbol>
+    <symbol id="notes" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h5"/></symbol>
+    <symbol id="ask" viewBox="0 0 24 24"><path d="M20 11.5c0 4.2-3.8 7.5-8.4 7.5H9l-4.3 2 .9-4.4A7 7 0 0 1 3.5 11c0-4 3.7-7 8.3-7S20 7.2 20 11.5Z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m7 14 5-5 5 5"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v8M7.2 5.8a8 8 0 1 0 9.6 0"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M6 5v14m12-14L8 12l10 7Z" fill="currentColor"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7Z" fill="currentColor"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z" fill="currentColor"/></symbol>
+  </svg>
+  <main id="pill" data-mode="idle" aria-label="{name} desktop companion">
+    <button id="compact" class="layer" aria-label="Open {name}"><svg class="moon-mark"><use href="#crescent"/></svg><span class="divider"></span><span id="voice-meter" role="img" aria-label="Microphone listening"><i></i><i></i><i></i><i></i><i></i></span><span id="clock"></span></button>
+    <button id="toast" class="layer" aria-label="Open {name} timer" inert><span class="toast-badge"><svg><use href="#timer"/></svg></span><span><strong id="alert-title"></strong><small id="alert-detail"></small></span></button>
+    <div id="expanded" class="layer" inert>
+      <header><span class="identity"><svg class="moon-mark"><use href="#crescent"/></svg>{name}</span>
+        <div class="window-actions"><button id="close" title="Collapse {name} (Esc)" aria-label="Collapse {name}"><svg><use href="#down"/></svg></button><button id="quit" title="Quit {name}" aria-label="Quit {name}"><svg><use href="#power"/></svg></button></div>
+      </header>
+      <nav role="tablist" aria-label="{name} tools">
+        <button role="tab" id="t-music" aria-controls="p-music" aria-selected="true"><svg><use href="#music"/></svg>Music</button>
+        <button role="tab" id="t-timer" aria-controls="p-timer" aria-selected="false" tabindex="-1"><svg><use href="#timer"/></svg>Timer</button>
+        <button role="tab" id="t-notes" aria-controls="p-notes" aria-selected="false" tabindex="-1"><svg><use href="#notes"/></svg>Notes</button>
+        <button role="tab" id="t-ask" aria-controls="p-ask" aria-selected="false" tabindex="-1"><svg><use href="#ask"/></svg>Ask</button>
+        <button role="tab" id="t-chess" aria-controls="p-chess">Chess</button><button role="tab" id="t-calculator" aria-controls="p-calculator">Calculator</button>
+      </nav>
+      <section role="tabpanel" id="p-music" aria-labelledby="t-music">
+        <div class="track"><div class="track-head"><div class="record" aria-hidden="true"></div><div class="track-info"><h1>No track playing</h1><p>Waiting for playback</p></div></div>
+          <div class="track-time" hidden><span id="elapsed"></span><progress id="song-progress" aria-label="Playback progress"></progress><span id="total"></span></div>
+          <div class="transport"><button disabled aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-4-3 4 3-4 3M3 18h3c2 0 4-2 5-4m2-4c2-3 3-4 5-4h3m-4-3 4 3-4 3"/></svg></button><button disabled aria-label="Previous track"><svg><use href="#back"/></svg></button><button class="play-disc" disabled aria-label="Play"><svg><use href="#play"/></svg></button><button disabled aria-label="Next track"><svg><use href="#next"/></svg></button><button disabled aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 8m0 5v-6h-6"/></svg></button></div>
+        </div>
+      </section>
+      <section role="tabpanel" id="p-timer" aria-labelledby="t-timer" hidden>
+        <div class="timer-row"><div><small>Countdown</small><output id="count" role="timer" aria-live="off">00:00</output></div>
+          <div class="presets"><button data-min="5">5 min</button><button data-min="10">10 min</button><button data-min="25">25 min</button><button id="stop" disabled>Stop</button></div></div>
+      </section>
+      <section role="tabpanel" id="p-notes" aria-labelledby="t-notes" hidden>
+        <form id="note-form"><label class="sr" for="note">New session note</label><input id="note" placeholder="Write a session note…" maxlength="300" required><button>Add</button></form>
+        <p id="notes-empty">Notes stay here until you quit {name}.</p><ul id="note-list" aria-label="Session notes"></ul>
+      </section>
+      <section role="tabpanel" id="p-ask" aria-labelledby="t-ask" hidden>
+        <button type="button" id="avatar" aria-label="Turn {name}’s avatar" title="Turn {name}"><span></span></button><div id="transcript" aria-live="polite"><div id="greeting"><div class="orbit" aria-hidden="true"><svg><use href="#crescent"/></svg></div><p class="intro" id="personality"></p><small>Ask me the time, check your timer, or connect a local AI.</small></div></div>
+        <div id="now"></div><form id="chat-form"><button type="button" id="capture" title="Attach a primary-screen snapshot" aria-label="Attach screen"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8"/></svg></button><textarea rows="1" id="question" placeholder="Message {name}…" maxlength="1800" aria-label="Message {name}"></textarea><button type="button" id="mic" aria-label="Start hands-free conversation" title="Start hands-free conversation"></button><button id="send">Send</button></form>
+        <button hidden id="screen-preview" title="Remove screen attachment"><img alt="Attached screen preview"> Remove</button><div class="chat-meta"><span id="status" role="status">On-device basics</span></div>
+      </section>
+      <section role="tabpanel" id="p-chess" hidden><div class="chess-tools"><button id="chess-play" aria-pressed="true">Play</button><button id="chess-puzzles" aria-pressed="false">Puzzles</button><button id="chess-undo" title="Take back your last move">Undo</button><select id="mate-depth" aria-label="Puzzle difficulty" hidden><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div><div id="chessboard"></div><div id="chess-footer"><span id="chess-status"></span><button id="reset-chess">New game</button></div></section>
+      <section role="tabpanel" id="p-calculator" aria-labelledby="t-calculator" hidden><form id="calc-form"><input id="expression" aria-label="Arithmetic expression" placeholder="(12 + 8) × 3" maxlength="160"><button>Calculate</button></form><output id="calc-result" aria-live="polite"></output><svg id="math-graph" role="img" style="display:none"></svg><div id="calc-keys" aria-label="Calculator keypad"></div></section>
+      <dialog id="settings" aria-labelledby="settings-title"><header><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.4 15.2A8.8 8.8 0 0 1 8.8 3.6 8.8 8.8 0 1 0 20.4 15.2Z"/></svg><strong id="settings-title">Control panel</strong></header>
+        <div class="settings-nav" aria-label="Settings sections"><button data-section="frames" aria-pressed="true">Island</button><button data-section="ai" aria-pressed="false">AI &amp; usage</button><button data-section="access" aria-pressed="false">Permissions</button></div>
+        <div class="settings-body"><div id="settings-frames"><h2>Personalization</h2><label>Assistant name <input id="display-name" maxlength="28" placeholder="{name}"></label>
+<label>Movement <select id="movement"><option value="horizontal">Horizontal</option><option value="free">Free</option></select></label><button id="center-island">Center on this display</button>
+<h2>Desktop agent</h2><label>Dry run · preview actions without input<input id="agent-dry" type="checkbox"></label><label>Trusted apps for approved actions <input id="agent-trusted" placeholder="Exact app names, separated by commas"></label><button id="agent-demo">Try Discord dry run</button><button id="agent-history">Step history</button><button id="agent-clear">Clear step history</button>
+<details id="agent-cursor-settings"><summary>Cursor and click trail</summary><label>Cursor style <select id="agent-cursor-style"><option value="arrow">Arrow</option><option value="dot">Dot</option><option value="ring">Ring</option></select></label><label>Cursor size <input id="agent-cursor-size" type="range" min="16" max="64" step="2"></label><label>Cursor glow<input id="agent-cursor-glow" type="checkbox"></label><label>Show action labels<input id="agent-cursor-tag" type="checkbox"></label><label>Marker fade <select id="agent-marker-fade"><option value="1000">1 second</option><option value="2000">2 seconds</option><option value="4000">4 seconds</option><option value="6000">6 seconds</option><option value="8000">8 seconds</option><option value="10000">10 seconds</option><option value="0">Until task ends</option></select></label><label>Always show click markers<input id="agent-show-markers" type="checkbox"></label><label>Reduced motion<input id="agent-reduced-motion" type="checkbox"></label><label>Save local screenshots in history<input id="agent-save-screenshots" type="checkbox"></label></details>
+<h2>Voice and screen</h2><label>Microphone <select id="input-device" aria-label="Recording input"><option value="-1">Windows default input</option></select></label>
+<label>Share primary screen with Claude every 15 seconds during a requested watch (up to 5 minutes, billed to your key)<input type="checkbox" id="watch-enabled"></label>
+<h2>Memory and defaults</h2><label>Email inbox <select id="mail-provider"><option value="gmail">Gmail</option><option value="outlook">Outlook.com</option></select></label>
+<label>Saved facts · edit or delete a line <textarea id="remember-fact" maxlength="2000" rows="2"></textarea></label><h2>Coding workspace</h2><label>Coding assistant <select id="coding-agent"><option>Codex</option><option>Claude Code</option></select></label>
+<label>Coding project folder <input id="coding-folder" placeholder="Full folder path"></label>
+<details id="reminder-settings"><summary>Dated reminders</summary><form id="reminder-form"><input id="when" aria-label="Reminder date and time" type="datetime-local" required><input id="reminder-text" placeholder="Reminder" aria-label="Reminder" maxlength="240" required><button>Add</button></form><ul id="reminders"></ul></details><h2>Frames</h2>
+        <label>Music frame <select id="music-mode"><option value="manual">Manual · ask for Music</option><option value="auto">Automatic · when playback starts</option></select></label><small id="music-help"></small>
+        <div id="frame-links" aria-label="Open a frame"></div>
+        </div><div id="settings-ai" hidden><h2>Claude API usage</h2><div class="usage-grid"><div><small>Input tokens</small><strong id="usage-in">—</strong></div><div><small>Output tokens</small><strong id="usage-out">—</strong></div><div><small>Estimated spend</small><strong id="usage-cost">—</strong></div></div><div id="usage-chart" aria-label="Tokens and estimated spend by model"></div><p id="usage-note"></p><h2>Model connection</h2><label>Chat provider <select id="provider"><option value="device">On-device / Ollama</option><option value="claude">Claude API</option><option value="code">Claude Code</option></select></label>
+        <div id="code-options" hidden><button id="connect-code">Connect Claude Code</button> <small id="code-status" role="status"></small></div><div id="claude-options" hidden><label>Anthropic API key <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></label>
+        <button type="button" id="save-key">Save key</button> <button type="button" id="replace-key" hidden>Replace key</button> <button type="button" id="forget-key" hidden>Forget key</button> <small id="key-state" role="status"></small>
+        <button id="load-models" type="button">Load my models</button><select id="api-models" aria-label="Available Claude models" hidden></select><label>Model ID <input id="claude-model" value="claude-haiku-4-5-20251001" maxlength="100"></label><small>Messages go to Anthropic and use your API credits.</small></div>
+        <label>Local Ollama model <input id="model" placeholder="Exact installed model name"></label>
+        </div><div id="settings-access" hidden><label>Permission level <select id="level"><option>Lockdown</option><option>Guarded</option><option>Trusted</option></select></label>
+        <p>Trusted remembers enabled actions, including sending messages and attachments to Claude. Guarded asks each time. Lockdown blocks desktop actions.</p><div id="switches"></div>
+        <details><summary>Action history &amp; policy preview</summary><select id="kind"></select><button id="preview">Test policy</button><p id="result"></p><ol id="history"></ol></details></div></div>
+        <footer><span id="quit-slot"></span><button id="done">Done</button></footer>
+      </dialog>
+      <dialog id="confirm"><strong id="prompt"></strong><p id="detail"></p><button id="deny">Cancel</button><button id="allow">Allow once</button></dialog>
+    </div>
+  </main>
+  <div class="sr" role="status" id="announce"></div>
+  <script src="motion.js"></script><script src="brand.js"></script><script src="personality.js"></script><script src="moon.js"></script><script src="playback.js"></script><script src="sophia.js"></script><script src="buddy-control.js"></script><script src="frames.js"></script>
+<script src="segments.js"></script><script src="island.js"></script><script src="conversation.js"></script><script src="jobs.js"></script><script type="module" src="chess.js"></script><script src="extras.js"></script><script src="calculator.js"></script><script src="pictures.js"></script><script src="intent.js"></script><script src="desktop-assist.js"></script><script src="context.js"></script><script src="memory.js"></script><script src="screen-items.js"></script><script src="agent.js"></script><script src="agent-demo.js"></script><script src="skills.js"></script><script src="word-engine.js"></script><script src="wordle.js"></script><script src="requests.js"></script></body></html>

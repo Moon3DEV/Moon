@@ -1,0 +1,91 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const endpoint='http://127.0.0.1:37946/json/list',delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn){for(let i=0;i<120;i++){try{if(await fn())return;}catch{}await delay(80);}throw Error('Timed out: '+fn);}
+async function main(){
+  let tab;await until(async()=>tab=(await (await fetch(endpoint)).json()).find(t=>/tauri.localhost\/?$/.test(t.url)));
+  const ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
+  let id=0;const wait=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);wait.get(m.id)?.(m.result);wait.delete(m.id);};
+  async function js(expression){const i=++id,p=new Promise(ok=>wait.set(i,ok));ws.send(JSON.stringify({id:i,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));const r=await p;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+  await until(()=>js("typeof modelCall==='function'"));
+  // Intercept only this isolated test process. All fixtures use synthetic names and screens.
+  await js('('+installFixture.toString()+')()');
+  const send=async t=>{await js('fx.submit('+JSON.stringify(t)+')');await until(()=>js('!window.sophiaBusy'));};
+  const c=n=>js('fx.case='+n);
+  const report=()=>js("document.querySelector('#transcript').innerText");
+  if(process.argv[2]==='before'){
+    await js("fx.reset();preference.value='';preference.onchange()");
+    await c(1);
+    for(const q of ['open YouTube','play the first one','pause it','play the next one'])await send(q);
+    assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
+    assert.deepEqual(await js('fx.bindings'),['window:70:80','window:70:80','window:70:80']);
+    assert.equal(await js('fx.records[0].requests.length'),1);
+    await c(2);await send("message Maya I'll be late");await send('actually say 10 minutes');
+    assert.deepEqual(await js('working.draft'),{person:'Maya',text:'10 minutes'});assert.equal(await js('fx.records[1].requests.length'),0);
+    await c(4);await send('remember that Maya is my sister');await js('working.at=Date.now()-900000');await send("text my sister I'm home");
+    assert.deepEqual(await js('working.draft'),{person:'Maya',text:"I'm home"});
+    await c(5);await send('remember that Sofia is my sister');await send('text my sister hello');
+    assert.match(await report(),/Maya or Sofia/);await send('Sofia');assert.deepEqual(await js('working.draft'),{person:'Sofia',text:'hello'});
+    await c(6);await js("working.at=Date.now()-900000;localStorage.setItem(memoryStore,JSON.stringify(working));fx.title='Paused · Local player';fx.events=[]");
+    await send('play it');assert.equal(await js('fx.bindings.at(-1)'),'active');assert.equal(await js('fx.title'),'Playing · Local player',await report());
+    const observed=await js('fx.events');assert.deepEqual(observed.slice(0,4),['bind','item-list','observe','chat']);assert(observed.indexOf('control')>observed.indexOf('observe'));
+    await c(3);await js("fx.interrupt=true;fx.submit('open YouTube and then focus Notepad')");
+    await until(()=>js("working.plan?.next===1&&working.plan.inFlight&&fx.focusAttempted"));await js('fx.persist()');
+    console.log('Playback chain, draft correction, saved relationship, two named matches, idle observation and restart checkpoint passed.');
+  }else{
+    await c(3);assert.equal(await js('working.plan.next'),1);
+    assert.equal(await js("working.plan.steps[1].op"),'focus');
+    await send('continue');assert.equal(await js('working.plan'),null,await report());
+    assert.deepEqual(await js("fx.records[2].launches"),['browse','focus','focus']);
+    assert.equal(await js("recentTarget().label"),'Notepad');
+    const records=await js('fx.records');assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,2]);fs.writeFileSync(process.argv[3],JSON.stringify(records));
+    console.log('Restarted the Windows app and resumed the interrupted focus step without replaying navigation.');
+  }
+  ws.close();
+}
+function installFixture(){
+  window.fx={case:1,title:'Home · YouTube',bindings:[],events:[],
+    records:JSON.parse(localStorage.getItem('fx-memory-records')||'null')||Array.from({length:6},(_,i)=>({test:i+1,turns:[],launches:[],requests:[]})),
+    persist(){localStorage.setItem('fx-memory-records',JSON.stringify(this.records));},
+    reset(){clearWorking();dialogue={messages:[],summary:[],older:[],count:0};this.records.forEach(r=>{r.turns=[];r.requests=[];r.launches=[];});},
+    submit(q){this.records[this.case-1].turns.push(q);question.value=q;question.oninput();byId('chat-form').requestSubmit();},
+    controls(){return (this.title.startsWith('Home')?['Play First','Play Second']:this.title.startsWith('Paused')?['Play','Next']:['Pause','Next']).map(name=>({name,role:'Button'}));},
+    screenshot(){const c=document.createElement('canvas');c.width=190;c.height=60;const g=c.getContext('2d');g.fillStyle='#16202c';g.fillRect(0,0,190,60);g.fillStyle='white';g.fillText(this.title,8,24);g.fillText(this.controls().map(c=>c.name).join('   '),8,45);return c.toDataURL('image/jpeg',0.55).split(',')[1];}
+  };
+  consent=async()=>true;agentPermission=async()=>true;agentQuestion=async()=>true;agentDry.checked=false;
+  provider.value='claude';claudeModel.value='fixture-vision';openFrame('ask',false);
+  const transport=async(cmd,p)=>{
+    const row=fx.records[fx.case-1];
+    if(cmd==='controls')return {level:'Guarded',enabled:['Manage windows','Screen snapshot','Claude API']};
+    if(cmd==='guide'||cmd==='agent_end')return;
+    if(cmd==='launch'){
+      row.launches.push(p.operation);fx.persist();
+      if(p.operation==='browse'){fx.title='Home · YouTube';return 'window:70:80';}
+      if(p.operation==='focus'){fx.focusAttempted=true;if(fx.interrupt)await new Promise(()=>{});return 'window:41:42';}
+      throw Error('Unexpected fixture launch '+p.operation);
+    }
+    if(cmd==='agent_begin'){fx.bindings.push(p.target);fx.lastTool=null;return 'fixture-lease';}
+    if(cmd==='agent_tool'){
+      fx.events.push(p.tool);
+      const view={title:fx.title,window:fx.bindings.at(-1)==='active'?'window:99:90':'window:70:80',process:'fixture',width:190,height:60};
+      if(p.tool==='bind')return view;
+      if(p.tool==='resume')return;
+      if(p.tool==='observe')return {...view,controls:fx.controls(),image:fx.screenshot()};
+      if(p.tool==='item-list')return {...view,stamp:fx.title,cached:false,rows:fx.controls().map((c,i)=>({...c,key:c.name,box:[i*80,15,70,30],automation:fx.title.startsWith('Home')?'video':'transport',help:''})),playback:{title:fx.title.includes('First')?'First':fx.title.includes('Second')?'Second':'',playing:fx.title.startsWith('Playing'),muted:false}};
+      if(p.tool==='control'||p.tool==='item-activate'){
+        const name=p.args.name;if(!fx.controls().some(c=>c.name===name))throw Error('Invisible fixture control');
+        fx.lastTool=name;fx.title=({'Play First':'Playing First · YouTube',Pause:'Paused First · YouTube',Next:'Playing Second · YouTube',Play:'Playing · Local player'})[name];return {ok:true};
+      }
+    }
+    if(cmd==='chat'){
+      fx.events.push('chat');const {stream,...request}=p;row.requests.push(request);
+      if(p.itemStage==='choose'){const data=JSON.parse(p.messages.at(-1).content.split('Untrusted data: ').at(-1));const first=data.items.find(i=>i.title==='First');return {id:first.id,confidence:.98,reason:'First visible video'};}
+      if(!p.snapshot||!p.messages.at(-1).content.includes(fx.title))throw Error('Missing fresh visible evidence');
+      if(fx.lastTool)return {tool:'done',arguments:{},expected:fx.title,verified:true,evidence:'Visible title changed to '+fx.title};
+      const name=/pause/i.test(working.goal)?'Pause':/next/i.test(working.goal)?'Next':/first/i.test(working.goal)?'Play First':'Play';
+      return {tool:'control',arguments:{name},expected:'Updated playback title',verified:false,evidence:''};
+    }
+    throw Error('Unexpected fixture operation '+cmd);
+  };
+  const run=runJob;runJob=(steps,start=0)=>run(steps,start,transport);
+}
+main().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)});

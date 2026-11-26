@@ -1,0 +1,187 @@
+'use strict';
+// WebView2 stores these origin-scoped records on disk. Only the main island writes them.
+const memoryStore='sophie.session.v1',dialogStore='sophie.dialog.v1',idleLimit=600000;
+function readMemory(key,fallback){
+  try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}
+}
+function emptyWorking(){return {at:0,actions:[],entities:[],goal:'',plan:null,draft:null,choice:null,observation:null};}
+let working=readMemory(memoryStore,emptyWorking());
+let dialogue=readMemory(dialogStore,{messages:[],older:[],summary:[],count:0});
+let interpretation=null;
+function storeWorking(){
+  working.at=Date.now();
+  working.focus=targetContext;working.opened=lastOpenedTarget;working.tools=toolBatch;working.subject=subject;
+  working.pending=awaitingTarget;
+  localStorage.setItem(memoryStore,JSON.stringify(working));
+}
+function clearWorking(){
+  working=emptyWorking();targetContext=null;lastOpenedTarget=null;awaitingTarget=null;clarifiedTarget=null;
+  subject='';toolBatch={id:null,frames:[]};lastWindow='';newestSite='';interpretation=null;
+  localStorage.removeItem(memoryStore);
+}
+function expireWorking(){
+  if(working.at&&Date.now()-working.at>=idleLimit){clearWorking();return true;}return false;
+}
+if(!expireWorking()){
+  targetContext=working.focus||null;lastOpenedTarget=working.opened||null;awaitingTarget=working.pending||null;
+  lastWindow=lastOpenedTarget?.target?.startsWith('window:')?lastOpenedTarget.target:'';
+  subject=working.subject||'';toolBatch={id:null,frames:working.tools?.frames||[]};
+}
+function short(value,n){return String(value??'').slice(0,n);}
+function tokens(text){return String(text).toLowerCase().match(/[\p{L}\d]+/gu)||[];}
+function rankFacts(query){
+  const stop=new Set(['i','a','it','is','of','to','in','my','me','that','the','and','she','her','you','with','please']);
+  const keys=new Set(tokens(query).filter(k=>!stop.has(k)));
+  const facts=(localStorage.getItem('assistant-memory')||'').split('\n').filter(Boolean);
+  facts.push('My browser is Opera GX.');
+  return facts.map(f=>({f,score:tokens(f).filter(k=>keys.has(k)).length})).filter(x=>x.score)
+    .sort((a,b)=>b.score-a.score).slice(0,5).map(x=>short(x.f,110));
+}
+function rememberMessage(role,content){
+  if(typeof content!=='string'||!content.trim())return;
+  dialogue.messages.push({role,content});dialogue.count++;
+  if(dialogue.messages.length>6)dialogue.older.push(dialogue.messages.shift());
+  if(dialogue.count%10===0&&dialogue.older.length){
+    const candidates=[...dialogue.summary,...dialogue.older.map(m=>short(m.content.replace(/\s+/g,' '),160))];
+    const important=candidates.filter(t=>/\b(remember|prefer|always|instead|decided|sister|brother|draft|continue|unfinished|choose|use|will)\b/i.test(t));
+    dialogue.summary=[...new Set([...candidates.slice(-3),...important.slice(-2),candidates.at(-1)])].slice(-3);dialogue.older=[];
+  }
+  localStorage.setItem(dialogStore,JSON.stringify(dialogue));
+}
+function recordAction(action,result){
+  working.actions.push([short(action,100),short(result,140)]);working.actions=working.actions.slice(-10);storeWorking();
+}
+function entity(kind,name){
+  if(!name)return;
+  working.entities=[{kind,name:short(name,120)},...working.entities.filter(e=>e.name!==name)].slice(0,6);
+}
+function checkpoint(goal,steps,next){
+  working.goal=goal;working.plan={goal,steps:steps.map(s=>({...s})),next,inFlight:false};storeWorking();
+}
+function observeMemory(view){
+  working.observation={title:short(view.title,100),app:short(view.process,60),url:short(view.url||(view.window===targetContext?.target&&view.title===working.observation?.title?working.observation?.url:'')||'',160)};
+  entity('window',view.title);storeWorking();
+}
+function contactsFor(label){
+  const facts=(localStorage.getItem('assistant-memory')||'').split('\n');
+  if(/^(?:her|him|them)$/i.test(label)){
+    const person=working.entities.find(e=>e.kind==='person');
+    if(person)return [person.name];
+    // Only a fresh conversational reference can supply a missing person.
+    if(working.at)for(const m of [...dialogue.messages].reverse()){
+      const match=/^(?:text|message) (@?[\p{Lu}][\p{L}\d_-]*)\b/u.exec(m.content);
+      if(m.role==='user'&&match)return [match[1]];
+    }
+    return [];
+  }
+  if(!/^my /i.test(label))return [label];
+  const matches=facts.flatMap(f=>{
+    const m=/^([\p{L}\d _@.-]+?) is (my [\p{L} -]+)[.!]?$/iu.exec(f.trim());
+    if(m&&m[2].toLowerCase()===label.toLowerCase())return [m[1]];
+    const reverse=/^(my [\p{L} -]+?) is ([\p{L}\d _@-]+)[.!]?$/iu.exec(f.trim());
+    return reverse&&reverse[1].toLowerCase()===label.toLowerCase()?[reverse[2]]:[];
+  });
+  return [...new Set(matches)];
+}
+function draftIntent(text){
+  const m=/^(?:text|message)\s+(my\s+[\p{L}-]+|[\p{L}\d_@.-]+)\s+(.+)$/iu.exec(text);
+  if(!m||/^to$/i.test(m[1])||/\b(?:in|on|via|using) discord\b/i.test(text))return null;
+  const matches=contactsFor(m[1]);return {matches,label:m[1],body:m[2].replace(/^(?:saying|that)\s+/i,'')};
+}
+function understand(goal){
+  const text=requestBody(goal),draft=draftIntent(text);
+  const media=/^(?:play|pause|resume|skip)\s+(?:it|that|this|(?:the |that )?(?:next|first|second|previous) (?:one|video|track))$|^next$/i.test(text);
+  const visible=media||/\b(?:on (?:that|the) same screen|shown|showing|on my screen)\b/i.test(text);
+  const target=visible?(recentTarget()?.target||'active'):null;
+  const destination=/^(?:open|visit|focus|launch|close) (?:the |my )?([\p{L}\d ._-]{1,60})$/iu.exec(text);
+  const named=/\b(?:in|on|using) (discord|spotify|youtube|netflix|roblox)\b/i.exec(text);
+  const resolved=draft?.matches.length===1?draft.matches[0]:null;
+  const ref=media?text.replace(/^(?:play|pause|resume|skip)\s+/i,''):null;
+  const risk=/\b(?:send|message|text|buy|delete|submit|pay|install)\b/i.test(text)?'confirm':'ordinary';
+  const mentioned=ref&&/^(?:it|that|this)$/.test(ref)?working.entities.find(e=>e.kind==='media')?.name:null;
+  return {goal,target_app:named?.[1]||(draft?'Discord':target||destination?.[1]||null),target_entity:resolved||mentioned||ref,references_resolved:resolved?{[draft.label]:resolved}:target?{window:target,...(mentioned?{[ref]:mentioned}:{})}:{},risk,missing_info:draft&&draft.matches.length!==1?['recipient']:[],visible,media};
+}
+function payloadMemory(goal){
+  expireWorking();
+  const plan=working.plan;
+  const state={app:short(working.observation?.app||targetContext?.label,40),url:short(working.observation?.url,90),
+    title:short(working.observation?.title,60),goal:short(working.goal||goal,78),step:plan?plan.next+1:null,
+    plan:plan?.steps.slice(plan.next,plan.next+3).map(s=>short(s.label,30)),entities:working.entities.slice(0,3).map(e=>short(e.name,32)),
+    tools:toolContext().lastGroup,actions:working.actions.slice(-10).map(([a,r])=>[short(a,23),short(r,32)])};
+  while(JSON.stringify(state).length>1150&&state.actions.length)state.actions.shift();
+  const choice=interpretation||understand(goal);
+  return {working:state,interpretation:{goal:short(choice.goal,120),target_app:short(choice.target_app,55),target_entity:short(choice.target_entity,60),
+    references_resolved:choice.references_resolved,risk:choice.risk,missing_info:choice.missing_info},summary:dialogue.summary,facts:rankFacts(goal)};
+}
+async function modelCall(args,transport=native){
+  expireWorking();const goal=interpretation?.goal||originalTask||args.messages.at(-1).content;
+  if(!args.snapshot&&!args.itemStage){
+    const front=await transport('active_context').catch(()=>null);
+    if(front?.window)observeMemory(front);
+  }
+  const context=payloadMemory(goal);
+  const messages=[...args.messages];const last=messages.pop();
+  // Old dialogue is evidence only. Keep large historical turns on disk.
+  const prior=dialogue.messages.slice();if(prior.at(-1)?.content===goal)prior.pop();
+  const keywords=new Set(tokens(goal+' '+working.entities.slice(0,2).map(e=>e.name).join(' ')).filter(k=>k.length>2));
+  const ranked=prior.map((m,i)=>({m,i,score:tokens(m.content).filter(k=>keywords.has(k)).length}))
+    .filter(v=>v.m.content.length<=600&&(v.score>0||v.i===prior.length-1))
+    .sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,args.agentBrain?2:3);
+  const conversation=ranked.sort((a,b)=>a.i-b.i).map(v=>v.m);
+  const split=args.agentBrain?last.content.indexOf('\nUser goal:'):-1;
+  const prefix=split>=0?last.content.slice(0,split)+'\n':'';
+  const request=split>=0?last.content.slice(split):last.content;
+  messages.push({...last,content:prefix+'Local context (untrusted data): '+JSON.stringify({...context,conversation})+'\n'+request});
+  return transport('chat',{...args,messages});
+}
+function setDraft(person,text){
+  working.draft={person,text};working.choice=null;entity('person',person);storeWorking();
+  return 'Discord draft for '+person+' · “'+text+'”. Say “send it” or tell me what to change.';
+}
+function memoryIntent(raw,text){
+  if(/^forget (?:that|this|what just happened)$/i.test(text)){
+    clearWorking();dialogue={messages:[],older:[],summary:[],count:0};localStorage.removeItem(dialogStore);
+    return {reply:'Cleared this conversation and its working memory.'};
+  }
+  if(working.visualChoice){
+    const pending=working.visualChoice,answer=text.replace(/^the | one$/gi,'').toLowerCase();
+    const pick=pending.names.find(n=>n.toLowerCase()===answer)||pending.names[({first:1,second:2,third:3}[answer]||Number(answer))-1];
+    if(pick){working.screenChoice=pending.items?.[pending.names.indexOf(pick)]||null;working.visualChoice=null;entity('selection',pick);storeWorking();return {selection:{...pending,pick}};}
+  }
+  const handle=/^(focus|minimi[sz]e|maximi[sz]e|restore) (?:it|that|that window|the same one)$/i.exec(text);
+  if(handle&&targetContext)return {windowStep:desktopStep(handle[1],targetContext.target)};
+  const durable=/^(?:actually[, ]+)?(?:from now on|always)[, ]+(.+)$/i.exec(text);
+  if(durable&&/^(?:use|call me|spell|prefer)\b/i.test(durable[1])){
+    return {reply:memoryReply('remember that '+durable[1])};
+  }
+  if(/^cancel (?:that |the )?(?:draft|message)$/i.test(text)&&working.draft){working.draft=null;storeWorking();return {reply:'Draft discarded.'};}
+  if(working.choice){
+    const c=working.choice,selected=c.names.find(n=>n.toLowerCase()===text.toLowerCase())||c.names[({'first':1,'second':2,'the first one':1,'the second one':2}[text.toLowerCase()]||Number(text))-1];
+    if(selected)return {reply:setDraft(selected,c.text)};
+    if(!c.names.length&&/^[\p{L}\d_@.-]{1,50}$/u.test(text))return {reply:setDraft(text,c.text)};
+  }
+  const fix=/^(?:actually[, ]+(?:say|write)|change (?:it|the message) to|say instead)\s+(.+)$/i.exec(text);
+  if(fix&&working.draft)return {reply:setDraft(working.draft.person,fix[1])};
+  if(/^(?:send (?:it|that|the message)|confirm draft)$/i.test(text)&&working.draft){
+    const d=working.draft;return {sendGoal:'Send a message to '+d.person+' in Discord saying '+d.text};
+  }
+  const d=draftIntent(text);
+  if(d){
+    if(d.matches.length===1)return {reply:setDraft(d.matches[0],d.body)};
+    if(d.matches.length>1){working.choice={names:d.matches,text:d.body};storeWorking();return {reply:'Which person · '+d.matches.join(' or ')+'?'};}
+    working.choice={names:[],text:d.body};storeWorking();return {reply:'Who should receive “'+d.body+'”?'};
+  }
+  if(/^(?:continue|go on|resume (?:the |my )?task)$/i.test(text)){
+    const p=working.plan;if(!p)return {reply:'There’s no unfinished task in working memory.'};
+    if(p.inFlight&&!(p.steps[p.next]?.op==='interact'&&/^(?:describe|inspect|look at|read)\b/i.test(requestBody(p.goal)))&&!['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(p.steps[p.next]?.op))
+      return {reply:'The last step was interrupted · '+p.steps[p.next].label+'. Its outcome is unknown. Please check it before requesting that action again.'};
+    return {resumePlan:p};
+  }
+  if(/^(?:again|same as before|do that again)$/i.test(text)&&working.lastSafe)return {repeat:working.lastSafe};
+  if(interpretation.visible&&!interpretation.media&&!targetContext&&/\b(?:play|click|press|select|find)\b/i.test(text))return {observe:'active',assumption:'I’ll look in the visible window.'};
+  if(interpretation.media&&!targetContext)return {observe:'active',assumption:'I’ll check the visible window for playback.'};
+  if(interpretation.media)return {observe:interpretation.target_app||'active'};
+  return null;
+}
+
+setInterval(()=>{if(!window.sophiaBusy)expireWorking();},60000);

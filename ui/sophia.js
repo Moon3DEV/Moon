@@ -1,0 +1,189 @@
+'use strict';
+const safetyButton=document.createElement('button');
+safetyButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>';safetyButton.title='Settings';safetyButton.setAttribute('aria-label','Settings');safetyButton.className='safety-link';document.querySelector('.window-actions').prepend(safetyButton);
+selectTab('ask');
+let policy, sequence=0;
+const statusText=t=>byId('status').textContent=t;
+const provider=byId('provider'),keyField=byId('api-key');
+provider.value=localStorage.getItem('sophia-provider')==='claude'?'claude':'device';
+const isClaude=()=>provider.value==='claude';
+const providerName=()=>provider.value==='code'?'Claude Code':isClaude()?'Claude API':byId('model').value.trim()?'Local Ollama':'On-device basics';
+function providerUI(){byId('claude-options').hidden=!isClaude();byId('model').parentElement.hidden=provider.value!=='device';byId('code-options').hidden=provider.value!=='code';if(provider.value==='code')checkCode(false);statusText(providerName());}
+const claudeModel=byId('claude-model'),localModel=byId('model');
+const dialog=byId('settings'),confirmBox=byId('confirm');
+claudeModel.value=localStorage.getItem('sophia-claude-model')??claudeModel.defaultValue;
+localModel.value=localStorage.getItem('sophia-model')||'';
+function currentPreferences(){
+  return {provider:provider.value,claudeModel:claudeModel.value.trim(),localModel:localModel.value.trim()};
+}
+let providerEdited=false;
+const providerReady=(native?native('provider_settings',{
+  preferences:{...currentPreferences(),provider:localStorage.getItem('sophia-provider')},
+  change:false
+}):Promise.resolve(currentPreferences())).then(p=>{
+  if(providerEdited)return;
+  provider.value=p.provider;claudeModel.value=p.claudeModel;localModel.value=p.localModel;
+  provider.dispatchEvent(new Event('restored'));providerUI();
+}).catch(e=>statusText(String(e)));
+let pendingPreferences=providerReady;
+function savePreferences(){
+  providerEdited=true;
+  const prefs=currentPreferences();
+  localStorage.setItem('sophia-provider',prefs.provider);
+  localStorage.setItem('sophia-claude-model',prefs.claudeModel);
+  localStorage.setItem('sophia-model',prefs.localModel);
+  if(!native)return;
+  pendingPreferences=pendingPreferences.then(()=>native('provider_settings',{preferences:prefs,change:true}))
+    .catch(e=>statusText(String(e)));
+}
+provider.onchange=()=>{savePreferences();keyField.value='';providerUI()};
+claudeModel.onchange=savePreferences;localModel.onchange=savePreferences;
+
+function keyEntry(show,exists){
+  keyField.parentElement.hidden=!show;
+  byId('save-key').hidden=!show;byId('replace-key').hidden=show||!exists;
+  byId('forget-key').hidden=!exists;
+}
+async function keyState(){
+  const [saved,portable]=await Promise.all([native('has_key'),native('portable_mode').catch(()=>false)]);
+  if(keyField.value.trim())return;
+  keyEntry(!saved,saved);
+  byId('key-state').textContent=portable?(saved?'Key active for this session':'Enter a key for this session'):(saved?'Key saved in Windows Credential Manager':'No saved key');
+}
+async function storeKey(){
+  await native('save_key',{key:keyField.value});
+  keyField.value='';await keyState();
+}
+byId('replace-key').onclick=()=>{keyEntry(true,true);keyField.focus()};
+byId('save-key').onclick=async()=>{try{await storeKey()}catch(e){byId('key-state').textContent=String(e)}};
+byId('forget-key').onclick=async()=>{try{await native('forget_key');keyField.value='';await keyState()}catch(e){byId('key-state').textContent=String(e)}};
+
+function fill(p){
+  policy=p;byId('level').value=p.level;
+  byId('switches').replaceChildren();byId('kind').replaceChildren();
+  for(const k of p.types){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=p.enabled.includes(k);c.onchange=persist;l.append(k,c);byId('switches').append(l);byId('kind').add(new Option(k,k));}
+  byId('history').replaceChildren(...p.history.slice().reverse().map(([ts,entry])=>{const li=document.createElement('li');li.textContent=new Date(ts*1000).toLocaleTimeString('en-GB')+' · '+entry;return li;}));
+}
+async function persist(){
+  const level=byId('level').value,enabled=[...byId('switches').querySelectorAll(':checked')].map(i=>i.value);
+  if(level!==policy?.level||!enabled.includes('Media')){musicApproved=false;showTrack(null);}
+  try{fill(await native('configure',{level,enabled}));await restartMusic();}
+  catch(e){byId('result').textContent=String(e);}
+}
+byId('level').onchange=persist;
+safetyButton.onclick=async()=>{
+  if(dialog.open)return;
+  try{
+    pill.dataset.overlay='settings';
+    dialog.showModal();
+    animateFrame(dialog);
+    fill(await native('controls'));
+    if(!dialog.open)return;
+    providerUI();
+    await keyState();
+  }catch(e){statusText(String(e));}
+};
+dialog.addEventListener('close',()=>{keyField.value='';});
+byId('done').onclick=async()=>{
+  try{
+    if(isClaude()&&keyField.value.trim())await storeKey();
+    await pendingPreferences;dialog.close();statusText(providerName());
+  }catch(e){byId('key-state').textContent=String(e);}
+};
+byId('preview').onclick=async()=>{const kind=byId('kind').value;const result=await native('preview',{kind});fill(await native('controls'));byId('kind').value=kind;byId('result').textContent=kind+' · '+result};
+async function consent(kind,detail){
+  policy=await native('controls');
+  if(policy.level==='Lockdown'||!policy.enabled.includes(kind)){throw Error('In Settings → Permissions, choose Trusted or Guarded and enable '+kind+'.')}
+  if(policy.level==='Trusted')return true;
+  byId('prompt').textContent='Send this conversation to your local model?';
+  byId('detail').textContent=''+ASSISTANT_NAME+' will use Ollama on this PC.';
+  if(kind==='Claude API'){byId('prompt').textContent='Send to Claude?';byId('detail').textContent='Anthropic will receive this message and recent turns from this conversation. API usage is billed to your key.'}
+  if(fileAttachment && ['Claude API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
+  if(kind==='Claude API'&&screenImage)byId('detail').textContent+=' This request includes the attached screen image.';
+  if(kind==='Screen snapshot'){byId('prompt').textContent='Capture the primary screen?';byId('detail').textContent='Review the single image before sending. It stays in memory until removed or sent.';}
+  if(kind==='Open apps'){byId('prompt').textContent='Open this destination?';byId('detail').textContent=launchTarget;}
+  if(kind==='Microphone'){byId('prompt').textContent='Start a hands-free conversation?';byId('detail').textContent='English speech is transcribed locally. Completed phrases are sent until you switch the microphone off.';}
+  if(kind==='Coding assistant'){byId('prompt').textContent='Use the connected coding assistant?';byId('detail').textContent=provider.value==='code'?'The installed Claude Code CLI will receive this request using your account.':byId('coding-folder').value;}
+  if(kind==='Manage windows'){byId('prompt').textContent='Change this window?';byId('detail').textContent=launchTarget;}
+  if(kind==='Media'){byId('prompt').textContent='Allow this player request?';byId('detail').textContent=''+ASSISTANT_NAME+' will '+mediaIntent+' using the current Windows media session.';}
+  if(detail)byId('detail').textContent=detail;
+
+  if(pill.dataset.mode!=='open')return false;
+  confirmBox.returnValue='';pill.dataset.overlay='confirm';confirmBox.showModal();
+  return new Promise(ok=>confirmBox.addEventListener('close',()=>ok(confirmBox.returnValue==='yes'),{once:true}));
+}
+byId('deny').onclick=()=>confirmBox.close();byId('allow').onclick=()=>confirmBox.close('yes');
+function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function')rememberMessage(who,words);byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});}
+function basic(t){
+  if(/\btimer|countdown/i.test(t))return deadline?'Your timer has '+byId('count').textContent+' remaining.':'There’s no timer running. Pick a preset in Timer to start one.';
+  if(/\btime\b/i.test(t))return 'It’s '+time.format(Date.now())+'.';
+  if(/\b(date|day|today)\b/i.test(t))return new Intl.DateTimeFormat('en-GB',{dateStyle:'full'}).format(Date.now())+'.';
+  if(/^(hi|hey|hello)\b/i.test(t))return 'I’m listening, boss.';
+  return 'My built-in replies cover the time, date, and timer. For an open-ended conversation, enter an installed Ollama model in Settings and enable Local AI.';
+}
+function busy(on){window.sophiaBusy=on;pill.toggleAttribute('data-working',on);byId('send').disabled=on;}
+function stopped(){sequence++;busy(false);if(confirmBox.open)confirmBox.close();statusText('Stopped');}
+window.addEventListener('sophia-stop',stopped);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.sophiaBusy){void native('halt');stopped()}if(dialog.open){e.stopImmediatePropagation();dialog.close()} }},true);
+byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('question'),q=field.value.trim();if(!q||window.sophiaBusy)return;const my=++sequence;busy(true);try{
+  await providerReady;if(my!==sequence)return;
+  const bridge=provider.value==='code',cloud=isClaude(),model=bridge?'default':cloud?byId('claude-model').value.trim():byId('model').value.trim();if(cloud&&!model)throw Error('Enter a Claude model ID in Settings.');
+  if(fileAttachment&&!model)throw Error('Choose an AI model in Settings to read a file.');
+  if(bridge && (fileAttachment||screenImage))throw Error('Use Claude API for attachments or screen images.');
+  if(fileAttachment?.data&&!cloud)throw Error('Choose Claude for PDF or image attachments.');
+  if(model&&(!await consent(bridge?'Coding assistant':cloud?'Claude API':'Local AI')||my!==sequence))return;
+  field.value='';turn('user',q);statusText(cloud?'Claude is replying…':model?'Thinking locally…':'On-device basics');
+  const content=fileAttachment?.text?q+'\n\nAttached file '+fileAttachment.name+' (quoted content):\n'+fileAttachment.text:q;
+  const messages=[{role:'user',content}];
+  if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');
+  const answer=model?await modelCall({model,messages,confirmed:true,cloud,bridge,desktopTools:!fileAttachment&&!screenImage,snapshot:screenImage||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)}):basic(q);
+  if(my===sequence){clearScreen();setFile(null);}
+  if(my!==sequence)return;
+  if(answer && Array.isArray(answer.steps)){
+    const steps=answer.steps.map(step=>plannedStep(step.operation,step.target));
+    await runJob(steps);
+    return;
+  }
+  if(!finishReplyStream(my,answer))turn('assistant',answer);statusText(providerName());
+
+}catch(e){if(my===sequence){statusText(String(e));field.value=q;}}finally{if(my===sequence)busy(false)}};
+async function checkCode(login){
+  const label=byId('code-status');
+  try{
+    const state=await native('code_connection',{login});
+    label.textContent=state.connected?'Connected with Claude Code':state.started?'Finish signing in, then check connection.':'Sign in with your Claude Code account.';
+    byId('connect-code').textContent=state.connected||state.started?'Check connection':'Sign in to Claude Code';
+    byId('connect-code').dataset.login=String(!state.connected&&!state.started);
+  }catch(err){label.textContent=String(err);}
+}
+byId('connect-code').onclick=()=>checkCode(byId('connect-code').dataset.login==='true');
+providerUI();
+let screenImage='',mediaIntent='';
+function clearScreen(){screenImage='';byId('screen-preview').hidden=true;byId('screen-preview').querySelector('img').removeAttribute('src')}
+byId('screen-preview').onclick=clearScreen;
+byId('capture').onclick=async()=>{if(window.sophiaBusy)return;const my=++sequence;busy(true);try{
+  if(!isClaude())throw Error('Select Anthropic Claude in Settings to ask about a screen.');
+  if(!await consent('Screen snapshot')||my!==sequence)return;
+  const p=await native('desktop',{action:'screen',confirmed:true});if(my!==sequence)return;
+  screenImage=p.image;byId('screen-preview').querySelector('img').src='data:image/jpeg;base64,'+screenImage;byId('screen-preview').hidden=false;statusText('Screen attached · ask a question');
+}catch(e){statusText(String(e))}finally{if(my===sequence)busy(false)}};
+const player=document.querySelector('.track-info'),transport=[...document.querySelectorAll('.transport button')];
+transport[0].hidden=transport[4].hidden=true;
+async function media(action,fromPlayer=false){
+  if(window.sophiaBusy||confirmBox.open)return assistantName()+' is busy. Try again in a moment.';
+  busy(true);
+  try{mediaIntent=({refresh:'read the track and controls',toggle:'toggle playback',previous:'skip back',next:'skip forward'})[action];
+    if(fromPlayer&&(await native('controls')).level==='Guarded')mode('open');
+    if(!await consent('Media'))return 'Playback request cancelled.';
+    const track=await native('desktop',{action,confirmed:true});
+    if(track.ok===false)throw Error(track.error||'The player declined this control.');
+    showTrack(track);
+  }catch(e){const message=e.message||String(e);player.querySelector('p').textContent=message;return message;}
+  finally{busy(false);}
+}
+['previous','toggle','next'].forEach((k,i)=>transport[i+1].onclick=()=>media(k));
+byId('load-models').onclick=async()=>{const btn=byId('load-models'),list=byId('api-models');btn.disabled=true;
+  try{const models=await native('list_models');if(!models.length)throw Error('No models available.');list.replaceChildren(new Option('Choose a model…',''),...models.map(m=>new Option(m.name,m.id)));list.hidden=false;list.value=byId('claude-model').value;byId('key-state').textContent='Models loaded';}
+  catch(e){byId('key-state').textContent=String(e)}finally{btn.disabled=false}};
+byId('api-models').onchange=e=>{if(e.target.value){byId('claude-model').value=e.target.value;byId('claude-model').onchange();}};
+

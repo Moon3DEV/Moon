@@ -1,0 +1,70 @@
+'use strict';
+const mailProvider=byId('mail-provider');
+mailProvider.value=localStorage.getItem('mail-provider')||'gmail';
+mailProvider.onchange=()=>localStorage.setItem('mail-provider',mailProvider.value);
+segmented(mailProvider);
+const websites={roblox:'https://www.roblox.com',netflix:'https://www.netflix.com',instagram:'https://www.instagram.com/',gmail:'https://mail.google.com/',outlook:'https://outlook.live.com/mail/',...aliases};
+function plannedStep(operation,target){
+  const step=(op,kind,label,value=target)=>({op,kind,label,target:value});
+  if(operation==='close-frame'){
+    const key=toolName(target);
+    if(!key||!openTools.has(key))throw Error('That tool tab is already closed.');
+    return step('close-frame',null,'Close '+key,key);
+  }
+  if(operation==='frame'||operation==='open'&&frameNames.some(n=>n.toLowerCase()===target.toLowerCase())){
+    const name=target.toLowerCase().replace(/^chess puzzles$/,'chess');if(!frameNames.some(n=>n.toLowerCase()===name))throw Error('Unknown Moon frame.');
+    return {...step('frame',null,'Show '+name,name),puzzles:target.toLowerCase()==='chess puzzles'};
+  }
+  if(['calculate','graph','clock','usage'].includes(operation))return step(operation,null,'Show '+operation);
+  if(operation==='pictures')return step('pictures','Open apps','Find pictures');
+  if(operation==='media'){if(!['next','previous','pause','resume'].includes(target))throw Error('Unknown player action.');return step('media','Media',target);}
+  if(['type-field','press-control'].includes(operation))return step('interact','Manage windows','Inspect requested window',target.split('|')[0]);
+  if(operation==='interact'||operation==='move-display')return step(operation,'Manage windows',operation==='interact'?'Inspect '+target:'Move window');
+  if(operation==='read-page')return step('read-page','Open apps','Read visible text on '+new URL(target).hostname);
+  if(operation==='join')return step('join','Open apps','Request Roblox join · '+target);
+  if(operation==='netflix')return step('interact','Manage windows','Continue watching on Netflix','Opera GX');
+  if(operation==='inbox'){
+    const provider=['gmail','outlook'].includes(target.toLowerCase())?target.toLowerCase():mailProvider.value;
+    return step('inbox','Open apps','Check '+(provider==='gmail'?'Gmail':'Outlook')+' for unread mail',provider);
+  }
+  if(operation==='type-field'||operation==='press-control')return step(operation,'Manage windows',operation==='type-field'?'Type in '+target.split('|')[0]:'Click '+target.split('|').slice(1).join('|'));
+  if(operation==='navigate'||(operation==='open'&&Object.hasOwn(websites,target.toLowerCase())&&target.toLowerCase()!=='roblox')){
+    const url=new URL(websites[target.toLowerCase()]||(/^https?:\/\//i.test(target)?target:'https://'+target));
+    if(!['https:','http:'].includes(url.protocol)||!url.host.includes('.')||url.username||url.password)throw Error('Give me a website address.');
+    return step('navigate','Open apps','Visit '+url.hostname,url.href);
+  }
+  return desktopStep(operation,target);
+}
+let recentGame='';
+function netflixContinueRequest(text){
+  text=text.replace(/^(?:hey[, ]+)?((?:open|launch|visit) netflix)(?: for me)?\s+(?:on|in|as)\s+/i,'$1, go on ');
+  const parts=/^(?:(?:open|launch|visit|go to|go on) netflix[\s,]+(?:(?:and|then)\s+)?)?(?:go (?:on|to)|open|use|select|switch to) (?:my |the )?(?:netflix )?(.+?)(?:\s+(?:and|then)\s+|,\s*)(?:play|resume|continue|put on) (.+)$/i.exec(text);
+  if(!parts||!/^(?:what (?:i|he|she) (?:was|is) watching|(?:my |the )?(?:last|latest|recent|most recent) (?:show|series?|episode|thing)(?: (?:i|he|she) (?:watched|was watching))?|continue watching)$/i.test(parts[2]))return null;
+  if(!/\bnetflix\b/i.test(text))return null;
+  const profile=parts[1].replace(/^(?:profile|account)\s+/i,'').replace(/\s+(?:profile|account)$/i,'').trim();
+  return profile&&profile!==parts[1]&&!/[|]/.test(profile)?profile:null;
+}
+function conversationalIntent(text){
+  const netflixProfile=netflixContinueRequest(text);
+  if(netflixProfile)return [plannedStep('netflix',netflixProfile)];
+  if(/\broblox\b/i.test(text)&&/\b(?:click|press|tap)\b/i.test(text)&&/\bbutton\b/i.test(text))return [plannedStep('interact','Roblox')];
+  const mention=/^(?:there['’]s |there is )?(?:a |the )?roblox (?:game|experience) (?:that is )?(?:called|named) ([^.!?]+)$/i.exec(text);
+  if(mention)recentGame=mention[1].trim();
+  const join=/^(?:(?:no|like)[,\s]+)*(?:(?:there['’]s|there is|i mean|it['’]s|the game is|it is)\s+)?(?:a |the )?roblox (?:game|experience) (?:that is |that['’]s |which is )?(?:called|named)\s+(.+?)[.,!?]*\s+(?:(?:can|could|would|will) you (?:please )?)?(?:join|play|enter) (?:it|that(?: game)?|the game)$/i.exec(text);
+  if(join){recentGame=join[1].replace(/^["“]|["”]$/g,'');return [plannedStep('join',recentGame)];}
+  if(/^(?:join|play|enter) (?:it|that game|that experience)$/i.test(text))return [plannedStep('join',recentGame)];
+  const netflix=/^(?:(?:open|launch) my (?:web\s*)?browser[\s,;]+(?:(?:and|then) )?)?(?:(?:go (?:on|to)|open|visit) netflix[\s,;]+(?:(?:and|then) )?)?(?:go (?:on|to)|select|use|open) (?:my |the )?(?:netflix )?(?:profile|account) (.+?)[,\s]+(?:(?:and|then) )+(?:put(?: on)?|play|resume|continue|go (?:on|to)) (?:what i was watching|my last show)$/i.exec(text);
+  if(netflix)return [plannedStep('netflix',netflix[1].trim())];
+  if(/^(?:check|read|open|look (?:at|in)|go (?:on|to)) (?:my |the )?(?:(?:gmail|outlook) )?(?:emails?|mail|inbox)\b/i.test(text)&&/\b(?:new|unread|check|read)\b/i.test(text))return [plannedStep('inbox',/\boutlook\b/i.test(text)?'outlook':/\bgmail\b/i.test(text)?'gmail':'default')];
+  if(/^(?:go (?:on|to)|open|visit) (?:my |the )?(?:emails?|mail|inbox)$/i.test(text))return [plannedStep('navigate',mailProvider.value)];
+  const type=/^(?:type|write) ["“](.+?)["”] (?:into|in) (?:the )?(.+?) (?:field |box )?in (.+)$/i.exec(text);
+  if(type&&!type.slice(1).some(s=>s.includes('|')))return [plannedStep('type-field',[type[3],type[2],type[1]].join('|'))];
+  if(/^(?:(?:go (?:on|to)|open) (?:my )?instagram (?:and |then )?(?:check|read|tell me)|(?:check|read) (?:my )?instagram (?:messages|inbox|dms))/i.test(text))return [plannedStep('read-page','https://www.instagram.com/direct/inbox/')];
+  const page=/^(?:read (?:the (?:text|page) (?:on|at) )?|(?:open|visit|go to) )((?:https:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/[^\s]*)?)(?: and (?:read (?:it|the page)|tell me what(?:['’]s| is) (?:there|on it)))?$/i.exec(text);
+  if(page && (/^read /i.test(text)||/\band\b/.test(text)))return [plannedStep('read-page',/^https:/.test(page[1])?page[1]:'https://'+page[1])];
+  const social=/^(?:go (?:on|to)|open|visit) (?:my )?instagram(?: (?:dms|messages|inbox))?$/i.exec(text);
+  if(social)return [plannedStep('navigate',/ (?:dms|messages|inbox)$/i.test(text)?'https://www.instagram.com/direct/inbox/':'instagram')];
+  return null;
+}
+
+

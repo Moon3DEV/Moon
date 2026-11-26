@@ -1,0 +1,33 @@
+#remote {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: 6px;
+  padding: 12px 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #101c2d, #080d16 74%);
+}
+#remote > * { min-width: 0; }
+#remote header { justify-content: space-between; cursor: grab; }
+#dismiss {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+}
+#dismiss:hover, #dismiss:focus-visible { color: var(--fg); background: var(--raised); }
+#remote .metadata { flex: 1 1 0%; min-width: 0; }
+#remote h1, #remote p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+#remote h1 { font-size: 17px; }
+#remote p { margin-top: 3px; color: var(--muted); font-size: 12px; }
+#remote .track-time { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+#remote progress { width: 100%; }
+#remote .transport { display: grid; grid-template-columns: 34px 36px 34px; justify-content: center; }
+#remote .transport button { display: grid; place-items: center; }
