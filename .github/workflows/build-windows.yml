@@ -1,0 +1,165 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture-tests:
+    name: Run offline tests
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run fixture tests before building
+        shell: pwsh
+        run: |
+          $tests = @(
+            'agent.cjs',
+            'routing.cjs',
+            'screen-items.cjs',
+            'streaming.cjs',
+            'cursor-markers.cjs',
+            'wordle.cjs'
+          )
+          foreach ($test in $tests) {
+            Write-Host "Running tests/$test"
+            node "tests/$test"
+            if ($LASTEXITCODE -ne 0) { throw "tests/$test failed" }
+          }
+
+  windows-installer:
+    name: Build and package Windows installer
+    runs-on: windows-latest
+    needs: fixture-tests
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Set up Rust MSVC
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Tauri CLI
+        shell: pwsh
+        run: cargo install tauri-cli --locked --version '^2'
+
+      - name: Build Moon with Tauri
+        shell: pwsh
+        run: cargo tauri build --no-bundle
+
+      - name: Stage voice runtime and compile desktop helper
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'src-tauri/target/release'
+          ./voice/prepare.ps1 -OutputDirectory $release
+          ./desktop/build.ps1 -Output (Join-Path $release 'MoonDesktop.exe')
+
+      - name: Run WebView integration tests before packaging
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'src-tauri/target/release'
+          $moon = Join-Path $release 'moon.exe'
+          if (!(Test-Path $moon)) { throw "Tauri executable not found: $moon" }
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=37946'
+
+          function Start-Moon {
+            $process = Start-Process -FilePath $moon -WorkingDirectory $release -PassThru
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              try {
+                $null = Invoke-RestMethod 'http://127.0.0.1:37946/json/list' -TimeoutSec 2
+                return $process
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw 'Moon WebView did not expose the test debugging endpoint.'
+          }
+
+          $app = Start-Moon
+          try {
+            node tests/player-webview.cjs 37946 (Join-Path $env:RUNNER_TEMP 'player-webview.png')
+            if ($LASTEXITCODE -ne 0) { throw 'Player WebView integration test failed.' }
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+
+          $state = Join-Path $env:RUNNER_TEMP 'memory-webview.json'
+          $app = Start-Moon
+          try {
+            node tests/memory-webview.cjs before $state
+            if ($LASTEXITCODE -ne 0) { throw 'Memory WebView pre-restart test failed.' }
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+
+          $app = Start-Moon
+          try {
+            node tests/memory-webview.cjs after $state
+            if ($LASTEXITCODE -ne 0) { throw 'Memory WebView resume test failed.' }
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Download offline WebView2 runtime
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $runtime
+          if ((Get-Item $runtime).Length -lt 10MB) { throw 'The standalone WebView2 installer download is incomplete.' }
+          "WEBVIEW2_INSTALLER=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build offline Windows installer
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'src-tauri/target/release'
+          $artifact = Join-Path $PWD 'installer-artifact'
+          New-Item -ItemType Directory -Force $artifact | Out-Null
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler was not installed.' }
+          & $iscc `
+            "/DSpeechDir=$release" `
+            "/DDesktopBinary=$(Join-Path $release 'MoonDesktop.exe')" `
+            "/DMoonBinary=$(Join-Path $release 'moon.exe')" `
+            "/DRuntimeInstaller=$env:WEBVIEW2_INSTALLER" `
+            "/O$artifact" `
+            'packaging/Moon.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed to build the installer.' }
+          if (!(Test-Path (Join-Path $artifact 'Moon-x64-Setup.exe'))) { throw 'Installer output is missing.' }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sophia-Windows-Installer
+          path: installer-artifact/Moon-x64-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
