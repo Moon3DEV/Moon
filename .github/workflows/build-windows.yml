@@ -22,19 +22,8 @@ jobs:
       - name: Run fixture tests before building
         shell: pwsh
         run: |
-          $tests = @(
-            'agent.cjs',
-            'routing.cjs',
-            'screen-items.cjs',
-            'streaming.cjs',
-            'cursor-markers.cjs',
-            'wordle.cjs'
-          )
-          foreach ($test in $tests) {
-            Write-Host "Running tests/$test"
-            node "tests/$test"
-            if ($LASTEXITCODE -ne 0) { throw "tests/$test failed" }
-          }
+          node tests/run-offline.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Offline test suite failed.' }
 
   windows-installer:
     name: Build and package Windows installer

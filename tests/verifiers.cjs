@@ -1,0 +1,12 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const box={};vm.createContext(box);vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/verifiers.js'),'utf8'),box);
+const before={title:'Browser',url:'https://example.com',controls:[{name:'Search'}],pageText:'Search'};
+const after={title:'Fairy Playlist · YouTube Music',url:'https://music.youtube.com/watch?v=1',controls:[{name:'Pause'}],pageText:'Fairy Playlist',video:[{paused:false,playing:true}],image:'changed'};
+const result=box.verifyObservation(before,after,{expected:'Fairy Playlist',arguments:{}},{});
+assert.equal(result.verified,true);assert.equal(box.verifyNamedState('url_matches','music.youtube.com',after),true);
+assert.equal(box.verifyNamedState('window_front','',after),false);assert.equal(box.verifyNamedState('window_front','',{foreground:true}),true);
+assert.equal(box.verifyNamedState('title_matches','Fairy Playlist',after),true);assert.equal(box.verifyNamedState('media_playing','',after),true);
+assert.equal(box.verifyNamedState('ui_present','Play',{controls:[]}),false);assert.equal(box.verifyNamedState('ui_absent','Delete',{controls:[]}),true);
+assert.equal(box.verifyNamedState('text_visible','Sign in',{pageText:'Please sign in'}),true);assert.equal(box.verifyNamedState('file_exists','a.txt',{files:['a.txt']}),true);
+const unchanged=box.verifyObservation(after,{...after},{expected:'Done'});assert.equal(unchanged.verified,false);
+console.log('PASS shared observation checks for window, URL/title, media, UI/text, files and no-change outcomes.');

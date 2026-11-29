@@ -86,7 +86,15 @@ async function runStreaming(task,response,invoke=native){
     storeWorking();
     turn('assistant',report.message);
   }catch(error){
-    if(id===sequence){task.state='interrupted';working.streaming=task;storeWorking();turn('assistant',String(error.message||error));}
+    if(id===sequence){
+      const reason=String(error.message||error);
+      task.state='fallback';task.fallback=reason;delete working.streaming;storeWorking();
+      if(typeof saveStep==='function')saveStep('Router fallback','Streaming playbook adapter failed: '+reason+' · continuing with the general browser agent.','',null,{method:'router',verified:false,fallback:'general-agent'});
+      turn('assistant','The streaming playbook could not complete its first step. I’m continuing the same request with the browser agent.');
+      const goal=task.goal||originalTask;
+      if(goal){originalTask=goal;await runJob([plannedStep('interact','Opera GX')]);}
+      else turn('assistant','I could not recover the original request. Please repeat it once.');
+    }
   }finally{
     if(id===sequence){busy(false);statusText(providerName());}
   }

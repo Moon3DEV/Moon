@@ -162,15 +162,17 @@ async function runJob(steps,start=0,invoke=native){
       }else {const token=await invoke('launch',{target:step.target,operation:step.op==='open'?null:step.op,confirmed:true});if(['open','focus'].includes(step.op)&&!token)throw Error('Windows received the request. I could not verify the destination window.');if(['open','focus'].includes(step.op))rememberTarget(token||step.target,step.target,false,step.op==='open');}
       if(id!==jobId)return;
       completed++;working.plan.next=completed;working.plan.inFlight=false;
+      if(working.task){working.task.phase='step '+completed+' complete';working.task.lastResults=[...(working.task.lastResults||[]),{step:step.label,result:evidence}].slice(-10);}
+      if(working.counters&&step.op!=='interact')working.counters.steps=(working.counters.steps||0)+1;
       recordAction(step.label,step.op==='join'?'join requested':evidence);
     }
-    working.plan=null;
+    working.plan=null;if(working.task)working.task.phase='complete';
     if(interpretation?.media&&steps.every(s=>s.op==='interact')||steps.every(s=>['clock','usage','frame','calculate','graph','focus','navigate'].includes(s.op)))working.lastSafe={goal:task,steps};
     else working.lastSafe=null;
     storeWorking();
     if(id===jobId && !['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');
     if(id===jobId && steps.every(s=>!['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(s.op)))finishClean();
-  }catch(e){if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}else turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e));}
+  }catch(e){if(working.task){working.task.phase='paused';working.task.error=String(e.message||e);storeWorking();}if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}else turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e));}
   finally{storeWorking();await invoke('guide',{on:false}).catch(()=>{});if(id!==jobId)turn('assistant','Job stopped after '+completed+' completed steps.');busy(false);if(!pendingJob){clearWork();statusText(providerName());}}
 }
 async function answerPendingJob(raw){

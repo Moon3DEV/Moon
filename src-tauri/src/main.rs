@@ -8,6 +8,7 @@ mod games;
 mod desktop_plan;
 mod windows;
 mod claude;
+mod playbooks;
 #[tauri::command]
 fn owns_focus(window:WebviewWindow)->bool{
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor,GetForegroundWindow,GA_ROOTOWNER};
@@ -107,7 +108,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![portable_mode,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::agent_tool,safety::agent_resume,safety::agent_end,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key])
+        .invoke_handler(tauri::generate_handler![portable_mode,playbooks::playbook_draft_save,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::agent_tool,safety::agent_resume,safety::agent_end,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key])
         .run(tauri::generate_context!())
         .expect("Moon could not start");
 }

@@ -89,7 +89,7 @@ internal static partial class InputControl {
             var dc=g.GetHdc();bool ok;try{ok=PrintWindow(bound,dc,3);}finally{g.ReleaseHdc(dc);}
             if(!ok)throw new Exception("This window declined capture.");
             int w=Math.Min(1024,raw.Width);using(var bmp=new Bitmap(raw,w,Math.Max(1,w*raw.Height/raw.Width)))using(var stream=new MemoryStream()){
-                bmp.Save(stream,ImageFormat.Jpeg);var tree=Tree();Check();Output(new{title=Title(),window=WindowToken(),process=ProcessName(),url=BrowserAddress(),controls=tree,image=Convert.ToBase64String(stream.ToArray()),width=raw.Width,height=raw.Height});
+                bmp.Save(stream,ImageFormat.Jpeg);var tree=Tree();var playback=PlaybackInfo();Check();Output(new{title=Title(),window=WindowToken(),process=ProcessName(),foreground=GetForegroundWindow()==bound,url=BrowserAddress(),controls=tree,playback,image=Convert.ToBase64String(stream.ToArray()),width=raw.Width,height=raw.Height});
             }
         }
     }

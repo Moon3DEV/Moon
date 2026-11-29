@@ -73,7 +73,7 @@ async function answerScreen(raw,id){
 document.addEventListener('submit',async e=>{
   if(e.target!==byId('chat-form')||window.sophiaBusy)return;
   const raw=question.value.trim(),text=requestBody(raw);
-  expireWorking();interpretation=understand(raw);originalTask=raw;clearTimeout(cleanTimer);
+  expireWorking();interpretation=understand(raw);originalTask=raw;const routedTask=routeTaskRequest(text,raw);clearTimeout(cleanTimer);
   if(fileAttachment||screenImage){rememberMessage('user',raw);storeWorking();return;}
   const game=wordCommand(text);
   if(game){
@@ -125,17 +125,10 @@ document.addEventListener('submit',async e=>{
   if(/^(?:(?:show|open|check|display|graph)(?: me)? (?:my |the )?)?(?:token|api|claude) (?:usage|spend|costs?)(?: graph)?$/i.test(text)){take();usageFrame();return;}
   if(/^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)(?: right now| now| on my (?:pc|computer))?$/i.test(text)){take();turn('assistant',localClock());return;}
   if(/^(?:take control of|take over|control|use) my (?:pc|computer|desktop)$/i.test(text)){take();if(await consent('Manage windows')){await native('guide',{on:true});turn('assistant','Ready. What should I do?');setTimeout(()=>{if(!window.sophiaBusy)native('guide',{on:false});},30000);}return;}
-  const netflixProfile=netflixContinueRequest(text);
-  const route=netflixProfile?{step:plannedStep('interact','Opera GX')}:routeDesktopRequest(text,raw);
-  if(route){
-    take();turn('user',raw);
-    if(route.reply)turn('assistant',route.reply);
-    else if(route.closeTools)await closeToolGroup(route.closeTools);
-    else if(route.steps)await runJob(route.steps);
-    else if(route.bulk)await closeGroup(route.bulk);
-    else if(route.ask){awaitingTarget={task:raw,at:Date.now(),remaining:[]};storeWorking();turn('assistant',route.ask);}
-    else await runJob([route.step]);
-    return;
+  const taskRoute=routedTask;
+  if(taskRoute.kind!=='general'&&taskRoute.kind!=='local'){
+    take();turn('user',raw);originalTask=raw;working.goal=raw;storeWorking();
+    await dispatchTaskRoute(taskRoute);return;
   }
   const picture=/^(?:(?:no|actually|i mean)[, ]+)*(?:(?:show|find|get|display)(?: me)? )?(?:(?:some|a|an|real|actual) )*(?:(?:pictures?|photos?|images?) ){1,2}(?:of|for) (.{1,160})$/i.exec(text);
   if(picture){e.preventDefault();e.stopImmediatePropagation();await showPictures(picture[1]);return;}
@@ -144,19 +137,8 @@ document.addEventListener('submit',async e=>{
   let formula=graph?spokenMath(graph[1]):null;
   if(science&&!formula){const typed=spokenMath(science[1]);try{mathExpression(typed);formula=typed;}catch{}}
   if(formula){e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();openFrame('calculator');byId('expression').value=graph?'y='+formula.replace(/^y\s*=\s*/,''):formula;renderCalculation();return;}
-  const intent=conversationalIntent(text);
-  if(intent){
-    e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);
-    if(pendingJob && intent[0].op==='join' && intent[0].target){answerPendingJob(intent[0].target);return;}
-    cancelWorkflow();await runJob(intent);return;
-  }
   if(pendingJob){
     e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);answerPendingJob(raw);return;
-  }
-  if(/[,;]|\b(?:then|and)\s+(?:go|open|enter|join|click|visit|pause|resume|close)\b/i.test(text) && !/^(?:go (?:on|to)|open|use|select) (?:my |the )?(?:netflix )?(?:account|profile) /i.test(text)){
-    let steps;try{steps=workflowSteps(text);}catch(err){if(hasPlanner()){e.preventDefault();e.stopImmediatePropagation();await byId('chat-form').onsubmit(e);return;}e.preventDefault();e.stopImmediatePropagation();turn('assistant',err.message);return;}
-    if(steps && hasPlanner() && steps.some(s=>s.op==='open' && /\b(?:and|where|with|which|to find|so that)\b/i.test(s.target))){e.preventDefault();e.stopImmediatePropagation();await byId('chat-form').onsubmit(e);return;}
-    if(steps && (!hasPlanner() || !steps.some(s=>s.op==='open' && s.target.split(/\s+/).length>5))){e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);await runJob(steps);return;}
   }
   const frame=requestedFrame(text),exp=arithmeticRequest(text),playback=playbackRequest(text),screen=screenRequest(text);
   const profile=/^(?:go (?:on|to)|open|use|select) (?:my |the )?(?:netflix )?(?:account|profile) (.+?) (?:and |then )+(?:go (?:on|to)|resume|play|continue) (?:what i was watching|my (?:last )?show)$/i.exec(text);
