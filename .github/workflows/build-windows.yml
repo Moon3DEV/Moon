@@ -1,6 +1,7 @@
 name: Build Windows installer
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,8 @@ jobs:
     name: Build and package Windows installer
     runs-on: windows-latest
     needs: fixture-tests
+    # Normal pushes get the fast fixture suite; package only on a deliberate release run.
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - name: Check out source
         uses: actions/checkout@v5
