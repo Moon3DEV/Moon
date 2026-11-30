@@ -109,6 +109,11 @@ jobs:
           $portProbe.Start()
           $debugPort = ([System.Net.IPEndPoint]$portProbe.LocalEndpoint).Port
           $portProbe.Stop()
+          # Hosted Windows runners execute elevated. Recent WebView2 runtimes ignore the
+          # WEBVIEW2_* override there, so provide the test-only port through HKLM policy.
+          $webviewPolicy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $webviewPolicy -Force | Out-Null
+          New-ItemProperty -Path $webviewPolicy -Name 'moon.exe' -Value "--remote-debugging-port=$debugPort" -PropertyType String -Force | Out-Null
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$debugPort"
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2TestProfile'
           $debugEndpoint = "http://127.0.0.1:$debugPort/json/list"
