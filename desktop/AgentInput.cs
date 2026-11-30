@@ -125,12 +125,14 @@ internal static partial class InputControl {
         Func<string,string> str=k=>arg.ContainsKey(k)?Convert.ToString(arg[k]):"";
         Func<string,int> num=k=>Convert.ToInt32(arg[k]);
         if(op=="bind"){
-            bound=target=="active"?Destination.VisibleTaskWindow():Destination.FindWindowForCommand(target.Equals("Minecraft",StringComparison.OrdinalIgnoreCase)?"javaw":target);
+            var requestedWindow=arg.ContainsKey("window")?Convert.ToString(arg["window"]):target;
+            bound=requestedWindow=="active"?Destination.VisibleTaskWindow():Destination.FindWindowForCommand(requestedWindow.Equals("Minecraft",StringComparison.OrdinalIgnoreCase)?"javaw":requestedWindow,str("task"));
             if(bound==IntPtr.Zero||ProcessName().Equals("moon",StringComparison.OrdinalIgnoreCase))throw new Exception("Name the app to use.");
             if(new[]{"cmd","powershell","pwsh","windowsterminal","regedit","mmc","wscript","cscript"}.Contains(ProcessName().ToLowerInvariant()))throw new Exception("Shell or system administration requires a manual handoff.");
             if(!DisplayControl.Front(bound))throw new Exception("Bring "+target+" to the front and retry.");Check();Output(new{window=WindowToken(),title=Title(),process=ProcessName()});return;
         }
         bound=DisplayControl.Resolve(target);
+        if(op!="resume"&&GetForegroundWindow()!=bound&&!DisplayControl.Front(bound))throw new Exception("Could not re-focus the bound target window.");
         if(op=="resume"){if(new[]{"cmd","powershell","pwsh","windowsterminal","regedit","mmc","wscript","cscript"}.Contains(ProcessName().ToLowerInvariant()))throw new Exception("Shell or system administration requires a manual handoff.");
             if(!DisplayControl.Front(bound))throw new Exception("Cannot resume this window.");Check();return;}
         Check();if(op=="observe"){Snapshot();return;}

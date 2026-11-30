@@ -5,8 +5,8 @@ const box={
  routeDesktopRequest:text=>/open (?:the )?browser/i.test(text)?{step:{op:'open',target:'Opera GX'}}:null,
  conversationalIntent:text=>/join roblox/i.test(text)?[{op:'join',target:'Roll Your Heroes'}]:null,
  workflowSteps:text=>/open youtube and then focus notepad/i.test(text)?[{op:'navigate',target:'https://www.youtube.com'},{op:'focus',target:'Notepad'}]:/ and then /i.test(text)?[{op:'open',target:'Notepad'},{op:'close',target:'Notepad'}]:null,
- interpretation:{target_app:'active'},recentTarget:()=>null,working:{playbook:'youtube'},playbookRegistry:[{id:'youtube'}],
- playbookTarget:book=>book.id,escapeRegExp:s=>s,
+ interpretation:{target_app:'active'},recentTarget:()=>null,working:{playbook:'youtube'},playbookRegistry:[{id:'youtube'},{id:'netflix'},{id:'spotify'}],
+ playbookTarget:book=>['netflix','youtube','disney-plus','prime-video','youtube-music'].includes(book.id)?'Opera GX':book.id==='spotify'?'Spotify':book.id,escapeRegExp:s=>s,
 };vm.createContext(box);vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/task-router.js'),'utf8'),box);
 assert.equal(box.routeTaskRequest('','open Netflix on Moon account and play my last show').kind,'playbook');
 const stream=box.routeTaskRequest('','open Netflix on Moon account and play my last show');assert.equal(stream.playbook,'netflix');
@@ -16,4 +16,17 @@ const streamQuery=box.routeTaskRequest('play Fairy Playlist on Spotify','play Fa
 const workflow=box.routeTaskRequest('open notepad and then close it','open notepad and then close it');assert.equal(workflow.kind,'workflow');
 const crossApp=box.routeTaskRequest('open youtube and then focus notepad','open YouTube and then focus Notepad');assert.equal(crossApp.kind,'workflow');assert.deepEqual(JSON.parse(JSON.stringify(crossApp.steps)),[{op:'navigate',target:'https://www.youtube.com'},{op:'focus',target:'Notepad'}]);
 assert.equal(box.routeTaskRequest('play that','play that').playbook,'youtube');
+box.working.playbook='netflix';
+const recentSeries=box.routeTaskRequest('play what I was watching','play what I was watching');
+assert.equal(recentSeries.kind,'playbook');assert.equal(recentSeries.playbook,'netflix');assert.equal(recentSeries.goal,'play what I was watching');
+const openedYouTube=box.routeTaskRequest('open YouTube','open YouTube');
+assert.equal(openedYouTube.kind,'playbook');assert.equal(openedYouTube.playbook,'youtube');
+box.working.playbook=openedYouTube.playbook;
+const fairyPlaylist=box.routeTaskRequest('play the fairy playlist','play the fairy playlist');
+assert.equal(fairyPlaylist.kind,'playbook');assert.equal(fairyPlaylist.playbook,'youtube');assert.equal(fairyPlaylist.target,'Opera GX');assert.equal(fairyPlaylist.goal,'play the fairy playlist');
+console.log(JSON.stringify({routing:[
+ {request:'play what I was watching',route:recentSeries.kind,playbook:recentSeries.playbook,target:recentSeries.target,trace:'Router decision · Matched playbook · netflix → interact with Opera GX'},
+ {request:'open YouTube',route:openedYouTube.kind,playbook:openedYouTube.playbook,target:openedYouTube.target,trace:'Router decision · Matched playbook · youtube → interact with Opera GX'},
+ {request:'play the fairy playlist',route:fairyPlaylist.kind,playbook:fairyPlaylist.playbook,target:fairyPlaylist.target,trace:'Router decision · Reused active playbook · youtube → interact with Opera GX'}
+]},null,2));
 console.log('PASS understanding output enters one router for streaming, app actions, workflows and follow-ups.');

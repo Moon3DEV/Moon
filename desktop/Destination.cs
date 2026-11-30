@@ -10,7 +10,9 @@ internal static class Destination {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint id);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out Bounds bounds,int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
     [StructLayout(LayoutKind.Sequential)] struct Bounds {public int Left,Top,Right,Bottom;}
+    [StructLayout(LayoutKind.Sequential)] struct WindowRect {public int Left,Top,Right,Bottom;}
     sealed class Halo:Form {
         protected override bool ShowWithoutActivation {get{return true;}}
         protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle |= 0x08000000|0x20|0x80;return p;}}
@@ -24,22 +26,92 @@ internal static class Destination {
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool GetWindowRect(IntPtr hwnd,out WindowRect rect);
     delegate bool VisitWindow(IntPtr window,IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumWindows(VisitWindow visit,IntPtr data);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder title,int length);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW",CharSet=CharSet.Unicode)] static extern IntPtr GetWindowLongPtr(IntPtr hwnd,int index);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder data,int length);
     [DllImport("user32.dll",SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wp,IntPtr lp);
     [DllImport("shlwapi.dll",CharSet=CharSet.Unicode)] static extern int AssocQueryString(uint flags,uint kind,string association,string verb,System.Text.StringBuilder output,ref uint length);
 
-    internal static IntPtr FindWindowForCommand(string target){
+    internal sealed class WindowCandidate {
+        public IntPtr Handle;public string Title,Process,Class;public int ZOrder,Area,Width,Height;public bool Visible,Minimized,Cloaked,Owned,ToolWindow,Popup;
+    }
+    static bool IsCloaked(IntPtr hwnd){int cloaked=0;return DwmGetWindowAttribute(hwnd,14,out cloaked,4)==0&&cloaked!=0;}
+    static bool SkippedWindow(string title,string cls,int area,int width,int height){
+        string value=(title+" "+cls).ToLowerInvariant();
+        return width<320||height<220||area<320*220||value.Contains("devtools")||value.Contains("developer tools")||value.Contains("notification")||value.Contains("gx corner")||value.Contains("sidebar");
+    }
+    static bool Eligible(WindowCandidate candidate){return candidate.Visible&&!candidate.Minimized&&!candidate.Cloaked&&!candidate.Owned&&!candidate.ToolWindow&&!candidate.Popup&&!String.IsNullOrWhiteSpace(candidate.Process)&&!SkippedWindow(candidate.Title,candidate.Class,candidate.Area,candidate.Width,candidate.Height);}
+    internal static System.Collections.Generic.List<WindowCandidate> EquallyPlausibleCandidates(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint){
+        var candidates=windows.Where(Eligible).Where(w=>w.Process.Equals(process,StringComparison.OrdinalIgnoreCase)).ToList();
+        if(candidates.Count==0)return candidates;
+        var front=candidates.FirstOrDefault(w=>w.Handle==foreground);if(front!=null)return new System.Collections.Generic.List<WindowCandidate>{front};
+        var z=candidates.Min(w=>w.ZOrder);var recent=candidates.Where(w=>w.ZOrder==z).ToArray();if(recent.Length==1)return new System.Collections.Generic.List<WindowCandidate>{recent[0]};candidates=recent.ToList();
+        if(!String.IsNullOrWhiteSpace(hint)){
+            var words=System.Text.RegularExpressions.Regex.Matches(hint,@"[\p{L}\d]{3,}").Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var named=candidates.Select(w=>new{Window=w,Score=words.Count(word=>w.Title.IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0)}).Where(x=>x.Score>0).ToArray();
+            if(named.Length>0){var best=named.Max(x=>x.Score);candidates=named.Where(x=>x.Score==best).Select(x=>x.Window).ToList();}
+        }
+        var largest=candidates.Max(w=>w.Area);return candidates.Where(w=>w.Area==largest).ToList();
+    }
+    internal static WindowCandidate SelectWindowCandidate(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint){
+        var candidates=EquallyPlausibleCandidates(windows,foreground,process,hint);return candidates.Count==1?candidates[0]:null;
+    }
+    static System.Collections.Generic.List<WindowCandidate> EnumerateProcessWindows(string process){
+        var windows=new System.Collections.Generic.List<WindowCandidate>();int order=0;
+        EnumWindows(delegate(IntPtr hwnd,IntPtr data){
+            var z=order++;uint pid;GetWindowThreadProcessId(hwnd,out pid);string name="";
+            try{using(var app=Process.GetProcessById((int)pid)){name=app.ProcessName;}}catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+            if(!name.Equals(process,StringComparison.OrdinalIgnoreCase))return true;
+            var caption=new System.Text.StringBuilder(2048);GetWindowText(hwnd,caption,caption.Capacity);
+            var cls=new System.Text.StringBuilder(256);GetClassName(hwnd,cls,cls.Capacity);
+            WindowRect rect;GetWindowRect(hwnd,out rect);int width=Math.Max(0,rect.Right-rect.Left),height=Math.Max(0,rect.Bottom-rect.Top),area=width*height;
+            var style=GetWindowLongPtr(hwnd,-20).ToInt64();
+            var windowStyle=unchecked((uint)GetWindowLongPtr(hwnd,-16).ToInt64());
+            windows.Add(new WindowCandidate{Handle=hwnd,Title=caption.ToString(),Process=name,Class=cls.ToString(),ZOrder=z,Area=area,Width=width,Height=height,Visible=IsWindowVisible(hwnd),Minimized=IsIconic(hwnd),Cloaked=IsCloaked(hwnd),Owned=GetWindow(hwnd,4)!=IntPtr.Zero,ToolWindow=(style&0x80)!=0,Popup=(windowStyle&0x80000000u)!=0});
+            return true;
+        },IntPtr.Zero);
+        return windows;
+    }
+    internal static void TestWindowResolution(){
+        Func<long,string,int,int,WindowCandidate> row=(handle,title,z,area)=>new WindowCandidate{Handle=new IntPtr(handle),Title=title,Process="opera",Class="Chrome_WidgetWin_1",ZOrder=z,Area=area,Width=area/400,Height=400,Visible=true};
+        var good=row(1,"Netflix",2,900000);var top=row(2,"YouTube",5,1100000);var dev=row(3,"DevTools - YouTube",0,800000);var minimized=row(4,"Paused tab",1,1000000);minimized.Minimized=true;
+        var cloaked=row(5,"Hidden",1,800000);cloaked.Cloaked=true;var tiny=row(6,"GX sidebar app",0,60000);tiny.Width=200;tiny.Height=300;
+        var all=new System.Collections.Generic.List<WindowCandidate>{good,top,dev,minimized,cloaked,tiny};
+        if(SelectWindowCandidate(all,top.Handle,"opera","Netflix")!=top)throw new Exception("Window fixture: foreground Opera window did not win.");
+        if(SelectWindowCandidate(all,IntPtr.Zero,"opera","Netflix")!=good)throw new Exception("Window fixture: topmost main Opera window was not selected.");
+        var recent=row(7,"YouTube",0,1050000);var olderNetflix=row(8,"Netflix",3,1250000);
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{recent,olderNetflix},IntPtr.Zero,"opera","Netflix")!=recent)throw new Exception("Window fixture: z-order was not preferred over a less recent title match.");
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{dev,minimized,cloaked,tiny},IntPtr.Zero,"opera","Netflix")!=null)throw new Exception("Window fixture: DevTools, minimized, cloaked and zero-size windows were not skipped.");
+        dev.ZOrder=2;good.ZOrder=2;top.ZOrder=2;
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good,top,dev},IntPtr.Zero,"opera","Netflix")!=good)throw new Exception("Window fixture: task title did not break a z-order tie.");
+        good.Title="One Day at a Time · Netflix";
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good},IntPtr.Zero,"opera","Netflix")!=good)throw new Exception("Window fixture: changing the active-tab title broke its bound window.");
+        good.ZOrder=2;top.ZOrder=2;good.Title="Window A";top.Title="Window B";good.Area=top.Area=1100000;
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good,top},IntPtr.Zero,"opera","")!=null)throw new Exception("Window fixture: equally plausible windows were not surfaced for user choice.");
+        good.Area=900000;top.Area=1100000;
+        if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good,top},IntPtr.Zero,"opera","")!=top)throw new Exception("Window fixture: largest-main-window fallback failed.");
+    }
+    internal static IntPtr FindWindowForCommand(string target,string taskHint=null){
         if(target.StartsWith("window:"))return DisplayControl.Resolve(target);
         if(String.Equals(target,"Roblox",StringComparison.OrdinalIgnoreCase))target="RobloxPlayerBeta";
-        if(String.Equals(target,"Opera GX",StringComparison.OrdinalIgnoreCase))target="opera";
+        if(String.Equals(target,"Opera GX",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"Opera",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"opera.exe",StringComparison.OrdinalIgnoreCase))target="opera";
+        var processWindows=EnumerateProcessWindows(target);
+        if(processWindows.Count>0){
+            var selected=SelectWindowCandidate(processWindows,GetForegroundWindow(),target,taskHint);
+            if(selected!=null)return selected.Handle;
+            var visible=EquallyPlausibleCandidates(processWindows,GetForegroundWindow(),target,taskHint).Select(w=>new{token=DisplayControl.WindowToken(w.Handle),title=w.Title,process=w.Process}).ToArray();
+            if(visible.Length>1)throw new Exception("AMBIGUOUS_WINDOWS:"+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(visible));
+            throw new Exception("No usable main window matches "+target+".");
+        }
         var matches=new System.Collections.Generic.List<IntPtr>();
         EnumWindows(delegate(IntPtr hwnd,IntPtr data){
-            if(!IsWindowVisible(hwnd) || GetWindow(hwnd,4)!=IntPtr.Zero)return true;
+            if(!IsWindowVisible(hwnd) || IsIconic(hwnd)||IsCloaked(hwnd)||GetWindow(hwnd,4)!=IntPtr.Zero)return true;
             var caption=new System.Text.StringBuilder(2048);if(GetWindowText(hwnd,caption,caption.Capacity)==0)return true;
             bool match=String.Equals(caption.ToString(),target,StringComparison.OrdinalIgnoreCase);
             if(!match){
@@ -52,7 +124,10 @@ internal static class Destination {
         },IntPtr.Zero);
         if(matches.Count==0)throw new Exception("No running window matches "+target+". Try its exact title.");
         if(matches.Count>1&&matches.Contains(GetForegroundWindow()))return GetForegroundWindow();
-        if(matches.Count>1)throw new Exception("Multiple windows match "+target+". Use the exact window title.");
+        if(matches.Count>1){
+            var candidates=matches.Select(h=>{uint pid;GetWindowThreadProcessId(h,out pid);var title=new System.Text.StringBuilder(512);GetWindowText(h,title,512);return new{token=DisplayControl.WindowToken(h),title=title.ToString(),process=Process.GetProcessById((int)pid).ProcessName};}).ToArray();
+            throw new Exception("AMBIGUOUS_WINDOWS:"+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(candidates));
+        }
         return matches[0];
     }
     internal sealed class Listed {
@@ -78,7 +153,6 @@ internal static class Destination {
         },IntPtr.Zero);
         return list;
     }
-    [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder data,int length);
     internal static void CloseListed(string token,string title){
         if(!ClosableWindows().Any(w=>w.token==token&&w.title==title))throw new Exception("The window list changed. Review the remaining windows.");
         Arrange("close",token);
@@ -146,6 +220,7 @@ internal static class Destination {
     public static void Arrange(string action,string target){
         var handle=FindWindowForCommand(target);
         Highlight(handle,16);
+        if(action=="highlight"){Console.WriteLine(DisplayControl.WindowToken(handle));return;}
         if(action=="close"){
             const uint wmClose=0x0010;
             if(!PostMessage(handle,wmClose,IntPtr.Zero,IntPtr.Zero))throw new Exception("Windows declined the close request.");

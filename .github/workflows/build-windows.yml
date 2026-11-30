@@ -150,6 +150,8 @@ jobs:
           $release = Join-Path $PWD 'src-tauri/target/release'
           ./voice/prepare.ps1 -OutputDirectory $release
           ./desktop/build.ps1 -Output (Join-Path $release 'MoonDesktop.exe')
+          & (Join-Path $release 'MoonDesktop.exe') --test-window-resolution
+          if ($LASTEXITCODE -ne 0) { throw 'Opera window resolver fixtures failed.' }
 
       - name: Download and install offline WebView2 runtime
         id: download-webview

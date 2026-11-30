@@ -28,6 +28,7 @@ internal static class Desktop {
             if(args.Length==3 && args[0]=="--browse"){DisplayControl.Browse(args[1],args[2]);return 0;}
             if(args.Length==3 && args[0]=="--press"){Destination.PressControl(args[1],args[2]);return 0;}
             if(args.Length==1 && args[0]=="--active-context"){InputControl.ActiveContext();return 0;}
+            if(args.Length==1 && args[0]=="--test-window-resolution"){Destination.TestWindowResolution();Console.WriteLine("PASS Opera window resolution fixtures.");return 0;}
             if(args.Length==1 && args[0]=="--list-windows"){Print(Destination.ClosableWindows());return 0;}
             if(args.Length==3 && args[0]=="--close-listed"){Destination.CloseListed(args[1],args[2]);return 0;}
             if(args.Length==3 && args[0]=="--window"){Destination.Arrange(args[1],args[2]);return 0;}

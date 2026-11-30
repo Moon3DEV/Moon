@@ -136,7 +136,34 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   const content=fileAttachment?.text?q+'\n\nAttached file '+fileAttachment.name+' (quoted content):\n'+fileAttachment.text:q;
   const messages=[{role:'user',content}];
   if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');
-  const answer=model?await modelCall({model,messages,confirmed:true,cloud,bridge,desktopTools:!fileAttachment&&!screenImage,snapshot:screenImage||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)}):basic(q);
+  const request={model,messages,confirmed:true,cloud,bridge,desktopTools:!fileAttachment&&!screenImage,snapshot:screenImage||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)};
+  let answer=model?await modelCall(request):basic(q);
+  if(answer?.plan_error){
+    const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
+    if(recovered.value){
+      try{recovered.value.steps.map(step=>plannedStep(step.operation,step.target));
+        const raw=redactModelReply(failedReply.raw_reply||'');
+        saveStep('Plan reply repaired','Recovered '+recovered.format+(recovered.repaired?' · safe repair applied':'')+' · raw: '+raw,'',null,{method:'model',format:recovered.format,repaired:recovered.repaired,rawReply:raw});
+        answer=recovered.value;
+      }catch{answer={...failedReply,plan_error:'Recovered JSON did not map to supported desktop steps.'};}
+    }
+    if(answer?.plan_error){
+      const raw=redactModelReply(answer.raw_reply||'');
+      saveStep('Plan reply diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+raw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:raw});
+      const retry={...request,messages:[{role:'user',content:q+'\n\nThe previous plan was incomplete or invalid. Return the same task as one complete plan using only the required structured desktop_job tool.'}],stream:newReplyStream(my)};
+      answer=await modelCall(retry);
+    }
+    if(answer?.plan_error){
+      const retryRaw=redactModelReply(answer.raw_reply||'');
+      saveStep('Plan retry diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+retryRaw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:retryRaw});
+      const book=typeof matchedPlaybook==='function'?matchedPlaybook(q):null;
+      const target=book?playbookTarget(book):interpretation?.target_app||recentTarget()?.target||'active';
+      saveStep('Router fallback','Structured plan failed twice · continuing with the general step-by-step agent.','',null,{method:'router',fallback:'general-agent',playbook:book?.id||null});
+      turn('assistant','The plan reply was incomplete. I’m continuing with the step-by-step agent.');
+      await dispatchTaskRoute({kind:'general-agent',goal:q,target,playbook:book?.id||null,fallbackReason:'Structured plan failed twice'});
+      return;
+    }
+  }
   if(my===sequence){clearScreen();setFile(null);}
   if(my!==sequence)return;
   if(answer && Array.isArray(answer.steps)){
