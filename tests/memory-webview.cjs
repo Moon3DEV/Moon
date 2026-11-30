@@ -47,7 +47,13 @@ async function main(){
     await send('continue');assert.equal(await js('working.plan'),null,await report());
     assert.deepEqual(await js("fx.records[2].launches"),['browse','focus','focus']);
     assert.equal(await js("recentTarget().label"),'Notepad');
-    const records=await js('fx.records');assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,2]);fs.writeFileSync(process.argv[3],JSON.stringify(records));
+    const records=await js('fx.records');
+    assert.equal(records[2].requests.length,0,'Continuing the saved Notepad focus step is a native launch and should not call the model again.');
+    // Per-case model chat requests: the final case is "play it". It chooses
+    // one visible item once, then verifies playback locally; the resumed
+    // focus task is case 3 (index 2), not this final count.
+    assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,1]);
+    fs.writeFileSync(process.argv[3],JSON.stringify(records));
     console.log('Restarted the Windows app and resumed the interrupted focus step without replaying navigation.');
   }
   ws.close();
