@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const endpoint='http://127.0.0.1:37946/json/list',delay=ms=>new Promise(r=>setTimeout(r,ms));
+const endpoint='http://127.0.0.1:'+(process.argv[4]||37946)+'/json/list',delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn){for(let i=0;i<120;i++){try{if(await fn())return;}catch{}await delay(80);}throw Error('Timed out: '+fn);}
 async function main(){
   let tab;await until(async()=>tab=(await (await fetch(endpoint)).json()).find(t=>/tauri.localhost\/?$/.test(t.url)));

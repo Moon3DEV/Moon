@@ -105,8 +105,13 @@ jobs:
           $release = Join-Path $PWD 'src-tauri/target/release'
           $moon = Join-Path $release 'moon.exe'
           if (!(Test-Path $moon)) { throw "Tauri executable not found: $moon" }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=37946'
+          $portProbe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $portProbe.Start()
+          $debugPort = ([System.Net.IPEndPoint]$portProbe.LocalEndpoint).Port
+          $portProbe.Stop()
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$debugPort"
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2TestProfile'
+          $debugEndpoint = "http://127.0.0.1:$debugPort/json/list"
 
           function Start-Moon {
             New-Item -ItemType Directory -Force -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
@@ -115,7 +120,7 @@ jobs:
             for ($attempt = 0; $attempt -lt 60; $attempt++) {
               if ($process.HasExited) { throw "Moon exited before WebView startup with exit code $($process.ExitCode)." }
               try {
-                $null = Invoke-RestMethod 'http://127.0.0.1:37946/json/list' -TimeoutSec 2
+                $null = Invoke-RestMethod $debugEndpoint -TimeoutSec 5
                 return $process
               } catch { $lastError = $_.Exception.Message; Start-Sleep -Seconds 1 }
             }
@@ -126,7 +131,7 @@ jobs:
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2PlayerProfile'
           $app = Start-Moon
           try {
-            node tests/player-webview.cjs 37946 (Join-Path $env:RUNNER_TEMP 'player-webview.png')
+            node tests/player-webview.cjs $debugPort (Join-Path $env:RUNNER_TEMP 'player-webview.png')
             if ($LASTEXITCODE -ne 0) { throw 'Player WebView integration test failed.' }
           } finally {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
@@ -137,7 +142,7 @@ jobs:
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2MemoryProfile'
           $app = Start-Moon
           try {
-            node tests/memory-webview.cjs before $state
+            node tests/memory-webview.cjs before $state $debugPort
             if ($LASTEXITCODE -ne 0) { throw 'Memory WebView pre-restart test failed.' }
           } finally {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
@@ -146,7 +151,7 @@ jobs:
 
           $app = Start-Moon
           try {
-            node tests/memory-webview.cjs after $state
+            node tests/memory-webview.cjs after $state $debugPort
             if ($LASTEXITCODE -ne 0) { throw 'Memory WebView resume test failed.' }
           } finally {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
