@@ -75,6 +75,18 @@ function installFixture(){
         const name=p.args.name;if(!fx.controls().some(c=>c.name===name))throw Error('Invisible fixture control');
         fx.lastTool=name;fx.title=({'Play First':'Playing First · YouTube',Pause:'Paused First · YouTube',Next:'Playing Second · YouTube',Play:'Playing · Local player'})[name];return {ok:true};
       }
+      // A media-session fallback is valid when the page does not expose one
+      // unique accessible transport button. Keep its state transitions in the
+      // fixture so follow-up commands test the same observable result.
+      if(p.tool==='media'){
+        const action=p.args.action;
+        if(action==='pause'&&fx.title.startsWith('Playing'))fx.title=fx.title.replace(/^Playing/,'Paused');
+        else if(action==='resume'&&fx.title.startsWith('Paused'))fx.title=fx.title.replace(/^Paused/,'Playing');
+        else if(action==='next'&&fx.title.startsWith('Paused'))fx.title='Playing Second · YouTube';
+        else throw Error('Unexpected fixture media action '+action+' in '+fx.title);
+        fx.lastTool=action;return {ok:true};
+      }
+      throw Error('Unexpected fixture agent tool '+p.tool+' with arguments '+JSON.stringify(p.args));
     }
     if(cmd==='chat'){
       fx.events.push('chat');const {stream,...request}=p;row.requests.push(request);
