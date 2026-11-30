@@ -317,15 +317,28 @@ jobs:
         run: |
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           $expectedVersion = '6.7.1'
-          $installedVersion = if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion } else { '' }
-          if ($installedVersion -notmatch '^6\.7\.1(?:\.|$)') {
-            choco install innosetup --version=$expectedVersion --allow-downgrade --force --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "Inno Setup $expectedVersion installation failed." }
+          function Get-InnoCompilerVersion([string]$compilerPath) {
+            if (!(Test-Path $compilerPath)) { return $null }
+            $output = (& $compilerPath '/?' 2>&1 | Out-String)
+            $match = [regex]::Match($output, '(?im)^\s*Compiler engine version:\s*Inno Setup\s+([0-9]+\.[0-9]+\.[0-9]+)\s*$')
+            if ($match.Success) { return $match.Groups[1].Value }
+            return $null
           }
-          if (!(Test-Path $iscc)) { throw "Pinned Inno Setup $expectedVersion compiler was not installed at $iscc." }
-          $actualVersion = (Get-Item $iscc).VersionInfo.ProductVersion
-          if ($actualVersion -notmatch '^6\.7\.1(?:\.|$)') { throw "Expected Inno Setup $expectedVersion but found '$actualVersion'." }
-          Write-Host "Using pinned Inno Setup $actualVersion."
+
+          $actualVersion = Get-InnoCompilerVersion $iscc
+          if ($actualVersion -ne $expectedVersion) {
+            if ($actualVersion) {
+              Write-Host "Found Inno Setup $actualVersion; installing the pinned $expectedVersion compiler."
+            } else {
+              Write-Host 'The runner compiler is missing or did not report its engine version; installing the pinned package.'
+            }
+            choco upgrade innosetup --version=$expectedVersion --allow-downgrade --install-if-not-installed --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey failed to provide Inno Setup $expectedVersion." }
+            $actualVersion = Get-InnoCompilerVersion $iscc
+          }
+          if (!$actualVersion) { throw "Could not read the Inno Setup compiler engine version from '$iscc' after checking the pinned package." }
+          if ($actualVersion -ne $expectedVersion) { throw "Expected Inno Setup $expectedVersion but ISCC reports '$actualVersion' at '$iscc'." }
+          Write-Host "Using pinned Inno Setup compiler engine $actualVersion."
 
       - name: Build offline Windows installer
         if: inputs.webview_test_only != true
