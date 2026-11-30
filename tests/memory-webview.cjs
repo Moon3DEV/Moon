@@ -21,7 +21,8 @@ async function main(){
     await send('play the next one');assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
     assert.equal(await js("fx.events.includes('navigate')"),false,'An already-open YouTube page should not be navigated again.');
     assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
-    assert.deepEqual(await js('fx.bindings'),['window:70:80','window:70:80','window:70:80']);
+    assert.deepEqual(await js('fx.bindings'),['Opera GX','Opera GX','Opera GX']);
+    assert.deepEqual(await js('fx.boundWindows'),['window:70:80','window:70:80','window:70:80']);
     assert.equal(await js('fx.records[0].requests.length'),1);
     await c(2);await send("message Maya I'll be late");await send('actually say 10 minutes');
     assert.deepEqual(await js('working.draft'),{person:'Maya',text:'10 minutes'});assert.equal(await js('fx.records[1].requests.length'),0);
@@ -47,7 +48,7 @@ async function main(){
   ws.close();
 }
 function installFixture(){
-  window.fx={case:1,title:'Home · YouTube',bindings:[],events:[],
+  window.fx={case:1,title:'Home · YouTube',bindings:[],boundWindows:[],events:[],
     records:JSON.parse(localStorage.getItem('fx-memory-records')||'null')||Array.from({length:6},(_,i)=>({test:i+1,turns:[],launches:[],requests:[]})),
     persist(){localStorage.setItem('fx-memory-records',JSON.stringify(this.records));},
     reset(){clearWorking();dialogue={messages:[],summary:[],older:[],count:0};this.records.forEach(r=>{r.turns=[];r.requests=[];r.launches=[];});},
@@ -74,7 +75,7 @@ function installFixture(){
       // agent uses the URL to decide whether it must navigate to the requested
       // service; omitting it makes an already-open YouTube page look unrelated.
       const view={title:fx.title,url:fx.title.includes('YouTube')?'https://www.youtube.com/':'',window:fx.bindings.at(-1)==='active'?'window:99:90':'window:70:80',process:'fixture',width:190,height:60};
-      if(p.tool==='bind')return view;
+      if(p.tool==='bind'){fx.boundWindows.push(view.window);return view;}
       if(p.tool==='resume')return;
       if(p.tool==='observe')return {...view,controls:fx.controls(),image:fx.screenshot()};
       if(p.tool==='item-list')return {...view,stamp:fx.title,cached:false,rows:fx.controls().map((c,i)=>({...c,key:c.name,box:[i*80,15,70,30],automation:fx.title.startsWith('Home')?'video':'transport',help:''})),playback:{title:fx.title.includes('First')?'First':fx.title.includes('Second')?'Second':'',playing:fx.title.startsWith('Playing'),muted:false}};
