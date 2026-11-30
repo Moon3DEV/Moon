@@ -72,7 +72,8 @@ jobs:
         shell: pwsh
         run: |
           $runtime = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
-          $downloadUrl = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
+          # 2124703 is the ~2 MB online bootstrapper; 2124701 is the x64 standalone installer.
+          $downloadUrl = 'https://go.microsoft.com/fwlink/p/?LinkId=2124701'
           $downloaded = $false
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             Remove-Item $runtime -Force -ErrorAction SilentlyContinue
@@ -81,11 +82,11 @@ jobs:
             if ($LASTEXITCODE -eq 0 -and (Test-Path $runtime)) {
               $file = Get-Item $runtime
               $signature = Get-AuthenticodeSignature -FilePath $runtime
-              if ($file.Length -ge 10MB -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'Microsoft Corporation') {
+              if ($file.Length -ge 100MB -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'Microsoft Corporation') {
                 $downloaded = $true
                 break
               }
-              Write-Warning "Attempt $attempt returned $([math]::Round($file.Length / 1MB, 2)) MB; signature status: $($signature.Status); signer: $($signature.SignerCertificate.Subject)."
+              Write-Warning "Attempt $attempt returned $([math]::Round($file.Length / 1MB, 2)) MB; expected the full x64 standalone package (100+ MB); signature status: $($signature.Status); signer: $($signature.SignerCertificate.Subject)."
             } else {
               Write-Warning "Attempt $attempt failed with curl exit code $LASTEXITCODE."
             }
