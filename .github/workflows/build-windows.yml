@@ -316,12 +316,16 @@ jobs:
         shell: pwsh
         run: |
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          if (!(Test-Path $iscc)) {
-            choco install innosetup --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
-          } else {
-            Write-Host 'Using Inno Setup already present on the runner.'
+          $expectedVersion = '6.7.1'
+          $installedVersion = if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion } else { '' }
+          if ($installedVersion -notmatch '^6\.7\.1(?:\.|$)') {
+            choco install innosetup --version=$expectedVersion --allow-downgrade --force --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup $expectedVersion installation failed." }
           }
+          if (!(Test-Path $iscc)) { throw "Pinned Inno Setup $expectedVersion compiler was not installed at $iscc." }
+          $actualVersion = (Get-Item $iscc).VersionInfo.ProductVersion
+          if ($actualVersion -notmatch '^6\.7\.1(?:\.|$)') { throw "Expected Inno Setup $expectedVersion but found '$actualVersion'." }
+          Write-Host "Using pinned Inno Setup $actualVersion."
 
       - name: Build offline Windows installer
         if: inputs.webview_test_only != true
