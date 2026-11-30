@@ -15,7 +15,11 @@ async function main(){
   if(process.argv[2]==='before'){
     await js("fx.reset();preference.value='';preference.onchange()");
     await c(1);
-    for(const q of ['open YouTube','play the first one','pause it','play the next one'])await send(q);
+    await send('open YouTube');assert.equal(await js('fx.title'),'Home · YouTube',await report());
+    await send('play the first one');assert.equal(await js('fx.title'),'Playing First · YouTube',await report());
+    await send('pause it');assert.equal(await js('fx.title'),'Paused First · YouTube',await report());
+    await send('play the next one');assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
+    assert.equal(await js("fx.events.includes('navigate')"),false,'An already-open YouTube page should not be navigated again.');
     assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
     assert.deepEqual(await js('fx.bindings'),['window:70:80','window:70:80','window:70:80']);
     assert.equal(await js('fx.records[0].requests.length'),1);
@@ -66,7 +70,10 @@ function installFixture(){
     if(cmd==='agent_begin'){fx.bindings.push(p.target);fx.lastTool=null;return 'fixture-lease';}
     if(cmd==='agent_tool'){
       fx.events.push(p.tool);
-      const view={title:fx.title,window:fx.bindings.at(-1)==='active'?'window:99:90':'window:70:80',process:'fixture',width:190,height:60};
+      // Bind reports the current address as well as the title. The browser
+      // agent uses the URL to decide whether it must navigate to the requested
+      // service; omitting it makes an already-open YouTube page look unrelated.
+      const view={title:fx.title,url:fx.title.includes('YouTube')?'https://www.youtube.com/':'',window:fx.bindings.at(-1)==='active'?'window:99:90':'window:70:80',process:'fixture',width:190,height:60};
       if(p.tool==='bind')return view;
       if(p.tool==='resume')return;
       if(p.tool==='observe')return {...view,controls:fx.controls(),image:fx.screenshot()};
