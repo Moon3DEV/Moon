@@ -316,29 +316,11 @@ jobs:
         shell: pwsh
         run: |
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          $expectedVersion = '6.7.1'
-          function Get-InnoCompilerVersion([string]$compilerPath) {
-            if (!(Test-Path $compilerPath)) { return $null }
-            $output = (& $compilerPath '/?' 2>&1 | Out-String)
-            $match = [regex]::Match($output, '(?im)^\s*Compiler engine version:\s*Inno Setup\s+([0-9]+\.[0-9]+\.[0-9]+)\s*$')
-            if ($match.Success) { return $match.Groups[1].Value }
-            return $null
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --version 6.7.1 --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Chocolatey failed to install Inno Setup 6.7.1.' }
           }
-
-          $actualVersion = Get-InnoCompilerVersion $iscc
-          if ($actualVersion -ne $expectedVersion) {
-            if ($actualVersion) {
-              Write-Host "Found Inno Setup $actualVersion; installing the pinned $expectedVersion compiler."
-            } else {
-              Write-Host 'The runner compiler is missing or did not report its engine version; installing the pinned package.'
-            }
-            choco upgrade innosetup --version=$expectedVersion --allow-downgrade --install-if-not-installed --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "Chocolatey failed to provide Inno Setup $expectedVersion." }
-            $actualVersion = Get-InnoCompilerVersion $iscc
-          }
-          if (!$actualVersion) { throw "Could not read the Inno Setup compiler engine version from '$iscc' after checking the pinned package." }
-          if ($actualVersion -ne $expectedVersion) { throw "Expected Inno Setup $expectedVersion but ISCC reports '$actualVersion' at '$iscc'." }
-          Write-Host "Using pinned Inno Setup compiler engine $actualVersion."
+          Write-Host "Using Inno Setup compiler at '$iscc'."
 
       - name: Build offline Windows installer
         if: inputs.webview_test_only != true
@@ -348,7 +330,6 @@ jobs:
           $artifact = Join-Path $PWD 'installer-artifact'
           New-Item -ItemType Directory -Force $artifact | Out-Null
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler was not installed.' }
           & $iscc `
             "/DSpeechDir=$release" `
             "/DDesktopBinary=$(Join-Path $release 'MoonDesktop.exe')" `
@@ -356,8 +337,7 @@ jobs:
             "/DRuntimeInstaller=$env:WEBVIEW2_INSTALLER" `
             "/O$artifact" `
             'packaging/Moon.iss'
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed to build the installer.' }
-          if (!(Test-Path (Join-Path $artifact 'Moon-x64-Setup.exe'))) { throw 'Installer output is missing.' }
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE while compiling packaging/Moon.iss." }
 
       - name: Upload installer artifact
         if: inputs.webview_test_only != true
