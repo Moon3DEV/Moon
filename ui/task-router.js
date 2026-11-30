@@ -17,8 +17,9 @@ function routeTaskRequest(text, raw=text){
   if(desktop)return {kind:'desktop',route:desktop,goal:raw,playbook:book?.id||null};
   const intent=conversationalIntent(text);
   if(intent)return {kind:'intent',steps:intent,goal:raw,playbook:book?.id||null};
-  if(book&&book.id!=='roblox'&&/\b(open|visit|search|find|play|pause|resume|next|skip|click|scroll|watch|stream)\b/i.test(text))
-    return {kind:'playbook',playbook:book.id,goal:raw,target:playbookTarget(book)};
+  // Preserve explicit multi-step requests before handing a whole message to
+  // one app's agent. A playbook match on the first app must not swallow later
+  // actions such as opening YouTube and then focusing Notepad.
   if(typeof workflowSteps==='function'){
     try{const steps=workflowSteps(text);if(steps)return {kind:'workflow',steps,goal:raw,playbook:book?.id||null};}
     catch(error){
@@ -26,6 +27,8 @@ function routeTaskRequest(text, raw=text){
       return {kind:'general-agent',playbook:book?.id||null,goal:raw,target:book?playbookTarget(book):opened?.[1]?.trim()||interpretation?.target_app||recentTarget()?.target||'active',fallbackReason:String(error.message||error)};
     }
   }
+  if(book&&book.id!=='roblox'&&/\b(open|visit|search|find|play|pause|resume|next|skip|click|scroll|watch|stream)\b/i.test(text))
+    return {kind:'playbook',playbook:book.id,goal:raw,target:playbookTarget(book)};
   if(book)return {kind:'playbook',playbook:book.id,goal:raw,target:playbookTarget(book)};
   if(/\b(open|launch|find|search|play|pause|resume|click|press|type|scroll|read|check|close|focus|send|message|join|enter|watch|look at)\b/i.test(text)){
     return {kind:'general-agent',playbook:book?.id||null,goal:raw,target:interpretation?.target_app||recentTarget()?.target||'active'};

@@ -34,7 +34,12 @@ async function main(){
     await send('play it');assert.equal(await js('fx.bindings.at(-1)'),'active');assert.equal(await js('fx.title'),'Playing · Local player',await report());
     const observed=await js('fx.events');assert.deepEqual(observed.slice(0,4),['bind','item-list','observe','chat']);assert(observed.indexOf('control')>observed.indexOf('observe'));
     await c(3);await js("fx.interrupt=true;fx.submit('open YouTube and then focus Notepad')");
-    await until(()=>js("working.plan?.next===1&&working.plan.inFlight&&fx.focusAttempted"));await js('fx.persist()');
+    try{await until(()=>js("working.plan?.next===1&&working.plan.inFlight&&fx.focusAttempted"));}
+    catch(error){
+      const state=await js("JSON.stringify({plan:working.plan,task:working.task,launches:fx.records[2].launches,focusAttempted:!!fx.focusAttempted,busy:window.sophiaBusy,transcript:document.querySelector('#transcript').innerText.slice(-500)})");
+      throw Error(error.message+'; observed state: '+state);
+    }
+    await js('fx.persist()');
     console.log('Playback chain, draft correction, saved relationship, two named matches, idle observation and restart checkpoint passed.');
   }else{
     await c(3);assert.equal(await js('working.plan.next'),1);
