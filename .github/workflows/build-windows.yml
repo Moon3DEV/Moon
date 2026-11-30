@@ -53,9 +53,21 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Install Tauri CLI
+      - name: Cache Tauri CLI binary
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cargo-tauri.exe
+          key: tauri-cli-windows-v2
+
+      - name: Install Tauri CLI when cache is empty
         shell: pwsh
-        run: cargo install tauri-cli --locked --version '^2'
+        run: |
+          $tauriCli = Join-Path $env:USERPROFILE '.cargo/bin/cargo-tauri.exe'
+          if (!(Test-Path $tauriCli)) {
+            cargo install tauri-cli --locked --version '^2'
+            if ($LASTEXITCODE -ne 0) { throw 'Tauri CLI installation failed.' }
+          }
+          & $tauriCli --version
 
       - name: Build Moon with Tauri
         shell: pwsh
@@ -68,6 +80,19 @@ jobs:
           ./voice/prepare.ps1 -OutputDirectory $release
           ./desktop/build.ps1 -Output (Join-Path $release 'MoonDesktop.exe')
 
+      - name: Choose monthly WebView2 cache key
+        id: webview-cache-key
+        shell: pwsh
+        run: |
+          $cacheMonth = Get-Date -Format 'yyyyMM'
+          "key=webview2-standalone-x64-$cacheMonth" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Cache offline WebView2 installer
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
+          key: ${{ steps.webview-cache-key.outputs.key }}
+
       - name: Download and install offline WebView2 runtime
         shell: pwsh
         run: |
@@ -75,28 +100,49 @@ jobs:
           # 2124703 is the ~2 MB online bootstrapper; 2124701 is the x64 standalone installer.
           $downloadUrl = 'https://go.microsoft.com/fwlink/p/?LinkId=2124701'
           $downloaded = $false
-          for ($attempt = 1; $attempt -le 3; $attempt++) {
-            Remove-Item $runtime -Force -ErrorAction SilentlyContinue
-            Write-Host "Downloading the Microsoft WebView2 Evergreen Standalone Installer (attempt $attempt/3)."
-            & curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 30 --output $runtime $downloadUrl
-            if ($LASTEXITCODE -eq 0 -and (Test-Path $runtime)) {
-              $file = Get-Item $runtime
-              $signature = Get-AuthenticodeSignature -FilePath $runtime
-              if ($file.Length -ge 100MB -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'Microsoft Corporation') {
-                $downloaded = $true
-                break
+          if (Test-Path $runtime) {
+            $file = Get-Item $runtime
+            $signature = Get-AuthenticodeSignature -FilePath $runtime
+            $downloaded = $file.Length -ge 100MB -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'Microsoft Corporation'
+            if ($downloaded) { Write-Host "Using cached Microsoft-signed WebView2 standalone installer ($([math]::Round($file.Length / 1MB, 2)) MB)." }
+            else { Remove-Item $runtime -Force }
+          }
+          if (-not $downloaded) {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              Remove-Item $runtime -Force -ErrorAction SilentlyContinue
+              Write-Host "Downloading the Microsoft WebView2 Evergreen Standalone Installer (attempt $attempt/3)."
+              & curl.exe --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 30 --output $runtime $downloadUrl
+              if ($LASTEXITCODE -eq 0 -and (Test-Path $runtime)) {
+                $file = Get-Item $runtime
+                $signature = Get-AuthenticodeSignature -FilePath $runtime
+                if ($file.Length -ge 100MB -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'Microsoft Corporation') {
+                  $downloaded = $true
+                  break
+                }
+                Write-Warning "Attempt $attempt returned $([math]::Round($file.Length / 1MB, 2)) MB; expected the full x64 standalone package (100+ MB); signature status: $($signature.Status); signer: $($signature.SignerCertificate.Subject)."
+              } else {
+                Write-Warning "Attempt $attempt failed with curl exit code $LASTEXITCODE."
               }
-              Write-Warning "Attempt $attempt returned $([math]::Round($file.Length / 1MB, 2)) MB; expected the full x64 standalone package (100+ MB); signature status: $($signature.Status); signer: $($signature.SignerCertificate.Subject)."
-            } else {
-              Write-Warning "Attempt $attempt failed with curl exit code $LASTEXITCODE."
+              Start-Sleep -Seconds (2 * $attempt)
             }
-            Start-Sleep -Seconds (2 * $attempt)
           }
           if (-not $downloaded) {
             throw 'Could not obtain a complete, Microsoft-signed WebView2 standalone installer after 3 attempts.'
           }
-          $installer = Start-Process -FilePath $runtime -ArgumentList '/silent /install' -Wait -PassThru -WindowStyle Hidden
-          if ($installer.ExitCode -notin @(0, 3010)) { throw "WebView2 runtime installation failed with exit code $($installer.ExitCode)." }
+          $runtimeKey = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $runtimePaths = @(
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$runtimeKey",
+            "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$runtimeKey",
+            "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$runtimeKey"
+          )
+          $installedRuntime = $runtimePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($installedRuntime) {
+            $version = (Get-ItemProperty -Path $installedRuntime -Name pv -ErrorAction SilentlyContinue).pv
+            Write-Host "Using WebView2 runtime already on the runner ($version)."
+          } else {
+            $installer = Start-Process -FilePath $runtime -ArgumentList '/silent /install' -Wait -PassThru -WindowStyle Hidden
+            if ($installer.ExitCode -notin @(0, 3010)) { throw "WebView2 runtime installation failed with exit code $($installer.ExitCode)." }
+          }
           "WEBVIEW2_INSTALLER=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Run WebView integration tests before packaging
@@ -164,7 +210,14 @@ jobs:
 
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup --yes --no-progress
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          } else {
+            Write-Host 'Using Inno Setup already present on the runner.'
+          }
 
       - name: Build offline Windows installer
         shell: pwsh
