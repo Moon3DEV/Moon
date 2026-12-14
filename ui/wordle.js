@@ -32,9 +32,10 @@ wordPanel.innerHTML=`
   <div class="word-actions"><button id="word-new" data-wt="6"></button><button id="word-hint" data-wt="7"></button><button id="word-share" data-wt="16" hidden></button>
     <details id="word-stats"><summary data-wt="8"></summary><div id="word-stat-body"></div></details></div>`;
 byId('p-chess').after(wordPanel);
-const wordTab=document.createElement('button');wordTab.id='t-wordle';wordTab.type='button';wordTab.setAttribute('role','tab');wordTab.setAttribute('aria-controls','p-wordle');wordTab.textContent='Wordle';
+const wordTab=document.createElement('button');wordTab.id='t-wordle';wordTab.type='button';wordTab.setAttribute('role','tab');wordTab.setAttribute('aria-controls','p-wordle');wordTab.setAttribute('aria-selected','false');wordTab.tabIndex=-1;wordTab.innerHTML='<svg aria-hidden="true"><use href="#wordle"></use></svg><span>Wordle</span>';
 tabs[0].parentElement.append(wordTab);tabs.push(wordTab);
 wordTab.onclick=()=>void openWordGame();
+wordTab.addEventListener('keydown',event=>moveTabFocus(event,wordTab));
 byId('settings-frames').append(wordButton('Wordle',()=>void openWordGame()));
 const wordEl=id=>byId('word-'+id);
 const wt=index=>wordText[index];

@@ -7,7 +7,7 @@ function readMemory(key,fallback){
 function emptyWorking(){return {at:0,actions:[],entities:[],goal:'',plan:null,draft:null,choice:null,observation:null};}
 let working=readMemory(memoryStore,emptyWorking());
 let dialogue=readMemory(dialogStore,{messages:[],older:[],summary:[],count:0});
-let interpretation=null;
+let interpretation=null,recentChoice=null,inspectionOffer=null;
 function storeWorking(){
   working.at=Date.now();
   working.focus=targetContext;working.opened=lastOpenedTarget;working.tools=toolBatch;working.subject=subject;
@@ -15,6 +15,7 @@ function storeWorking(){
   localStorage.setItem(memoryStore,JSON.stringify(working));
 }
 function clearWorking(){
+  clearRequestContext();
   working=emptyWorking();targetContext=null;lastOpenedTarget=null;awaitingTarget=null;clarifiedTarget=null;
   subject='';toolBatch={id:null,frames:[]};lastWindow='';newestSite='';interpretation=null;
   localStorage.removeItem(memoryStore);
@@ -48,6 +49,22 @@ function rememberMessage(role,content){
   }
   localStorage.setItem(dialogStore,JSON.stringify(dialogue));
 }
+function saveDialogue(){localStorage.setItem(dialogStore,JSON.stringify(dialogue));}
+function conversationSnapshot(){return JSON.parse(JSON.stringify(dialogue));}
+function editConversationItem(section,index,value){
+  if(!['messages','older','summary'].includes(section)||!Number.isInteger(index)||typeof value!=='string')return false;
+  const rows=dialogue[section];if(!Array.isArray(rows)||index<0||index>=rows.length||!value.trim())return false;
+  if(section==='summary')dialogue.summary[index]=value.trim();
+  else dialogue[section][index].content=value.trim();
+  saveDialogue();return true;
+}
+function forgetConversationItem(section,index){
+  if(!['messages','older','summary'].includes(section)||!Number.isInteger(index))return false;
+  const rows=dialogue[section];if(!Array.isArray(rows)||index<0||index>=rows.length)return false;
+  rows.splice(index,1);saveDialogue();return true;
+}
+function clearConversationMemory(){dialogue={messages:[],older:[],summary:[],count:0};localStorage.removeItem(dialogStore);}
+window.sophiaConversationMemory={snapshot:conversationSnapshot,edit:editConversationItem,forget:forgetConversationItem,clear:clearConversationMemory};
 function recordAction(action,result){
   working.actions.push([short(action,100),short(result,140)]);working.actions=working.actions.slice(-10);storeWorking();
 }
@@ -138,19 +155,29 @@ function setDraft(person,text){
   working.draft={person,text};working.choice=null;entity('person',person);storeWorking();
   return 'Discord draft for '+person+' · “'+text+'”. Say “send it” or tell me what to change.';
 }
-function memoryIntent(raw,text){
+// Keep a single recent media list in memory only. screenChoice is consumed
+// by the desktop agent and must never serve as history for another list.
+function clearRequestContext(){recentChoice=null;inspectionOffer=null;}
+function memoryIntent(raw,text,skipObservation=false){
+  const correction=text.trim().replace(/^(?:(?:actually|instead|no|wait|i meant|en fait|non)[, ]+)+/i,'');
+  const other=/^(?:not that one[, ]+)?(?:the )?other (?:one|result|song|track)$|^l['\u2019]autre$/i;
+  const asksOther=other.test(correction);
+  const recent=recentChoice;
+  if(!working.visualChoice&&recent&&Date.now()-recent.at<90000&&
+      (asksOther||correction!==text&&/^(?:the |le |la )?(?:[1-5]|first|second|third|fourth|fifth|premier|deuxi[e\u00e8]me|troisi[e\u00e8]me)(?: one)?$/i.test(correction))){
+    working.visualChoice=recent.list;
+  }
+  if(!working.visualChoice)clearRequestContext();
+  if(asksOther&&!working.visualChoice){
+    working.aliasOffer=null;storeWorking();
+    return {reply:'Which result do you mean? Tell me the title or ask me to show the choices again.'};
+  }
   if(working.aliasOffer){
     if(/^(?:yes|yes please|save it|remember that)$/i.test(text)){
       const offer=working.aliasOffer;working.aliasOffer=null;storeWorking();
       const {alternatives,target,goal,...entry}=offer;
       const saved=window.sophiaMemory?.saveAlias({...entry,source:'Saved after Sophia offered an alias'});
       return {reply:saved?offer.kind==='media-item'?`Saved “${offer.phrase}” for ${offer.app}: “${offer.meaning}”.`:`Saved “${offer.phrase}” as ${offer.app} profile “${offer.meaning}”.`:'That alias is already in your glossary.'};
-    }
-    if(working.aliasOffer.kind==='media-item'&&/^no[, ]+(?:not that one[, ]+)?(?:the )?other one$/i.test(text)){
-      const offer=working.aliasOffer,alternative=offer.alternatives?.[0];working.aliasOffer=null;
-      if(!alternative){storeWorking();return {reply:'I don’t have another verified visible match to switch to.'};}
-      working.aliasCorrection={app:offer.app,phrase:offer.phrase};storeWorking();
-      return {selection:{goal:offer.goal,target:offer.target,pick:alternative.title}};
     }
     if(/^(?:no|no thanks|don['’]?t save it)$/i.test(text)){working.aliasOffer=null;storeWorking();return {reply:'I will not save that alias.'};}
   }
@@ -167,25 +194,39 @@ function memoryIntent(raw,text){
   if(working.visualChoice){
     const pending=working.visualChoice,answer=String(text||'').trim();
     const norm=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-    const cleaned=norm(answer),numberToken=/^(?:(?:i (?:choose|pick)|choose|pick|select|go with|number|option|choice)\s+)?(?:the\s+)?(1|2|3|4|5|one|two|three|four|five|first|second|third|fourth|fifth)(?:\s+(?:one|option|choice|track|song|music|please))?$/.exec(cleaned)?.[1];
-    const number=Number(numberToken)||({one:1,two:2,three:3,four:4,five:5,first:1,second:2,third:3,fourth:4,fifth:5})[numberToken];
-    let index=Number.isInteger(number)&&number>0&&number<=pending.names.length?number-1:-1;
-    if(index<0){
-      const exact=pending.names.map((name,i)=>norm(name)===cleaned?i:-1).filter(i=>i>=0);
-      const titleMatches=(pending.items||[]).map((item,i)=>norm(item.title)===cleaned?i:-1).filter(i=>i>=0);
+    const cleaned=norm(correction).replace(/^(?:i choose|i pick|choose|pick|select|go with|play|choisis|joue) /,'')
+      .replace(/^(?:number|option|choice|numero) /,'').replace(/^(?:the|le|la) /,'')
+      .replace(/ (?:instead|please)$/,'');
+    const token=/^(\d+|one|two|three|four|five|first|second|third|fourth|fifth|premiere?|deuxieme|troisieme|quatrieme|cinquieme|last)(?: (?:one|option|choice|track|song|result|video|music))?$/.exec(cleaned)?.[1];
+    const number=Number(token)||({one:1,two:2,three:3,four:4,five:5,first:1,second:2,third:3,fourth:4,fifth:5,premier:1,premiere:1,deuxieme:2,troisieme:3,quatrieme:4,cinquieme:5,last:pending.names.length})[token];
+    let index=number>0&&number<=pending.names.length?number-1:-1;
+    if(token&&index<0)return {reply:'Choose a number from 1 to '+pending.names.length+'.'};
+    if(asksOther){
+      if(recent?.list!==pending||Date.now()-recent.at>=90000)return {reply:'Which one do you mean? Pick a number from the list.'};
+      if(pending.names.length!==2)return {reply:'Choose the number of the result you want instead.'};
+      index=1-recent.index;
+    }
+    if(/^(?:cancel|never mind|nevermind|stop|annule|laisse tomber)$/i.test(answer)){
+      clearRequestContext();working.visualChoice=null;working.screenChoice=null;
+      document.querySelector('.media-options')?.remove();storeWorking();return {reply:'Okay, I cancelled that selection.'};
+    }
+    if(index<0&&!skipObservation){
+      const literal=norm(answer);
+      const exact=pending.names.map((name,i)=>[literal,cleaned].includes(norm(name))?i:-1).filter(i=>i>=0);
+      const titleMatches=(pending.items||[]).map((item,i)=>[literal,cleaned].includes(norm(item.title))?i:-1).filter(i=>i>=0);
       const partial=cleaned.length>=4?(pending.items||[]).map((item,i)=>norm(item.title).includes(cleaned)?i:-1).filter(i=>i>=0):[];
       const matches=exact.length?exact:titleMatches.length?titleMatches:partial;
       if(matches.length===1)index=matches[0];
       else if(matches.length>1)return {reply:'I see more than one item with that name. Choose its number from the list.'};
     }
     if(index>=0){
+      recentChoice=pending.kind==='media'&&pending.items?.[index]?.key?{list:pending,index,at:Date.now()}:null;
+      working.aliasOffer=null;
       const pick=pending.names[index];working.screenChoice=pending.items?.[index]||null;working.visualChoice=null;
       document.querySelector('.media-options')?.remove();entity('selection',pick);storeWorking();return {selection:{...pending,pick}};
     }
     if(/^(?:continue|go on|show me)$/i.test(answer))return {reply:'Choose one of the visible options by number or title.'};
-    if(/^(?:cancel|never mind|nevermind|stop)$/i.test(answer)){
-      working.visualChoice=null;working.screenChoice=null;document.querySelector('.media-options')?.remove();storeWorking();return {reply:'Okay, I cancelled that selection.'};
-    }
+    clearRequestContext();
     // A new request should not be mistaken for an answer to an old on-screen
     // chooser. Drop the stale choice before parsing the new task.
     working.visualChoice=null;working.screenChoice=null;document.querySelector('.media-options')?.remove();storeWorking();
@@ -197,7 +238,7 @@ function memoryIntent(raw,text){
     return {reply:memoryReply('remember that '+durable[1])};
   }
   if(/^cancel (?:that |the )?(?:draft|message)$/i.test(text)&&working.draft){working.draft=null;storeWorking();return {reply:'Draft discarded.'};}
-  if(working.choice){
+  if(working.choice&&!skipObservation){
     const c=working.choice,selected=c.names.find(n=>n.toLowerCase()===text.toLowerCase())||c.names[({'first':1,'second':2,'the first one':1,'the second one':2}[text.toLowerCase()]||Number(text))-1];
     if(selected)return {reply:setDraft(selected,c.text)};
     if(!c.names.length&&/^[\p{L}\d_@.-]{1,50}$/u.test(text))return {reply:setDraft(text,c.text)};
@@ -216,10 +257,11 @@ function memoryIntent(raw,text){
   if(/^(?:continue|go on|resume (?:the |my )?task)$/i.test(text)){
     const p=working.plan;if(!p)return {reply:'There’s no unfinished task in working memory.'};
     if(p.inFlight&&!(p.steps[p.next]?.op==='interact'&&/^(?:describe|inspect|look at|read)\b/i.test(requestBody(p.goal)))&&!['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(p.steps[p.next]?.op))
-      return {reply:'The last step was interrupted · '+p.steps[p.next].label+'. Its outcome is unknown. Please check it before requesting that action again.'};
+      return {reply:'The last step was interrupted · '+(p.steps[p.next]?.label||'current step')+'. I cannot confirm whether it took effect, so I will not repeat it automatically. Check the target app and tell me what you see; then I can continue safely.'};
     return {resumePlan:p};
   }
   if(/^(?:again|same as before|do that again)$/i.test(text)&&working.lastSafe)return {repeat:working.lastSafe};
+  if(skipObservation)return null;
   if(interpretation.visible&&!interpretation.media&&!targetContext&&/\b(?:play|click|press|select|find)\b/i.test(text))return {observe:'active',assumption:'I’ll look in the visible window.'};
   if(interpretation.media&&!targetContext)return {observe:'active',assumption:'I’ll check the visible window for playback.'};
   if(interpretation.media)return {observe:interpretation.target_app||'active'};

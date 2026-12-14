@@ -5,6 +5,7 @@ const nickname=byId('display-name'),motion=byId('movement'),inputDevice=byId('in
 const preference=byId('remember-fact');
 function applyIdentity(){
   const name=assistantName();
+  const greetingName=document.querySelector('.moon-greeting-name');if(greetingName)greetingName.textContent=name;
   const label=[...identity.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);
   if(label)label.textContent=name;
   question.placeholder='Message '+name+'…';question.setAttribute('aria-label',question.placeholder);

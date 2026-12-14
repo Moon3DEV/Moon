@@ -147,18 +147,23 @@ function selectTab(name, focus = false, forceMotion = false) {
     const active = tab.id === 't-' + name;
     tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1;
     byId(tab.getAttribute('aria-controls')).hidden = !active;
-    if (active && focus) tab.focus();
+    if (active) {
+      tab.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:document.body.dataset.motionLevel==='full'?'smooth':'auto'});
+      if (focus) tab.focus();
+    }
   }
   measureFrame();
   followAnimation();
   if(pill.dataset.mode==='open' && (changed||forceMotion))animateFrame(byId('p-'+name));
 }
-for (const [index, tab] of tabs.entries()) {
+function moveTabFocus(event,tab){
+  const index=tabs.indexOf(tab),count=tabs.length;
+  const next={ArrowLeft:(index+count-1)%count,ArrowRight:(index+1)%count,Home:0,End:count-1}[event.key];
+  if(next!==undefined){event.preventDefault();selectTab(tabs[next].id.slice(2),true);if(tabs[next].id==='t-wordle')void openWordGame();}
+}
+for (const tab of tabs) {
   tab.addEventListener('click', () => selectTab(tab.id.slice(2)));
-  tab.addEventListener('keydown', e => {
-    const next = {ArrowLeft:(index+3)%4,ArrowRight:(index+1)%4,Home:0,End:3}[e.key];
-    if (next !== undefined) { e.preventDefault(); selectTab(tabs[next].id.slice(2),true); }
-  });
+  tab.addEventListener('keydown', e => moveTabFocus(e,tab));
 }
 const openCompanion = () => openFrame('ask');
 byId('compact').onclick = () => openFrame('ask');

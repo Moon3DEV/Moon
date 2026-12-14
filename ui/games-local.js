@@ -119,6 +119,7 @@ if(typeof document!=='undefined'){
     if(name==='snake')startSnake();else if(name==='minesweeper')startMinesweeper();else if(name==='typing')startTyping();
   }
   window.openLocalGames=showMenu;window.openLocalGame=openGame;
+  $('games-shortcut').onclick=showMenu;
   gameClose.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',stopCurrent);dialog.addEventListener('cancel',stopCurrent);
 
   function startSnake(){

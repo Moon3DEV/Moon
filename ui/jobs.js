@@ -95,24 +95,68 @@ function traceDesktopTask(id,action,result,details={}){
 const jobLabel=document.createElement('span'),jobDetail=document.createElement('small');
 jobLabel.id='work-label';jobDetail.id='work-detail';
 const workSummary=document.createElement('span');workSummary.id='work-summary';workSummary.append(jobLabel,jobDetail);byId('compact').append(workSummary);
+const taskProgressView={job:'',card:null,heading:null,goal:null,list:null};
+function updateTaskProgress(index,total,description,waiting=false){
+  const transcript=byId('transcript');
+  if(taskProgressView.job!==String(jobId)){
+    taskProgressView.job=String(jobId);taskProgressView.card=document.createElement('section');taskProgressView.card.className='task-progress';
+    taskProgressView.card.setAttribute('aria-live','polite');taskProgressView.heading=document.createElement('strong');taskProgressView.goal=document.createElement('small');taskProgressView.list=document.createElement('ol');
+    taskProgressView.card.append(taskProgressView.heading,taskProgressView.goal,taskProgressView.list);transcript.append(taskProgressView.card);
+  }
+  taskProgressView.heading.textContent='Task progress · '+Math.min(index,total)+'/'+total;
+  taskProgressView.goal.textContent=String(working.task?.goal||working.plan?.goal||originalTask||'Current task').slice(0,180);
+  taskProgressView.list.textContent='';
+  for(const result of (working.task?.lastResults||[]).slice(-5)){
+    const row=document.createElement('li'),mark=document.createElement('span'),step=document.createElement('span'),detail=document.createElement('small');
+    row.dataset.state='complete';mark.setAttribute('aria-hidden','true');mark.textContent='✓';step.textContent=result.step||'Step';detail.textContent=String(result.result||'Completed').slice(0,180);row.append(mark,step,detail);taskProgressView.list.append(row);
+  }
+  if(index<total){
+    const current=document.createElement('li'),mark=document.createElement('span'),step=document.createElement('span'),detail=document.createElement('small');
+    const phase=working.task?.phase;
+    current.dataset.state=waiting?'waiting':phase==='failed'||phase==='cancelled'||phase==='paused'?'paused':'current';
+    mark.setAttribute('aria-hidden','true');mark.textContent=waiting?'…':phase==='failed'||phase==='cancelled'?'!':phase==='paused'?'Ⅱ':'●';
+    step.textContent=description||'Current step';
+    detail.textContent=waiting?'Waiting for your choice':phase==='failed'?'Paused · outcome needs checking':phase==='cancelled'?'Cancelled':phase==='paused'?'Paused · ready to continue':'In progress';
+    current.append(mark,step,detail);taskProgressView.list.append(current);
+  }else if(!waiting){
+    const final=document.createElement('li'),mark=document.createElement('span'),step=document.createElement('span'),detail=document.createElement('small');
+    final.dataset.state=working.task?.phase==='failed'?'paused':working.task?.phase==='cancelled'?'paused':'complete';
+    mark.setAttribute('aria-hidden','true');mark.textContent=final.dataset.state==='complete'?'✓':'!';
+    step.textContent=working.task?.phase==='failed'?'Task paused':working.task?.phase==='cancelled'?'Task cancelled':'Task complete';
+    detail.textContent=String(working.task?.error||description||'All steps finished').slice(0,180);final.append(mark,step,detail);taskProgressView.list.append(final);
+  }
+}
 function showWork(index,total,description,waiting=false){
+  updateTaskProgress(index,total,description,waiting);
   window.setSophiaCoreState?.(waiting?'needs-me':'working',waiting?'Waiting for your choice':description);
   pill.dataset.job=waiting?'waiting':'working';pill.dataset.activity='task';
   jobLabel.textContent=assistantName()+(waiting?' needs a choice':' working');
   jobDetail.textContent=(index+1)+'/'+total+' · '+description;
   statusText(jobDetail.textContent);taskBadge('Stop task',()=>cancelWorkflow(), 'Stop the current task');
 }
+function pauseDesktopJobAtBoundary(session,completedStep){
+  if(!session.pauseAfterStep||desktopJob!==session)return false;
+  session.pauseAfterStep=false;
+  const plan=working.plan;if(plan)plan.inFlight=false;
+  if(working.task){working.task.phase='paused';delete working.task.error;}
+  storeWorking();updateTaskProgress(plan?.next||0,plan?.steps.length||1,plan?.steps[plan.next]?.label||'Task paused');
+  const message=completedStep?.startsWith('before ')?'Paused before '+completedStep.slice(7):'Paused after '+(completedStep||'the current step');
+  turn('assistant',message+'. Say “continue” when you’re ready.');
+  return true;
+}
 function clearWork(){delete pill.dataset.job;delete pill.dataset.activity;updateWatchBadge();const core=document.getElementById('sophia-core');if(core?.dataset.state==='error'||core?.dataset.state==='replying')return;window.setSophiaCoreState?.(listening?'listening':'idle',listening?'Listening for your next request':'Ready when you are');}
 function cancelWorkflow(message='Task cancelled.',phase='cancelled',nativeAlreadyStopped=false){
   const task=desktopJob;
   const hadAgent=agentRunning;
   if(task){
+    const plan=working.plan;
     traceDesktopTask(task.id,'Task '+phase,message,{method:'watchdog',elapsedMs:Date.now()-task.startedAt,...task.current});
     task.controller.abort(Error(message));
     desktopJob=null;
     if(working.task){working.task.phase=phase;working.task.error=message;}
     working.plan=null;
     try{storeWorking();}catch(error){console.warn('Could not save cancellation',error);}
+    if(plan)updateTaskProgress(plan.next,plan.steps.length,phase==='failed'?'Paused':'Cancelled');
   }
   if((task||hadAgent)&&!nativeAlreadyStopped)void native('halt').catch(()=>{});
   if(hadAgent){agentRunning=false;activeAgentLease='';}
@@ -126,6 +170,8 @@ function cancelWorkflow(message='Task cancelled.',phase='cancelled',nativeAlread
   }
 }
 function resetSophia(){
+  if(typeof clearRequestContext==='function')clearRequestContext();
+  if(typeof queueGeneration!=='undefined')queueGeneration++;
   if(typeof queuedRequests!=='undefined')queuedRequests.length=0;
   const hadJob=!!desktopJob;
   cancelWorkflow('Sophie reset. Ready for your next request.');
@@ -193,6 +239,11 @@ function askJob(steps,index,matches){
 async function runJob(steps,start=0,invoke=native){
   const id=++jobId,startedAt=Date.now();let completed=start,stepTraceStart=0,routedWindow='',guideStarted=false;
   const task=originalTask,controller=new AbortController();
+  const resuming=!!working.task&&working.task.goal===task&&working.task.phase!=='complete'&&(start>0||['failed','paused'].includes(working.task.phase)&&working.plan?.goal===task&&working.plan.next===start);
+  if(!resuming&&(!working.task||working.task.goal!==task||['complete','failed','cancelled','paused'].includes(working.task.phase))){
+    working.counters={steps:0,images:0,tokens:0,estimatedTokens:0,tokenSource:'pending'};
+    working.task={goal:task,app:steps[0]?.target||null,parameters:{},phase:'routed',lastResults:[]};storeWorking();
+  }
   const session={id,controller,startedAt,current:null};
   desktopJob=session;
   const deadline=setTimeout(()=>{if(desktopJob===session)cancelWorkflow('The desktop task reached its time limit. Ready for your next request.','failed');},desktopJobLimit);
@@ -202,6 +253,7 @@ async function runJob(steps,start=0,invoke=native){
   try{
     const hasInteraction=steps.slice(start).some(s=>s.op==='interact');
     if(hasInteraction)openFrame('ask',false);
+    if(resuming){working.task.phase='resuming';delete working.task.error;storeWorking();}
     checkpoint(task,steps,start);
     for(const kind of new Set(steps.slice(start).map(s=>s.kind).filter(Boolean))){
       launchTarget=steps.slice(start).filter(s=>s.kind===kind).map(s=>s.label).join(' → ');
@@ -213,6 +265,7 @@ async function runJob(steps,start=0,invoke=native){
       guideStarted=true;
       traceDesktopTask(id,'Cursor overlay started','The click-through pointer and action markers are ready for this task.',{method:'cursor overlay'});
     }
+    if(completed<steps.length&&pauseDesktopJobAtBoundary(session,'before '+steps[completed].label))return;
     if(steps.slice(start).some(s=>['type-field','press-control'].includes(s.op))&&/\b(?:send|message|call|post|submit)\b/i.test(task)){if(!await wait(consent('Send messages'))||id!==jobId)return;}
     for(const step of steps.slice(start)){
       if(id!==jobId)return;
@@ -226,7 +279,12 @@ async function runJob(steps,start=0,invoke=native){
       else if(step.op==='pictures'){openFrame('ask',false);await wait(showPictures(step.target,id));}
       else if(step.op==='move-display'){await wait(moveResult(step.target,id));}
       else if(step.op==='close-frame'){await call('close_tool_frame',{frame:step.target});forgetTool(step.target);}
-      else if(step.op==='interact'){const target=step.target==='active'&&routedWindow?routedWindow:step.target;await wait(runDesktopAgent(target,step.goal||task,id,invoke));}
+      else if(step.op==='interact'){
+        const target=step.target==='active'&&routedWindow?routedWindow:step.target;
+        const result=await wait(runDesktopAgent(target,step.goal||task,id,invoke));
+        if(typeof result==='string'&&result.trim())evidence=result.trim();
+        else evidence='Desktop step completed and verified.';
+      }
       else if(step.op==='join'){
         if(!step.target){askJob(steps,completed,null);return;}
         if(!step.place){
@@ -262,11 +320,12 @@ async function runJob(steps,start=0,invoke=native){
       if(working.task){working.task.phase='step '+completed+' complete';working.task.lastResults=[...(working.task.lastResults||[]),{step:step.label,result:evidence}].slice(-10);}
       if(working.counters&&step.op!=='interact')working.counters.steps=(working.counters.steps||0)+1;
       recordAction(step.label,step.op==='join'?'join requested':evidence);
+      if(completed<steps.length&&pauseDesktopJobAtBoundary(session,step.label))return;
     }
     working.plan=null;if(working.task){working.task.phase='complete';delete working.task.error;}
     if(interpretation?.media&&steps.every(s=>s.op==='interact')||steps.every(s=>['clock','usage','frame','calculate','graph','focus','navigate'].includes(s.op)))working.lastSafe={goal:task,steps};
     else working.lastSafe=null;
-    storeWorking();
+    storeWorking();updateTaskProgress(completed,steps.length,'All steps finished');
     traceDesktopTask(id,'Task complete',completed+' steps completed',{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     if(Date.now()-startedAt>=30000)window.sophiaAlerts?.notify('task','Task finished','Completed '+completed+' steps for “'+String(task||'your task').slice(0,100)+'”.');
     if(id===jobId && !['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');
@@ -276,13 +335,20 @@ async function runJob(steps,start=0,invoke=native){
     if(e.code==='step-watchdog'&&steps[completed]?.op==='navigate')void native('halt').catch(()=>{});
     const currentTrace=historyRows().filter(row=>row.task===String(id)).slice(stepTraceStart);
     const actionStarted=currentTrace.some(row=>String(row.action||'').startsWith('Planned '));
-    const safeToResume=steps[completed]?.op==='interact'&&!actionStarted;
+    const interrupted=steps[completed],readOnlyResume=interrupted?.op==='interact'&&/^(?:describe|inspect|look at|read)\b/i.test(requestBody(task));
+    const safeRepeat=['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(interrupted?.op);
+    const safeToResume=readOnlyResume||safeRepeat||interrupted?.op==='interact'&&!actionStarted;
     if(safeToResume&&working.plan?.next===completed)working.plan.inFlight=false;
     if(working.task){working.task.phase='failed';working.task.error=String(e.message||e);storeWorking();}
+    updateTaskProgress(completed,steps.length,interrupted?.label||'Current step');
     traceDesktopTask(id,'Task failed',String(e.message||e),{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);
     if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
-    else turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+(safeToResume?' No action ran. Say “continue” and I’ll resume this same request.':''));
+    else{
+      const recovery=safeToResume?(readOnlyResume&&actionStarted?' This was a read-only check, so it is safe to continue. Say “continue” to retry it.':safeRepeat?' The outcome was not confirmed, but repeating this step is safe. Say “continue” to retry it.':' No action ran. Say “continue” and I’ll resume this same request.'):
+        working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Check the target app before asking me to continue.':'';
+      turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery);
+    }
   }
   finally{
     clearTimeout(deadline);
@@ -290,7 +356,7 @@ async function runJob(steps,start=0,invoke=native){
       if(desktopJob===session){
         if(guideStarted)await waitForDesktopTask(invoke('guide',{on:false}),controller.signal,1000,'Overlay cleanup').catch(()=>{});
         if(desktopJob===session){
-          if(!pendingJob&&working.task&&!['complete','failed','cancelled'].includes(working.task.phase)){
+          if(!pendingJob&&working.task&&!['complete','failed','cancelled','paused'].includes(working.task.phase)){
             working.task.phase='cancelled';working.plan=null;
             traceDesktopTask(id,'Task cancelled','Task ended before approval or execution.',{method:'watchdog'});
           }

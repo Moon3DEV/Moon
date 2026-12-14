@@ -72,12 +72,34 @@ function saveStep(action,result,thumb,marker=null,observation=null){
   const reason=action.startsWith('Planned ')?`to make progress on “${goal}”`:action==='Router decision'?'to choose the app workflow requested':action==='Playbook selected'?'because the app has a matching playbook':'to complete the active task';
   const rows=historyRows();rows.push({at:Date.now(),task:activeHistoryTask,goal,reason,action,result,method:observation?.method||marker?.method||'browser',observation:observation||null,thumb:cursorPrefs.screenshots.checked?thumb:'',marker});localStorage.setItem(historyKey,JSON.stringify(rows.slice(-80)));
 }
+function saveRequestDiagnostic(taskId,diagnostic){
+  const rows=historyRows(),report={...diagnostic};
+  const goal=String(report.request||'').replace(/\s+/g,' ').slice(0,180);
+  rows.push({at:Date.now(),task:String(taskId),goal,reason:'To show what Sophie understood and checked',action:'Request diagnostic',result:report.response||'In progress',method:'request',observation:{diagnostic:report},thumb:'',marker:null});
+  localStorage.setItem(historyKey,JSON.stringify(rows.slice(-80)));
+}
+function taskDiagnostic(taskId=activeHistoryTask){
+  const rows=historyRows().filter(row=>row.task===String(taskId)),latest=rows.at(-1),saved=[...rows].reverse().find(row=>row.action==='Request diagnostic')?.observation?.diagnostic;
+  if(saved)return {...saved};
+  const screen=[...rows].reverse().find(row=>row.action==='Model observation'&&row.observation?.method==='vision');
+  const terminal=[...rows].reverse().find(row=>['Task complete','Task failed','Task cancelled'].includes(row.action));
+  const failed=terminal?.action==='Task failed';
+  return {request:latest?.goal||'',understood:rows.find(row=>row.action==='Plan')?.result||'Desktop task',target:screen?.observation?.window||latest?.observation?.window||'Active window',screenRead:screen?(screen.observation.imageSent?'Screenshot sent to the vision model':'Screen text and controls checked'):'No vision screenshot recorded',errorFound:failed?'Task reported a failure':'Not determined',response:terminal?(failed?'Failed':terminal.action==='Task complete'?'Completed':'Cancelled'):'In progress',reason:terminal?.result||''};
+}
 function attachLatestMarker(marker){if(!marker)return;const rows=historyRows();for(let i=rows.length-1;i>=0;i--)if(rows[i].task===activeHistoryTask&&rows[i].action.startsWith('Planned ')){rows[i].marker=marker;break;}localStorage.setItem(historyKey,JSON.stringify(rows.slice(-80)));}
 byId('agent-history').onclick=()=>{
   dialog.close();openFrame('ask',false);cleanConversation();turn('assistant','Desktop task history');
   const log=document.createElement('div');log.className='agent-history';
   const rows=historyRows().reverse();
   if(!rows.length)log.textContent='No steps recorded.';
+  for(const id of [...new Set(rows.map(row=>row.task).filter(Boolean))]){
+    const report=taskDiagnostic(id),panel=document.createElement('section');panel.className='task-diagnostic';
+    const heading=document.createElement('strong');heading.textContent='Request diagnostic';panel.append(heading);
+    for(const [label,value] of [['Request',report.request],['Understood',report.understood],['Target',report.target],['Screen read',report.screenRead],['Error found',report.errorFound],['Response',report.response],['Reason',report.reason||'—']]){
+      const line=document.createElement('p'),name=document.createElement('strong'),detail=document.createElement('span');line.className='diagnostic-row';name.textContent=label;detail.textContent=value||'—';line.append(name,detail);panel.append(line);
+    }
+    log.append(panel);
+  }
   for(const row of rows){
     const result=document.createElement('p');result.textContent=row.result;
     const item=makeReportDisclosure(row.action,[result]);
@@ -703,10 +725,11 @@ async function runDesktopAgent(target,task,id,invoke=native){
   if(!selectedPlaybook&&typeof playbookRegistry!=='undefined'&&playbookRegistry.length){
     const steps=historyRows().filter(row=>row.task===String(id)&&!/^Model observation|^Router decision|^Playbook selected/.test(row.action)).slice(-60)
       .map(row=>({action:String(row.action||'Action'),method:String(row.method||'unknown'),verified:!!row.observation?.verified}));
-    if(steps.length){try{await invoke('playbook_draft_save',{appName:displayName,steps});turn('assistant',verified+'\nI saved an unapproved playbook draft for '+displayName+'.');}
-      catch(error){turn('assistant',verified+'\nI could not save the new-app playbook draft: '+String(error.message||error));}}
-    else turn('assistant',verified);
-  }else turn('assistant',verified);
+    if(steps.length){try{await invoke('playbook_draft_save',{appName:displayName,steps});verified+='\nI saved an unapproved playbook draft for '+displayName+'.';}
+      catch(error){verified+='\nI could not save the new-app playbook draft: '+String(error.message||error);}}
+  }
+  turn('assistant',verified);
+  return verified;
   }catch(e){if(id===jobId)saveStep('Stopped',String(e.message||e),'');throw e;}
   finally{
     if(activeAgentLease===lease){agentRunning=false;activeAgentLease='';}

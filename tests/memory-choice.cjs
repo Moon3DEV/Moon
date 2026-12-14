@@ -7,10 +7,31 @@ const context={window,document:{querySelector(){return {remove(){}}}},localStora
 vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../ui/memory.js','utf8'),context);
 const names=['Moonlit Mix · Lunar Radio','Fairy Jane · The Long Faces','Night Train · Cleo','Soft Rain · Maya','Starlight · Sia'];
 const items=names.map((name,index)=>({key:'tile-'+index,title:name.split(' · ')[0],channel:name.split(' · ')[1],row:1,column:index+1,type:'song',box:[index*10,10,8,8]}));
+context.items=items;
 vm.runInContext(`working.visualChoice={kind:'media',names:${JSON.stringify(names)},items:${JSON.stringify(items)},target:'window:opera:1',goal:'play music'};window.choiceResult=memoryIntent('the fifth one','the fifth one');`,context);
 const result=window.choiceResult;
 assert.equal(result.selection.pick,names[4]);
 assert.equal(vm.runInContext('working.screenChoice.title',context),'Starlight');
 assert.equal(vm.runInContext('working.screenChoice.key',context),'tile-4');
 assert.equal(vm.runInContext('working.visualChoice',context),null);
-console.log('Verified “the fifth one” resolves to the fifth visible music tile and preserves its target identity for the cursor click.');
+function offer(count){
+  context.pending={kind:'media',names:names.slice(0,count),items:items.slice(0,count),target:'window:opera:1',goal:'play music'};
+  vm.runInContext('working.visualChoice=pending;working.screenChoice=null',context);
+}
+function say(text){return context.memoryIntent(text,text);}
+offer(2);
+assert.match(say('the other one').reply,/number/);
+assert.equal(say('Actually, the second one').selection.pick,names[1]);
+vm.runInContext('working.screenChoice=null',context);
+const changed=say('No, the other one').selection;
+assert.equal(changed.pick,names[0]);
+assert.equal(changed.target,'window:opera:1');
+offer(5);
+assert.equal(say('En fait, le deuxi\u00e8me').selection.pick,names[1]);
+assert.match(say('the other one').reply,/number/);
+assert.match(say('option 6').reply,/1 to 5/);
+assert.equal(say('actually play the fourth one instead').selection.pick,names[3]);
+offer(2);
+assert.match(say('never mind').reply,/cancelled/);
+assert.match(say('no, the other one').reply,/Which result/);
+console.log('PASS corrections, ambiguous alternatives, stale choices and cancellation.');

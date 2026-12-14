@@ -117,7 +117,25 @@ if(typeof document!=='undefined'){
     rows.push(['Idle expiry','Working context expires after about 10 minutes without activity',()=>{clearWorking();status.textContent='Working state cleared.';render();}]);
     for(const [label,value,forget] of rows){if(filter&&!normMemory(label+' '+value).includes(filter))continue;const row=document.createElement('article');row.className='memory-row';const title=document.createElement('strong'),text=document.createElement('p'),remove=document.createElement('button');title.textContent=label;text.textContent=String(value).slice(0,500);remove.textContent='Forget this';remove.onclick=forget;row.append(title,text,remove);content.append(row);}
   }
-  function render(){if(!dialog?.open)return;for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.memoryTab===active));({glossary:renderGlossary,facts:renderFacts,preferences:renderPreferences,working:renderWorking}[active]||renderGlossary)();}
+  function renderConversation(){
+    content.replaceChildren();const filter=normMemory(search.value),tools=window.sophiaConversationMemory;
+    const note=document.createElement('p');note.className='memory-note';note.textContent='Recent conversation context is stored on this PC and may be included with relevant requests. Review, edit, or forget any item here.';content.append(note);
+    const clear=document.createElement('button');clear.type='button';clear.textContent='Clear conversation history';clear.onclick=()=>{if(!confirm('Clear all saved conversation messages and summaries?'))return;tools?.clear();status.textContent='Conversation history cleared from local memory.';render();};content.append(clear);
+    const memory=tools?.snapshot?.()||{messages:[],older:[],summary:[]};let shown=0;
+    function addRow(section,index,label,value){
+      if(filter&&!normMemory(label+' '+value).includes(filter))return;
+      const row=document.createElement('article');row.className='memory-row';row.dataset.search=normMemory(label+' '+value);
+      const heading=document.createElement('strong'),editor=document.createElement('textarea'),actions=document.createElement('div'),save=document.createElement('button'),forget=document.createElement('button');
+      heading.textContent=label;editor.value=value;editor.rows=Math.min(5,Math.max(2,Math.ceil(value.length/72)));editor.setAttribute('aria-label','Edit '+label);save.type=forget.type='button';save.textContent='Save';forget.textContent='Forget this';actions.className='memory-row-actions';
+      save.onclick=()=>{if(!tools?.edit?.(section,index,editor.value)){status.textContent='Enter some text before saving.';return;}status.textContent='Conversation item edited locally.';render();};
+      forget.onclick=()=>{tools?.forget?.(section,index);status.textContent='Conversation item forgotten.';render();};actions.append(save,forget);row.append(heading,editor,actions);content.append(row);shown++;
+    }
+    for(let i=memory.summary.length-1;i>=0;i--)addRow('summary',i,'Summary '+(i+1),String(memory.summary[i]||''));
+    for(let i=memory.older.length-1;i>=0;i--){const item=memory.older[i];addRow('older',i,'Older · '+(item.role==='assistant'?'Sophie':'You'),String(item.content||''));}
+    for(let i=memory.messages.length-1;i>=0;i--){const item=memory.messages[i];addRow('messages',i,'Recent · '+(item.role==='assistant'?'Sophie':'You'),String(item.content||''));}
+    if(!shown){const empty=document.createElement('p');empty.textContent='No saved conversation items match this search.';content.append(empty);}
+  }
+  function render(){if(!dialog?.open)return;for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.memoryTab===active));({glossary:renderGlossary,facts:renderFacts,preferences:renderPreferences,conversation:renderConversation,working:renderWorking}[active]||renderGlossary)();}
   tabs.forEach(tab=>tab.onclick=()=>{active=tab.dataset.memoryTab;render();});search.oninput=render;
   $('manage-memory').onclick=()=>{active='glossary';dialog.showModal();render();animateFrame(dialog);followAnimation();};$('memory-close').onclick=$('memory-done').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{$('memory-import-preview').hidden=true;pendingImport=null;followAnimation();});
   function collect(){const preferences={};for(const key of portablePreferenceKeys){const v=localStorage.getItem(key);if(v!==null)preferences[key]=v;}return safeMemoryPayload({exportedAt:new Date().toISOString(),facts:facts(),glossary:glossary(),preferences,approvedPlaybooks:parseArray(approvedKey)});}
@@ -130,6 +148,6 @@ if(typeof document!=='undefined'){
   }
   $('memory-import-cancel').onclick=()=>{$('memory-import-preview').hidden=true;pendingImport=null;};
   $('memory-import-apply').onclick=()=>{if(!pendingImport)return;try{const current=collect(),keys=[...$('memory-conflicts').querySelectorAll('[data-replace]:checked')].map(el=>el.dataset.replace),merged=mergeMemoryPayload(current,pendingImport,keys).data;localStorage.setItem('assistant-memory',merged.facts.join('\n'));writeGlossary(merged.glossary);for(const [key,value] of Object.entries(merged.preferences))localStorage.setItem(key,value);localStorage.setItem(approvedKey,JSON.stringify(merged.approvedPlaybooks));$('memory-import-preview').hidden=true;pendingImport=null;window.dispatchEvent(new CustomEvent('sophia-preferences-changed'));status.textContent='Selected memory was merged locally. API keys and passwords were not imported.';render();}catch(e){status.textContent=String(e.message||e);}};
-  $('memory-forget-all').onclick=()=>{if(!confirm('Forget all saved facts, app aliases, conversation history and working task context? This will not remove API keys or app settings.'))return;localStorage.removeItem('assistant-memory');localStorage.removeItem(streamingPlaybookStorageKey());localStorage.removeItem(glossaryKey);localStorage.removeItem(memoryMetaKey);localStorage.removeItem('sophie.dialog.v1');localStorage.removeItem('sophie.session.v1');localStorage.removeItem('sophia-music-query-cache.v1');localStorage.removeItem(approvedKey);clearWorking();status.textContent='Saved facts, aliases, conversation and working context were forgotten.';render();};
+  $('memory-forget-all').onclick=()=>{if(!confirm('Forget all saved facts, app aliases, conversation history and working task context? This will not remove API keys or app settings.'))return;localStorage.removeItem('assistant-memory');localStorage.removeItem(streamingPlaybookStorageKey());localStorage.removeItem(glossaryKey);localStorage.removeItem(memoryMetaKey);localStorage.removeItem('sophie.session.v1');localStorage.removeItem('sophia-music-query-cache.v1');localStorage.removeItem(approvedKey);window.sophiaConversationMemory?.clear();clearWorking();status.textContent='Saved facts, aliases, conversation and working context were forgotten.';render();};
   function streamingPlaybookStorageKey(){return 'streaming-glossary';}
 }

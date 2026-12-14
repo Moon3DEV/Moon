@@ -47,6 +47,10 @@ async function fixture(scenario) {
   const url = () => view === 'playlist' ? site+'playlist' : view === 'results' ? resultsUrl : site;
   async function invoke(command, args) {
     calls.push({command,tool:args?.tool,window:bound,narrow:args?.args?.narrow,url:args?.args?.url});
+    if(command==='close_tool_frame'){
+      if(scenario==='pause'){await sleep(60);vm.runInContext('desktopJob.pauseAfterStep=true',box);}
+      return {ok:true};
+    }
     if (command === 'controls') return {level:'Trusted',enabled:['Manage windows','Screen snapshot','Claude API','Open apps']};
     if (command === 'guide' || command === 'api_usage') return {};
     if (command === 'halt' || command === 'agent_end') { lease = false; return; }
@@ -95,7 +99,8 @@ async function fixture(scenario) {
   }
   box.rememberTarget(original,'YouTube',true,true);
   const started = Date.now();
-  const run = box.runJob([{op:'interact',target:'Opera GX',label:'Play the fairy playlist',kind:'Manage windows'}]);
+  const steps=scenario==='pause'?[{op:'close-frame',target:'calculator',label:'Close calculator'},{op:'interact',target:'Opera GX',label:'Play the fairy playlist',kind:'Manage windows'}]:[{op:'interact',target:'Opera GX',label:'Play the fairy playlist',kind:'Manage windows'}];
+  const run = box.runJob(steps);
   await sleep(20);
   assert.equal(window.sophiaBusy,true,'The fixture must exercise an in-flight task: '+JSON.stringify(replies));
   if (scenario==='cancel') byId('compact-cancel').onclick();
@@ -106,7 +111,16 @@ async function fixture(scenario) {
   assert(openedFrames.some(frame=>frame.name==='ask'&&frame.focus===false),'Desktop interaction opens the visible working view without stealing focus.');
   assert(calls.some(call=>call.command==='guide'),'Every desktop interaction starts the click-through cursor overlay.');
   const phase = working.task.phase;
-  if (scenario === 'slow-tree') {
+  if (scenario === 'pause') {
+    assert.equal(phase,'paused','A pause request should stop at the safe boundary after the in-flight step.');
+    assert.equal(working.plan.next,1);assert.equal(working.plan.inFlight,false);
+    assert.equal(working.task.lastResults[0].step,'Close calculator');
+    assert(!calls.some(call=>call.tool==='item-activate'),'The next desktop action must not run while paused.');
+    assert.match(replies.at(-1).text,/Paused after Close calculator/);
+    await box.runJob(working.plan.steps,working.plan.next);
+    assert.equal(working.task.phase,'complete');assert.equal(working.plan,null);
+    assert(playing,'Continuing the saved plan should perform and verify the remaining playback step.');
+  } else if (scenario === 'slow-tree') {
     assert.equal(phase,'complete');
     assert(statuses.some(text=>text.startsWith('Waiting for YouTube')));
     assert(calls.some(call=>call.tool==='item-list'&&call.narrow===true));
@@ -130,9 +144,11 @@ async function fixture(scenario) {
     assert(trace.some(entry=>entry.action==='Step failed'&&entry.observation.window===original));
     assert(trace.some(entry=>entry.action==='New browser window'&&entry.observation.window===opened));
   }
-  await box.runJob([{op:'clock',target:'clock',label:'Clock'}]);
-  assert.equal(window.sophiaBusy,false);
-  assert(replies.some(reply=>reply.text==='18:42'));
+  if(scenario!=='pause'){
+    await box.runJob([{op:'clock',target:'clock',label:'Clock'}]);
+    assert.equal(window.sophiaBusy,false);
+    assert(replies.some(reply=>reply.text==='18:42'));
+  }
   if (scenario === 'slow-tree') {
     box.resetSophia();
     assert.equal(box.recentTarget(),null);
@@ -143,7 +159,7 @@ async function fixture(scenario) {
 }
 
 (async()=>{
-  const scenarios = await Promise.all(['slow-tree','missing','hard-limit','cancel'].map(fixture));
+  const scenarios = await Promise.all(['slow-tree','missing','hard-limit','cancel','pause'].map(fixture));
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({source:'Offline fixture. No live browser data.',scenarios},null,2));
-  console.log('PASS slow provider, Opera GX with 34 simulated tabs, new window playback, missing playlist, task timeout, reset and follow-up.');
+  console.log('PASS slow provider, Opera GX with 34 simulated tabs, new window playback, missing playlist, task timeout, pause/resume, reset and follow-up.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

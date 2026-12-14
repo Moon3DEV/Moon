@@ -30,3 +30,16 @@ console.log(JSON.stringify({routing:[
  {request:'play the fairy playlist',route:fairyPlaylist.kind,playbook:fairyPlaylist.playbook,target:fairyPlaylist.target,trace:'Router decision · Reused active playbook · youtube → interact with Opera GX'}
 ]},null,2));
 console.log('PASS understanding output enters one router for streaming, app actions, workflows and follow-ups.');
+(async()=>{
+  box.working={playbook:'youtube',task:{goal:'old failed request',phase:'failed',lastResults:[{step:'old step',result:'stale'}]},counters:{steps:4,images:2,tokens:90,estimatedTokens:100}};
+  box.storeWorking=()=>{};box.saveStep=()=>{};box.plannedStep=(op,target)=>({op,target});
+  let started;
+  box.runJob=async steps=>{started=steps;};
+  await box.dispatchTaskRoute({kind:'desktop',goal:'open Notepad',route:{step:{op:'open',target:'Notepad'}}});
+  assert.equal(box.working.task.phase,'routed');
+  assert.deepEqual(JSON.parse(JSON.stringify(box.working.task.lastResults)),[],'A new request must not inherit results from a failed task.');
+  assert.equal(box.working.task.goal,'open Notepad');
+  assert.equal(box.working.counters.steps,0);
+  assert.equal(started[0].target,'Notepad');
+  console.log('PASS a new request starts a clean task checkpoint after a previous failure.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
