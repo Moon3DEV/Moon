@@ -4,39 +4,130 @@ const pill = byId('pill');
 localStorage.removeItem('session-timer');localStorage.removeItem('session-notes');
 const tabs = Array.from(document.querySelectorAll('[role=tab]'));
 const native = window.__TAURI__?.core.invoke;
-let selected = 'music', deadline = 0, toastTimeout, lastShape = '', updatingShape = false;
-let animationFrame, animateUntil = 0, nextSample=0;
+let selected = 'music', deadline = 0, toastTimeout, lastShape = '';
+let shapeRequest = null, shapeQueued = false;
+let regionFrame = 0, displayMetrics = '';
 const time = new Intl.DateTimeFormat('en-GB', {hour:'2-digit',minute:'2-digit'});
 
-async function syncShape() {
-  if (!native || updatingShape) return;
-  updatingShape = true;
-  try {
-    const surface=document.querySelector("#skills-panel[open],#settings[open]")||pill;
-    const {left, top, width, height} = surface.getBoundingClientRect();
-    const radius = Math.min(width/2,height/2,parseFloat(getComputedStyle(surface).borderTopLeftRadius));
-    const args = {left, top, width, height, radius, pixelRatio:devicePixelRatio};
-    const key = Object.values(args).map(v => Math.round(v*devicePixelRatio)).join(',') + ':' + devicePixelRatio;
-    if (key !== lastShape) {
-      await native('shape', args);
-      lastShape = key;
+const geometryToggle = byId('island-geometry-toggle');
+const geometryDebug = byId('island-geometry-debug');
+const geometryMap = geometryDebug.querySelector('svg');
+const pillSurface = byId('pill-surface');
+const expandedFrame = byId('expanded');
+const timerShortcut = byId('timer-shortcut');
+timerShortcut.onclick = () => openFrame('timer');
+byId('music-shortcut').onclick = () => openFrame('music');
+let appliedRegions = [];
+
+function drawGeometry() {
+  if (!geometryToggle.checked) return;
+  const width = Math.round(innerWidth * devicePixelRatio);
+  const height = Math.round(innerHeight * devicePixelRatio);
+  const makeOutline = (x, y, w, h, radius, color, dashed) => {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    const attributes = {x, y, width:w, height:h, rx:radius, fill:'none', stroke:color,
+      'stroke-width':1.5, 'vector-effect':'non-scaling-stroke'};
+    if (dashed) attributes['stroke-dasharray'] = '3 2';
+    for (const [name,value] of Object.entries(attributes)) rect.setAttribute(name, value);
+    return rect;
+  };
+  geometryMap.setAttribute('viewBox', `-6 -6 ${width+12} ${height+12}`);
+  geometryMap.replaceChildren(
+    makeOutline(0, 0, width, height, 0, '#f4c783', true),
+    ...appliedRegions.map(([left,top,right,bottom,radius]) =>
+      makeOutline(left, top, right-left, bottom-top, radius, '#5fe0b0', false))
+  );
+}
+
+geometryToggle.checked = localStorage.getItem('moon-geometry-debug') === 'true';
+function updateGeometryDebug() {
+  const show = geometryToggle.checked;
+  pill.toggleAttribute('data-geometry-debug', show);
+  geometryDebug.hidden = !show;
+  drawGeometry();
+}
+geometryToggle.addEventListener('change', () => {
+  localStorage.setItem('moon-geometry-debug', String(geometryToggle.checked));
+  updateGeometryDebug();
+});
+updateGeometryDebug();
+
+let resolution;
+function applyDevicePixel() {
+  const scale = devicePixelRatio;
+  pill.style.setProperty('--device-pixel', `${1 / scale}px`);
+  // Fractional rasterization can bleed across the last physical pixel.
+  pill.style.setProperty('--raster-gutter', Number.isInteger(scale) ? '0px' : `${2 / scale}px`);
+  resolution?.removeEventListener('change', onDisplayScale);
+  resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+  resolution.addEventListener('change', onDisplayScale, {once:true});
+}
+function onDisplayScale() {
+  const metrics = `${devicePixelRatio}:${innerWidth}:${innerHeight}`;
+  if (displayMetrics === metrics) return;
+  displayMetrics = metrics;
+  applyDevicePixel();
+  lastShape = '';
+  measureFrame();
+  followAnimation();
+}
+onDisplayScale();
+
+function measureFrame() {
+  const height = expandedFrame.offsetHeight;
+  if (height) {
+    const surfaceInset = (Number.isInteger(devicePixelRatio) ? 1 : 3) / devicePixelRatio;
+    const value = `${height + 2 * surfaceInset}px`;
+    if (pill.style.getPropertyValue('--measured-height') !== value) {
+      pill.style.setProperty('--measured-height', value);
     }
-  } finally { updatingShape = false; }
+  }
+}
+
+async function syncShape() {
+  if (!native) return;
+  if (shapeRequest) {
+    shapeQueued = true;
+    return shapeRequest;
+  }
+  const dialogs = Array.from(pill.querySelectorAll(':scope > dialog[open]'))
+    .filter(dialog => dialog.getClientRects().length);
+  const elements = dialogs.length ? dialogs : [pillSurface];
+  const surfaces = elements.flatMap(element => {
+    const {left,top,right,bottom,width,height} = element.getBoundingClientRect();
+    if (!width || !height) return [];
+    const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
+    return [[left,top,right,bottom,radius]];
+  });
+  const key = JSON.stringify(surfaces.map(surface => surface.map(value => Math.round(value * devicePixelRatio)))) + ':' + devicePixelRatio;
+  if (key === lastShape) return;
+  shapeRequest = native('shape', {surfaces}).then(regions => {
+    lastShape = key;
+    appliedRegions = regions;
+    drawGeometry();
+  }).finally(() => {
+    shapeRequest = null;
+    if (shapeQueued) {
+      shapeQueued = false;
+      followAnimation();
+    }
+  });
+  return shapeRequest;
 }
 
 function followAnimation() {
-  cancelAnimationFrame(animationFrame);
-  animateUntil = performance.now() + 680;
-  function frame() {
-    const now=performance.now();
-    if(now>=nextSample || now>=animateUntil){syncShape().catch(console.error);nextSample=now+14;}
-    if (now < animateUntil || updatingShape) animationFrame = requestAnimationFrame(frame);
-  }
-  frame();
+  if (!native || regionFrame) return;
+  regionFrame = requestAnimationFrame(() => {
+    regionFrame = 0;
+    syncShape().catch(console.error);
+  });
 }
 
-function mode(next, focus = false) {
+function mode(next, focus = false, immediate = false) {
   clearTimeout(toastTimeout);
+  pill.toggleAttribute('data-instant-mode', immediate);
+  pill.toggleAttribute('data-collapsing', !immediate && next === 'idle' && pill.dataset.mode === 'open' &&
+    document.body.dataset.motionLevel === 'full');
   if(next!=='open'){
     for(const box of document.querySelectorAll('dialog[open]'))box.close('cancel');
     document.activeElement?.blur?.();
@@ -58,6 +149,8 @@ function selectTab(name, focus = false, forceMotion = false) {
     byId(tab.getAttribute('aria-controls')).hidden = !active;
     if (active && focus) tab.focus();
   }
+  measureFrame();
+  followAnimation();
   if(pill.dataset.mode==='open' && (changed||forceMotion))animateFrame(byId('p-'+name));
 }
 for (const [index, tab] of tabs.entries()) {
@@ -69,23 +162,27 @@ for (const [index, tab] of tabs.entries()) {
 }
 const openCompanion = () => openFrame('ask');
 byId('compact').onclick = () => openFrame('ask');
-byId('toast').onclick = () => openFrame(byId('alert-title').textContent==='Reminder'?'ask':'timer');
+let lastToastKind='info';
+byId('toast-open').onclick = () => openFrame(lastToastKind==='reminder'?'ask':lastToastKind==='download'?'ask':'timer');
+byId('toast-snooze').onclick=()=>window.sophiaAlerts?.snooze(3600000);
+byId('toast-mute').onclick=()=>window.sophiaAlerts?.disableType(lastToastKind);
 byId('close').onclick = () => mode('idle', true);
 byId('quit').onclick = () => native ? native('quit') : mode('idle', true);
 window.addEventListener('moon-open', openCompanion);
-const outside = () => { if ((['open','choose'].includes(pill.dataset.mode))) mode('idle'); };
+const outside = (immediate = false) => { if (['open','choose'].includes(pill.dataset.mode)) mode('idle',false,immediate); };
 let blurTicket=0;
 async function checkOutside(){
   const ticket=++blurTicket;
   await new Promise(resolve=>setTimeout(resolve,100));
   if(byId('skills-panel')?.open)return;
-  if(ticket!==blurTicket||!['open','choose'].includes(pill.dataset.mode))return;
+  if(ticket!==blurTicket||window.sophiaBusy||!['open','choose'].includes(pill.dataset.mode))return;
   const inside=native?await native('owns_focus').catch(()=>document.hasFocus()):document.hasFocus();
-  if(ticket===blurTicket&&!inside)outside();
+  if(ticket===blurTicket&&!window.sophiaBusy&&!inside)outside();
 }
 window.addEventListener('moon-blur',checkOutside);
 window.addEventListener('blur',checkOutside);
-window.addEventListener('focus',()=>blurTicket++);
+window.addEventListener('focus',()=>{blurTicket++;followAnimation();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)followAnimation();});
 document.addEventListener('pointerdown', e => { if (!pill.contains(e.target)) outside(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); mode('idle', true); }
@@ -93,21 +190,26 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); openFrame('ask');
   }
 });
-function toast(title, detail) {
+function toast(title, detail, kind='info') {
+  lastToastKind=kind;byId('toast').dataset.kind=kind;
   byId('alert-title').textContent = title; byId('alert-detail').textContent = detail;
   byId('announce').textContent = title + '. ' + detail;
-  if(pill.dataset.mode==='open' && (window.sophiaBusy || document.activeElement===byId('question') || document.querySelector('dialog[open]'))){byId('announce').textContent=title+' · '+detail;const note=document.createElement('div');note.className='inline-alert';note.role='status';note.textContent=title+' · '+detail;pill.append(note);setTimeout(()=>note.remove(),3200);return;}
+  if(pill.dataset.mode==='open' && (window.sophiaBusy || document.activeElement===byId('question') || document.querySelector('dialog[open]'))){byId('announce').textContent=title+' · '+detail;const note=document.createElement('div'),copy=document.createElement('span'),actions=document.createElement('span'),snooze=document.createElement('button'),mute=document.createElement('button');note.className='inline-alert';note.role='status';copy.textContent=title+' · '+detail;snooze.type=mute.type='button';snooze.textContent='Snooze';mute.textContent='Turn off';snooze.onclick=()=>{window.sophiaAlerts?.snooze();note.remove();};mute.onclick=()=>{window.sophiaAlerts?.disableType(kind);note.remove();};actions.append(snooze,mute);note.append(copy,actions);byId('pill-content').append(note);setTimeout(()=>note.remove(),3200);return;}
   mode('toast');animateFrame(byId('toast'));
   toastTimeout = setTimeout(() => mode('idle'), 3200);
 }
 function renderTime() {
   const now = Date.now(), seconds = Math.max(0, Math.ceil((deadline-now)/1000));
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
-  if (deadline && seconds === 0) { deadline = 0; {localStorage.removeItem('session-timer');toast('Time’s up', 'Your countdown has finished.');} }
-  byId('clock').textContent = deadline ? countdown : time.format(now);
-  byId('compact').setAttribute('aria-label','Open '+ASSISTANT_NAME+', ' + (deadline ? countdown + ' remaining' : time.format(now)));
+  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
+  const clockValue = deadline ? countdown : time.format(now);
+  if(byId('clock').textContent!==clockValue)byId('clock').textContent=clockValue;
+  byId('compact').setAttribute('aria-label','Open '+ASSISTANT_NAME+', ' + (deadline ? countdown + ' remaining' : clockValue));
   byId('compact').classList.toggle('counting', !!deadline);
-  byId('count').textContent = countdown; byId('stop').disabled = !deadline;
+  if(byId('count').textContent!==countdown)byId('count').textContent=countdown;
+  byId('stop').disabled = !deadline;
+  timerShortcut.hidden = !deadline;
+  if(timerShortcut.textContent!==countdown)timerShortcut.textContent=countdown;
 }
 document.querySelectorAll('[data-min]').forEach(button => button.onclick = () => {
   const mins = Number(button.dataset.min);
@@ -135,13 +237,26 @@ async function boot() {
   if (!native) return;
   await align();
   await native('reveal');
-  window.addEventListener('moon-scale', () => { lastShape=''; followAnimation(); });
-  window.addEventListener('resize', followAnimation);
+  window.addEventListener('moon-scale', onDisplayScale);
+  window.addEventListener('resize', onDisplayScale);
 
 }
 boot().catch(console.error);
-// Modal, transcript and feedback changes also resize the pill without changing mode.
-new ResizeObserver(()=>{syncShape().catch(console.error);}).observe(pill);
+const shapeObserver = new ResizeObserver(followAnimation);
+shapeObserver.observe(pillSurface);
+new ResizeObserver(measureFrame).observe(expandedFrame);
+pill.addEventListener('transitionend', event => {
+  if (event.target !== pill) return;
+  if (event.propertyName === '--pill-width') pill.removeAttribute('data-collapsing');
+  followAnimation();
+});
+for (const box of pill.querySelectorAll('dialog')) shapeObserver.observe(box);
+new MutationObserver(records => {
+  const dialogs = records.map(record => record.target).filter(element => element.matches('dialog'));
+  if (!dialogs.length) return;
+  for (const box of dialogs) shapeObserver.observe(box);
+  followAnimation();
+}).observe(pill, {subtree:true, attributes:true, attributeFilter:['open']});
 
 // Windows handles the pointer capture for cross-monitor moves.
 let pull=null;

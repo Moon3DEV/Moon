@@ -111,3 +111,13 @@ Place portable.flag, Moon.exe, MoonDesktop.exe, their runtime files, and the ski
 Say “play Wordle” or open it from the control panel. Choose English, French, or Portuguese and a length from four to eight. Daily uses the local calendar date. Unlimited deals from a saved shuffled bag. The IT mode uses the smaller built-in technology lists. Accent-free guesses are accepted, and the stored spelling appears at the end. The optional Claude comment is available after a game and off by default.
 
 To add words, edit the appropriate language and length JSON in ui/word-data. Both arrays contain original spellings. Keep normalized forms unique and every answer in the allowed list. Update the count in index.json and credit any new source in NOTICE.txt. Languages also need an entry in the picker, localized strings and reactions, and a curated technology list in ui/wordle.js. The gallery hides a length below 300 answer candidates.
+
+## Companion, alerts and offline games
+
+The Control panel uses a midnight-blue animated core for idle, listening, thinking, working, approval, reply and error states. Choose Full, Reduced or Off motion and Midnight blue, Violet or Teal under Island settings. Reduced-motion system preferences are respected.
+
+Say “play Snake”, “play Minesweeper” or “play a typing speed test” for offline mini-games. Their game state and scores stay on this PC; they do not call the model or use a network connection. Wordle remains a separate frame with its own local word lists and settings.
+
+### Away mode
+
+Away mode is opt-in and starts only after a review confirmation. Hold watches UI Automation text locally and notifies without sending. Draft mode can ask Claude to suggest a reply for an exact allowlisted Discord contact, but never sends it. Chat mode can send short replies only in Trusted mode with Send messages enabled and Discord explicitly listed as a trusted app. It identifies itself as “Sophie, Moon’s AI assistant.” Visible message text is sent to Claude in Draft and Chat modes. Sessions are limited to 30 minutes and 20 replies, with lower limits selectable in the panel. Stop, Escape and the global stop action end the session. Opera GX and Roblox support monitor-only Hold mode; automatic replies are currently Discord-only.

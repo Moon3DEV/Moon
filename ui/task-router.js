@@ -11,6 +11,10 @@ function routeTaskRequest(text, raw=text){
   if(local)return {kind:'local',goal:raw};
   const stream=typeof parseStreamingTask==='function'?parseStreamingTask(raw):null;
   if(stream)return {kind:'playbook',playbook:stream.app,task:stream,goal:raw,target:'Opera GX'};
+  // Simple website-opening requests are deterministic. Resolve them before
+  // app playbooks or the vision agent can turn them into a screen-reading task.
+  const directWebsite=typeof namedBrowserRequest==='function'?namedBrowserRequest(text):null;
+  if(directWebsite)return {kind:'desktop',route:{step:directWebsite},goal:raw};
   const followup=/^(?:play|pause|resume|skip|next|previous|continue|go on|that|the other one|the first one|the second one|it)\b/i.test(text);
   const book=typeof matchedPlaybook==='function'?matchedPlaybook(raw)||(followup&&typeof working!=='undefined'&&working.playbook?playbookRegistry.find(row=>row.id===working.playbook):null):null;
   const desktop=routeDesktopRequest(text,raw);

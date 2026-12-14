@@ -1,0 +1,268 @@
+:root {
+  --moon-detail-glass:
+    linear-gradient(90deg, transparent 3%, #9ac3ff67 30%, #6f9cde38 69%, transparent 94%) top / 100% 1px no-repeat,
+    radial-gradient(ellipse at 32% -16%, #5278b341, transparent 57%),
+    linear-gradient(148deg, #162236 0%, #0c1525 50%, #090f1a 100%);
+  --moon-detail-rim: #435b7a #2a3d55 #223249;
+}
+
+/* A single reflected surface keeps the settings list visually quiet. */
+#pill > #settings[open] {
+  --panel-well: #101927;
+  --panel-item: #182437;
+  --panel-hover: #202a3a;
+  --panel-ink: #edf2fb;
+  --panel-muted: #a1aabc;
+  --panel-line: #2a374b;
+  --panel-accent: var(--accent, #8ab3ff);
+  width: min(662px, 95vw);
+  height: min(510px, 94vh);
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / 124px minmax(0, 1fr);
+  column-gap: 18px;
+  row-gap: 0;
+  padding: 18px 20px 11px;
+  background: var(--moon-detail-glass);
+  background-clip: padding-box;
+  border-color: var(--moon-detail-rim);
+  border-radius: 23px;
+  color: var(--panel-ink);
+  overflow: hidden;
+  animation: none;
+}
+
+#settings > header {
+  min-height: 34px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  gap: 9px;
+  border-bottom: 1px solid var(--panel-line);
+  color: var(--panel-ink);
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -.01em;
+}
+
+#settings > header svg { width: 18px; height: 18px; color: var(--panel-accent); }
+#settings-core-slot:empty { display: none; }
+
+#settings .settings-nav {
+  align-self: stretch;
+  min-width: 0;
+  padding: 1px 12px 0 0;
+  gap: 3px;
+  background: none;
+  border-radius: 0;
+  border-right: 1px solid var(--panel-line);
+}
+
+#settings .settings-nav button {
+  position: relative;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 610;
+  color: var(--panel-muted);
+  background: transparent;
+}
+
+#settings .settings-nav button:hover { background: var(--panel-item); }
+#settings .settings-nav button:focus-visible { outline-offset: -2px; }
+
+#settings .settings-nav [aria-pressed=true] {
+  background: linear-gradient(135deg, #273c5c, #1a2a43);
+  color: var(--panel-ink);
+}
+
+#settings .settings-nav [aria-pressed=true]::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -4px;
+  width: 2px;
+  border-radius: 8px;
+  background: var(--panel-accent);
+}
+
+#settings .settings-body {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 6px 8px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin !important;
+  scrollbar-color: #3a465c transparent;
+  scrollbar-gutter: stable;
+  scroll-padding: 7px;
+}
+
+#settings .settings-body h2 {
+  margin: 18px 0 6px;
+  color: var(--panel-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+#settings .settings-body h2:first-child { margin-top: 0; }
+#settings .settings-body :is(p, small) { color: var(--panel-muted); }
+#settings .settings-body p { line-height: 1.5; }
+
+#settings .settings-body label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(49%, 242px));
+  align-items: center;
+  gap: 10px;
+  min-height: 37px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#settings .settings-body label:has(> input[type=checkbox]) { grid-template-columns: minmax(0, 1fr) auto; }
+
+#settings .settings-body label > :is(input:not([type=checkbox]), select, textarea, .dropdown, .segments) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+#settings .settings-body :is(input:not([type=checkbox], [type=range]), textarea, select),
+#settings .dropdown > summary {
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 1px solid var(--panel-line);
+  border-radius: 7px;
+  background: var(--panel-well);
+  color: var(--panel-ink);
+}
+
+#settings .settings-body textarea { min-height: 58px; }
+#settings .settings-body select { text-overflow: ellipsis; }
+#settings .settings-body input[type=range] { accent-color: var(--panel-accent); }
+#settings .settings-body input[type=checkbox] {
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  background: #333e51;
+  transition: background-color 140ms ease-out;
+}
+
+#settings .settings-body input[type=checkbox]::after {
+  width: 12px;
+  height: 12px;
+  background: #d3ddf0;
+  transition: translate 140ms ease-out;
+}
+
+#settings .settings-body input[type=checkbox]:checked { background: var(--panel-accent); }
+#settings .settings-body input[type=checkbox]:checked::after {
+  left: 3px;
+  background: #081322;
+  translate: 14px;
+}
+
+#settings button:where(:not(.settings-nav button, .segments button, #done, #quit)) {
+  min-height: 30px;
+  border-radius: 7px;
+  background: var(--panel-item);
+}
+#settings button:where(:not(.settings-nav button, .segments button, #done, #quit)):hover { background: var(--panel-hover); }
+#settings :is(#agent-demo, #agent-teach, #agent-why, #agent-history, #agent-export, #agent-clear) { margin: 2px 0; }
+#settings #center-island { display: block; margin: 4px 0 4px auto; }
+
+#settings .segments {
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--panel-well);
+  border: 1px solid var(--panel-line);
+}
+
+#settings .segments button { min-width: 0; min-height: 27px; padding: 4px 6px; border-radius: 5px; font-size: 12px; white-space: normal; }
+#settings .segments button:hover { background: var(--panel-hover); }
+#settings .segments [aria-pressed=true] { background: #243049; color: var(--panel-ink); }
+
+#settings .dropdown > summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#settings .dropdown > summary::-webkit-details-marker { display: none; }
+#settings .dropdown > summary::after {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin: -3px 1px 0 0;
+  border-right: 1.5px solid var(--panel-muted);
+  border-bottom: 1.5px solid var(--panel-muted);
+  rotate: 45deg;
+  content: '';
+}
+#settings .dropdown[open] > summary::after { rotate: 225deg; }
+#settings .dropdown > div { gap: 4px; padding-top: 5px; }
+
+#settings .settings-body details:not(.dropdown) {
+  margin: 0;
+  border-top: 1px solid var(--panel-line);
+}
+#settings .settings-body label + details.panel-disclosure { margin-top: 8px; }
+#settings .settings-body details:not(.dropdown) > summary {
+  padding: 10px 0;
+  background: transparent;
+  color: var(--panel-ink);
+  font-weight: 640;
+}
+#settings .settings-body details:not(.dropdown) > summary:hover { color: var(--panel-accent); }
+#settings .settings-body details > .disclosure-body > details { margin-top: 4px; }
+
+#settings .away-disclosure, #settings .update-panel {
+  padding: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel-well);
+}
+#settings #away-start { background: var(--panel-accent); color: #080e18; font-weight: 650; }
+#settings #away-start:hover { background: color-mix(in srgb, var(--panel-accent) 80%, white); }
+
+#settings #frame-links { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+#settings #switches { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+#settings #switches label { min-height: 35px; margin: 0; padding-block: 4px; border-color: var(--panel-line); }
+
+#settings .usage-overview { padding: 0 0 12px; }
+#settings .usage-stat { display: inline-flex; gap: 8px; align-items: baseline; flex-direction: row-reverse; }
+#settings .usage-stat strong { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--panel-ink); }
+#settings :is(#usage-chart, #usage-note):empty { display: none; }
+
+#settings > footer {
+  min-height: 43px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--panel-line);
+}
+
+#settings #done {
+  padding-inline: 16px;
+  border-radius: 7px;
+  background: var(--panel-accent);
+  color: #080e18;
+}
+#settings #done:hover { background: color-mix(in srgb, var(--panel-accent) 80%, white); }
+#settings #quit-slot button { border-radius: 7px; }
+
+@media (max-width: 530px) {
+  #pill > #settings[open] { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 12px; }
+  #settings > header { margin: 0; padding-bottom: 8px; }
+  #settings .settings-nav { flex-direction: row; padding: 0; border-right: 0; }
+  #settings .settings-nav button { flex: 1; text-align: center; padding-inline: 3px; }
+  #settings .settings-nav [aria-pressed=true]::before { top: auto; bottom: 0; left: 30%; width: 40%; height: 2px; }
+  #settings #switches { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 350px) {
+  #settings .settings-body label:not(:has(> input[type=checkbox])) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+}

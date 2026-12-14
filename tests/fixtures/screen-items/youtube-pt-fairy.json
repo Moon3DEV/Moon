@@ -1,0 +1,78 @@
+{
+  "title": "Início · YouTube",
+  "url": "https://www.youtube.com/",
+  "rows": [
+    {
+      "key": "home-heading",
+      "name": "Início",
+      "role": "Text",
+      "help": "Pesquisar",
+      "automation": "",
+      "box": [20, 20, 110, 22]
+    },
+    {
+      "key": "winter-video",
+      "name": "Winter piano",
+      "role": "Hyperlink",
+      "help": "03:14 · 12 mil visualizações",
+      "automation": "video",
+      "box": [20, 100, 244, 118],
+      "link": "https://www.youtube.com/watch?v=winter-fixture"
+    },
+    {
+      "key": "portuguese-mix",
+      "name": "A minha Mix",
+      "role": "Hyperlink",
+      "help": "Mix · John Michael Howell, Chris Grey, Sia e outros",
+      "automation": "mix",
+      "box": [290, 100, 244, 118],
+      "thumbnailBox": [290, 100, 244, 86],
+      "link": "https://www.youtube.com/playlist?list=RDMMfairy"
+    },
+    {
+      "key": "mix-thumbnail",
+      "name": "Thumbnail A minha Mix",
+      "role": "Image",
+      "help": "",
+      "automation": "",
+      "box": [290, 100, 244, 86]
+    },
+    {
+      "key": "mix-artists",
+      "name": "John Michael Howell, Chris Grey, Sia e outros",
+      "role": "Text",
+      "help": "",
+      "automation": "",
+      "box": [290, 192, 244, 18]
+    },
+    {
+      "key": "mix-badge",
+      "name": "Mix",
+      "role": "Text",
+      "help": "",
+      "automation": "",
+      "box": [290, 215, 35, 16]
+    },
+    {
+      "key": "sponsored-mix",
+      "name": "Fairy Mix ad",
+      "role": "Hyperlink",
+      "help": "Patrocinado · Mix",
+      "automation": "video",
+      "box": [560, 100, 244, 118],
+      "link": "https://www.youtube.com/watch?v=ad-fixture"
+    },
+    {
+      "key": "shorts-shelf",
+      "name": "Fairy Shorts",
+      "role": "Hyperlink",
+      "help": "Shorts",
+      "automation": "short",
+      "box": [560, 245, 244, 118],
+      "link": "https://www.youtube.com/shorts/short-fixture"
+    }
+  ],
+  "thumbnailOcr": {
+    "A minha Mix": "FAIRY"
+  }
+}

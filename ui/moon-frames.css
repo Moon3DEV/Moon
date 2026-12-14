@@ -1,0 +1,367 @@
+/* Utility frames and media share the same quiet surfaces. */
+:root {
+  --frame-ink: #edf2fb;
+  --frame-dim: #9da9ba;
+  --frame-deep: #0b111d;
+  --frame-fill: #141f31;
+  --frame-edge: #30425d;
+  --frame-glass: linear-gradient(155deg, #1d2c46, #121b2c 72%);
+  --frame-reflection: inset 0 1px #b5d5ff1c;
+  --frame-shell:
+    radial-gradient(ellipse at 22% 0, #2b48716e, transparent 56%),
+    linear-gradient(165deg, #111b2d, var(--frame-deep) 70%);
+}
+
+:is(#p-music, #p-timer, #p-notes, #p-calculator, #p-calendar) {
+  --frame-accent: var(--accent, #8ab3ff);
+  color: var(--frame-ink);
+  scrollbar-color: #3a4659 transparent;
+  overscroll-behavior: contain;
+}
+
+#p-music {
+  container: frame-music / inline-size;
+  overflow: auto;
+  font: normal 14px Figtree, "Segoe UI", sans-serif;
+}
+
+#p-music .track {
+  height: auto;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: "metadata metadata" "timeline transport";
+  align-items: center;
+  align-content: start;
+  gap: 7px 14px;
+  padding: 2px 3px 1px;
+}
+
+#p-music .track-head {
+  grid-area: metadata;
+  min-width: 0;
+  gap: 11px;
+  padding-block: 4px 8px;
+}
+
+#p-music .record {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--frame-edge);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--frame-glass);
+  box-shadow: var(--frame-reflection);
+  color: var(--frame-accent);
+}
+
+#p-music .record svg { width: 20px; height: 20px; }
+
+#p-music .record::after {
+  content: '';
+  position: absolute;
+  inset: -18%;
+  background: linear-gradient(90deg, transparent 35%, #c4deff30 50%, transparent 65%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#p-music .track-info h1 {
+  min-width: 0;
+  color: var(--frame-ink);
+  overflow: hidden;
+  font: normal 680 16px/1.26 Figtree, "Segoe UI", sans-serif;
+  text-overflow: clip;
+}
+
+#p-music .track-info h1 span {
+  display: block;
+  width: max-content;
+}
+
+#p-music .track-info h1[data-overflow] {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 13px), transparent);
+}
+
+#p-music .track-info h1:focus-visible {
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+#p-music .track-info p {
+  margin-top: 3px;
+  color: var(--frame-dim);
+}
+
+#p-music .track-time {
+  grid-area: timeline;
+  min-height: 16px;
+  color: var(--frame-dim);
+  font-size: 11px;
+}
+
+#p-music .track:not([data-timeline]) { grid-template-areas: "metadata transport"; }
+#p-music .track:not([data-timeline]) .track-time { display: none; }
+#p-music #total { text-align: right; }
+
+#song-progress {
+  height: 3px;
+  border-radius: 99px;
+}
+
+#song-progress::-webkit-progress-bar { background: #303949; }
+#song-progress::-webkit-progress-value { background: var(--frame-accent); }
+
+#p-music .transport {
+  grid-area: transport;
+  width: max-content;
+  grid-template-columns: 25px 32px 25px;
+  align-items: center;
+  gap: 3px;
+}
+
+#p-music .transport button {
+  width: 25px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--frame-dim);
+}
+
+#p-music .transport button svg {
+  width: 15px;
+  height: 15px;
+}
+
+#p-music .transport button:enabled:hover {
+  background: #202a3a;
+  color: var(--frame-ink);
+}
+
+#p-music .transport .play-disc {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #c0d8ff, var(--frame-accent) 72%);
+  box-shadow: inset 0 1px #fff5;
+  color: #0b1321;
+}
+
+#p-music .transport .play-disc:enabled:hover {
+  background: #aacaff;
+  color: #0b1321;
+}
+
+@container frame-music (max-width: 290px) {
+  #p-music .track {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "metadata" "timeline" "transport";
+  }
+
+  #p-music .track:not([data-timeline]) { grid-template-areas: "metadata" "transport"; }
+  #p-music .transport { justify-self: center; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #p-music .track:has(.play-disc[aria-label=Pause]) .record::after {
+    animation: utility-glass-sweep 4.8s ease-in-out infinite;
+  }
+
+  body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #p-music h1[data-overflow]:is(:hover, :focus-visible) span {
+    animation: frame-title-pan var(--title-duration) linear infinite alternate;
+  }
+}
+
+@keyframes utility-glass-sweep {
+  0%, 18% { opacity: 0; transform: translateX(-74%) rotate(18deg); }
+  38% { opacity: .8; }
+  60%, 100% { opacity: 0; transform: translateX(74%) rotate(18deg); }
+}
+
+@keyframes frame-title-pan {
+  0%, 16% { translate: 0 0; }
+  85%, 100% { translate: var(--title-travel) 0; }
+}
+
+/* The countdown gets a single readable time and a compact action row. */
+#p-timer .timer-row {
+  height: auto;
+  display: grid;
+  justify-content: stretch;
+  justify-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 1px 3px;
+  text-align: center;
+}
+
+#p-timer small { color: var(--frame-dim); }
+
+#count {
+  margin-top: 1px;
+  color: var(--frame-ink);
+  font: 580 36px/1.12 Figtree, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#p-timer .presets {
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--frame-edge);
+}
+
+#p-timer .presets button {
+  min-height: 29px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: var(--frame-glass);
+  box-shadow: var(--frame-reflection);
+  color: var(--frame-ink);
+  white-space: nowrap;
+}
+
+#p-timer .presets button:enabled:hover,
+#calc-keys button:enabled:hover {
+  background: #232e40;
+}
+
+#p-timer #stop:enabled {
+  background: #202a3a;
+  color: var(--frame-ink);
+}
+
+/* Plain workspace controls, with ink and dividers doing the visual grouping. */
+#note-form,
+#calc-form,
+#p-calendar #reminder-form {
+  align-items: stretch;
+  gap: 6px;
+  margin: 2px 1px 4px;
+}
+
+#note-form input,
+#calc-form input,
+#p-calendar input {
+  min-width: 0;
+  border-color: var(--frame-edge);
+  border-radius: 9px;
+  background: var(--frame-fill);
+  box-shadow: inset 0 1px #b5d5ff12;
+}
+
+#note-form button,
+#calc-form button,
+#p-calendar #reminder-form button,
+#calc-keys button:last-child {
+  min-height: 32px;
+  border-radius: 9px;
+  background: var(--frame-accent);
+  color: #0b1321;
+  font-weight: 680;
+}
+
+#note-form button:hover,
+#calc-form button:hover,
+#p-calendar #reminder-form button:hover,
+#calc-keys button:last-child:hover {
+  background: #aacaff;
+}
+
+#notes-empty {
+  margin: 9px 3px 4px;
+  padding: 4px 0;
+  color: var(--frame-dim);
+}
+
+#note-list {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 9px 2px 0;
+}
+
+#note-list li {
+  padding: 9px 2px;
+  border-top: 1px solid var(--frame-edge);
+  overflow-wrap: anywhere;
+}
+
+#calc-result {
+  min-height: 0;
+  padding: 3px 5px 6px;
+  color: var(--frame-ink);
+  font-size: 26px;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+#calc-result:empty { display: none; }
+
+#calc-keys {
+  gap: 4px;
+  padding: 3px 1px 0;
+}
+
+#calc-keys button {
+  min-width: 0;
+  min-height: 30px;
+  border-radius: 8px;
+  background: var(--frame-glass);
+  box-shadow: var(--frame-reflection);
+}
+
+#calc-keys button:nth-child(6n + 4),
+#calc-keys button:nth-child(6n + 5),
+#calc-keys button:nth-child(6n + 6):not(:last-child) {
+  color: var(--frame-accent);
+}
+
+#math-graph {
+  border-radius: 10px;
+  background: var(--frame-glass);
+  box-shadow: var(--frame-reflection);
+}
+
+#math-graph :is(.axis, .ticks) { stroke: #68768b; stroke-width: 1; }
+#math-graph .ticks { opacity: .8; }
+#math-graph .curve { stroke: var(--frame-accent); stroke-width: 2; }
+#math-graph text { fill: var(--frame-dim); }
+
+#p-calendar .month-head button {
+  border-radius: 8px;
+  background: var(--frame-fill);
+}
+
+#month-grid { padding-block: 5px; }
+#month-grid [aria-current=date] {
+  border-radius: 8px;
+  background: var(--frame-fill);
+  color: var(--frame-accent);
+}
+
+/* Only the media and its source occupy the gallery. */
+#transcript .image-results {
+  padding: 2px 3px 7px;
+  scroll-padding-inline: 3px;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: #3a4659 transparent;
+}
+
+#transcript .image-results > div { padding: 3px; }
+
+#transcript .image-results button:first-child {
+  border-radius: 11px;
+  background: transparent;
+}
+
+#transcript .image-results button:first-child:hover {
+  background: var(--frame-fill);
+}
+
+#transcript .image-results img {
+  border-radius: 9px;
+  background: var(--frame-deep);
+}

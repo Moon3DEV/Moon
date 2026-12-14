@@ -71,7 +71,7 @@ use std::{fs, io::ErrorKind, path::Path};
 
 
 fn validate_preferences(prefs: &Value) -> Result<Value, String> {
-    let provider = prefs["provider"].as_str().filter(|v| ["device", "claude", "code"].contains(v))
+    let provider = prefs["provider"].as_str().filter(|v| ["device", "claude", "code", "chatgpt"].contains(v))
         .ok_or("Choose an available chat provider.")?;
     let model = |field: &str| prefs[field].as_str()
         .filter(|s| s.len() <= 128 && !s.chars().any(char::is_control))

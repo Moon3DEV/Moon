@@ -190,6 +190,7 @@ dist/
 build/
 **/build/
 *.exe
+!third_party/yt-dlp/*/yt-dlp.exe
 *.dll
 *.msi
 *.zip

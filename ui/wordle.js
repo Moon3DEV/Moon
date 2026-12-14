@@ -17,15 +17,20 @@ const techWords={
 const wordPanel=document.createElement('section');
 wordPanel.id='p-wordle';wordPanel.setAttribute('role','tabpanel');wordPanel.setAttribute('aria-labelledby','t-wordle');wordPanel.hidden=true;
 wordPanel.innerHTML=`
-  <div class="word-controls"><label><span data-wt="0"></span><select id="word-language"></select></label>
-    <label><span data-wt="1"></span><select id="word-length"></select></label>
-    <label><span data-wt="2"></span><select id="word-mode"></select></label></div>
+  <div class="word-controls"><span id="word-round-info"></span>
+    <details id="word-options"><summary data-wt="9"></summary><div id="word-option-body">
+      <div class="word-setup">
+        <label><span data-wt="0"></span><select id="word-language"></select></label>
+        <label><span data-wt="1"></span><select id="word-length"></select></label>
+        <label><span data-wt="2"></span><select id="word-mode"></select></label>
+      </div>
+    </div></details>
+  </div>
   <div id="word-board" role="group" aria-label="Wordle" tabindex="0"></div>
   <div id="word-message" role="status" aria-live="polite"></div>
   <div id="word-keys"></div>
-  <div class="word-actions"><button id="word-new" data-wt="6"></button><button id="word-hint" data-wt="7"></button><button id="word-share" data-wt="16"></button>
-    <details id="word-stats"><summary data-wt="8"></summary><div id="word-stat-body"></div></details>
-    <details id="word-options"><summary data-wt="9"></summary><div id="word-option-body"></div></details></div>`;
+  <div class="word-actions"><button id="word-new" data-wt="6"></button><button id="word-hint" data-wt="7"></button><button id="word-share" data-wt="16" hidden></button>
+    <details id="word-stats"><summary data-wt="8"></summary><div id="word-stat-body"></div></details></div>`;
 byId('p-chess').after(wordPanel);
 const wordTab=document.createElement('button');wordTab.id='t-wordle';wordTab.type='button';wordTab.setAttribute('role','tab');wordTab.setAttribute('aria-controls','p-wordle');wordTab.textContent='Wordle';
 tabs[0].parentElement.append(wordTab);tabs.push(wordTab);
@@ -37,6 +42,11 @@ for(const element of wordPanel.querySelectorAll('[data-wt]'))element.textContent
 const wordSelect=wordEl('language'),wordLength=wordEl('length'),wordMode=wordEl('mode');
 wordSelect.replaceChildren(...Object.entries(wordLanguage).map(([key,title])=>new Option(title,key)));
 wordMode.replaceChildren(...['daily','unlimited','tech'].map((key,index)=>new Option(wt(3+index),key)));
+for(const name of ['options','stats']){
+  wordEl(name).addEventListener('toggle',event=>{
+    if(event.currentTarget.open)wordEl(name==='options'?'stats':'options').open=false;
+  });
+}
 function wordRead(key,fallback){try{return JSON.parse(localStorage.getItem('wordle:'+key))??fallback;}catch{return fallback;}}
 function wordWrite(key,value){localStorage.setItem('wordle:'+key,JSON.stringify(value));}
 const wordPrefs={lang:'en',mode:'unlimited',lengths:{},contrast:false,avoid:true,penalty:false,ai:false,...wordRead('preferences',{})};
@@ -135,6 +145,7 @@ function renderWordBoard(reveal=false){
   const game=wordGame,board=wordEl('board');if(!game)return;
   const tries=WordGame.tries[game.length];
   wordPanel.toggleAttribute('data-contrast',wordPrefs.contrast);
+  wordEl('round-info').textContent=wordMode.selectedOptions[0].text+' · '+game.length+' letters';
   board.style.setProperty('--letters',game.length);board.style.setProperty('--rows',tries);
   const cells=document.createDocumentFragment(),best={};
   for(let row=0;row<tries;row++){
@@ -148,9 +159,10 @@ function renderWordBoard(reveal=false){
         tile.setAttribute('aria-label',letter.toUpperCase()+' '+wt(38+(2-mark)));
         best[letter]=Math.max(best[letter]??-1,mark);
         if(reveal&&row===game.rows.length-1){
-          tile.style.setProperty('--word-delay',col*55+'ms');tile.classList.add(game.won?'word-win':'word-reveal');
+          tile.style.setProperty('--word-delay',col*30+'ms');tile.classList.add(game.won?'word-win':'word-reveal');
         }
       }else if(row>=tries-game.penalty)tile.dataset.spent='';
+      else if(letter)tile.dataset.draft='';
       cells.append(tile);
     }
   }
@@ -159,7 +171,7 @@ function renderWordBoard(reveal=false){
     const letter=button.dataset.letter;
     if(best[letter]==null)delete button.dataset.mark;else button.dataset.mark=best[letter];
   }
-  wordEl('hint').disabled=game.done;wordEl('share').disabled=!game.done;
+  wordEl('hint').disabled=game.done;wordEl('share').hidden=!game.done;
   wordEl('new').disabled=game.mode==='daily';
   wordComment.hidden=!game.done;
   renderWordStats();
@@ -177,7 +189,7 @@ function wordKey(key){
   else if(wordInput.length<wordGame.length){wordInput+=key;renderWordBoard();}
 }
 function shakeWordBoard(){
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  if(document.body.dataset.motionLevel==='full'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
     wordEl('board').animate([{translate:'0'},{translate:'-5px'},{translate:'5px'},{translate:'0'}],{duration:200});
   }
 }
@@ -267,7 +279,8 @@ async function requestWordComment(){
   }catch{}finally{wordCommentBusy=false;}
 }
 function wordCommand(text){
-  if(/^(?:(?:play|open|start) (?:a game of )?)?(?:wordle|word guess|games)$/i.test(text))return {};
+  const local=window.sophiaLocalGameTools?.parseLocalGameCommand(text);if(local)return local;
+  if(/^(?:(?:play|open|start) (?:a game of )?)?(?:wordle|word guess)$/i.test(text))return {};
   if(!wordGame||!['ask','wordle'].includes(selected))return null;
   if(/^new (?:wordle )?game$/i.test(text))return {fresh:true};
   const length=/^([4-8]) letters?$/i.exec(text)?.[1];

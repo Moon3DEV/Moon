@@ -9,6 +9,7 @@ function streamAliases(){
       (entries[m[1].toLowerCase()]??=new Map()).set(m[2].toLowerCase().trim(),m[3].trim());
     }
   }
+  try{for(const row of JSON.parse(localStorage.getItem('sophia-glossary.v1')||'[]'))if(row?.kind!=='media-item'&&row?.app&&row?.phrase&&row?.meaning&&(streamingPlaybooks.some(book=>book.id===row.app))){(entries[row.app]??=new Map()).set(row.phrase.toLowerCase().trim(),row.meaning.trim());}}catch{}
   return entries;
 }
 streamGlossary.value=localStorage.getItem(streamStore)||'';
@@ -17,7 +18,6 @@ function saveStreamAlias(book,phrase,profile){
   if(!phrase||/^my (?:account|profile)$/i.test(phrase)||streamAliases()[book.id]?.has(phrase.toLowerCase()))return;
   const lines=streamGlossary.value.trim().split('\n').filter(Boolean);
   lines.push(book.id+': '+phrase+' = '+profile);
-  if(!streamAliases()[book.id]?.has('my account'))lines.push(book.id+': my account = '+profile);
   streamGlossary.value=lines.join('\n');streamGlossary.oninput();
 }
 function parseStreamingTask(text,books=streamingPlaybooks,aliases=streamAliases()){
@@ -66,7 +66,9 @@ async function runStreaming(task,response,invoke=native){
   try{
     if(response?.profile){task.profile=response.profile;task.needsProfile=false;}
     if(task.needsProfile){task.state='profile';working.streaming=task;storeWorking();turn('assistant','Which '+book.name+' profile should I use?');return;}
-    if(task.profile)saveStreamAlias(book,task.phrase,task.profile);
+    if(task.profile&&task.phrase&&!streamAliases()[book.id]?.has(task.phrase.toLowerCase().trim())){
+      working.aliasOffer={app:book.id,phrase:task.phrase,meaning:task.profile,createdAt:Date.now()};
+    }
     working.streaming=task;storeWorking();
     launchTarget='Open '+book.name+(task.profile?' as '+task.profile:'')+' and continue your most recent title';
     if(!await consent('Open apps')||id!==sequence)return;
@@ -84,7 +86,7 @@ async function runStreaming(task,response,invoke=native){
     task.state=report.state;task.phase=report.phase;task.candidates=report.candidates;task.choice=report.choice;task.profiles=report.profiles;working.streaming=task;
     if(report.state==='done')delete working.streaming;
     storeWorking();
-    turn('assistant',report.message);
+    turn('assistant',report.message+(working.aliasOffer?` Save “${working.aliasOffer.phrase}” as ${book.name} profile “${working.aliasOffer.meaning}”?`:''));
   }catch(error){
     if(id===sequence){
       const reason=String(error.message||error);

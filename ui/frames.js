@@ -27,10 +27,36 @@ new MutationObserver(()=>{pill.toggleAttribute('data-feedback',!!byId('status').
 let pendingTrack=false,lastTrack='',watching=false,autoClose=0,monitorEpoch=0,nextRetry=0,monitorQueue=Promise.resolve();
 function pinMusic(){clearTimeout(autoClose);autoClose=0;}
 pill.addEventListener('pointerdown',pinMusic);pill.addEventListener('keydown',pinMusic);
+
+const musicCard = player.closest('.track');
+const musicTitle = player.querySelector('h1');
+const musicSubtitle = player.querySelector('p');
+const musicTitleText = document.createElement('span');
+musicTitleText.textContent = musicTitle.textContent;
+musicTitle.replaceChildren(musicTitleText);
+const measureMusicTitle = new ResizeObserver(() => {
+  const width = musicTitle.clientWidth;
+  if (!width) return;
+  const overflow = Math.ceil(musicTitleText.getBoundingClientRect().width - width);
+  musicTitle.toggleAttribute('data-overflow', overflow > 1);
+  if (overflow > 1) {
+    musicTitle.tabIndex = 0;
+    const travel = overflow + 14;
+    musicTitle.style.setProperty('--title-travel', `-${travel}px`);
+    musicTitle.style.setProperty('--title-duration', `${Math.max(4, travel / 23)}s`);
+  } else {
+    musicTitle.removeAttribute('tabindex');
+  }
+});
+measureMusicTitle.observe(musicTitle);
+measureMusicTitle.observe(musicTitleText);
+
 function renderPlayerTime(){
   updatePlaybackTime(window.currentTrack,window.trackUpdated,byId('song-progress'),byId('elapsed'),byId('total'));
 }
-setInterval(renderPlayerTime,500);
+setInterval(() => {
+  if (selected === 'music' && pill.dataset.mode === 'open' && !document.hidden) renderPlayerTime();
+}, 500);
 let remoteMusic=false, musicApproved=false;
 const playerChannel=new BroadcastChannel('sophie-player');
 function publishTrack(){playerChannel.postMessage({track:window.currentTrack||null,sampledAt:window.trackUpdated});}
@@ -48,12 +74,22 @@ function showTrack(track){
   if(remoteMusic)publishTrack();
   const key=track?.playing?JSON.stringify([track.source,track.title,track.artist]):'';
   const changed=key!==lastTrack;lastTrack=key;
-  const title=player.querySelector('h1'),artist=player.querySelector('p');
-  title.title=title.textContent=track?.title||(track?.error?'Player unavailable':track?.playing?'Playing':'No track playing');
-  artist.title=artist.textContent=track?.error||track?.artist||(track?.title?'Windows media':'Waiting for playback');
-  transport[2].innerHTML=icon(track?.playing?'pause':'play');transport[2].setAttribute('aria-label',track?.playing?'Pause':'Play');
-  ['previous','toggle','next'].forEach((k,i)=>transport[i+1].disabled=!track?.[k]);
-  renderNow();renderPlayerTime();
+  const title = track?.title || (track?.error ? 'Player unavailable' : track?.playing ? 'Playing' : 'No track playing');
+  const subtitle = track?.error || track?.artist || (track?.title ? 'Windows media' : 'Waiting for playback');
+  if (musicTitleText.textContent !== title) musicTitle.title = musicTitleText.textContent = title;
+  if (musicSubtitle.textContent !== subtitle) musicSubtitle.title = musicSubtitle.textContent = subtitle;
+  musicCard.toggleAttribute('data-timeline', Number.isFinite(track?.duration) && track.duration > 0);
+  const playLabel = track?.playing ? 'Pause' : 'Play';
+  if (transport[2].getAttribute('aria-label') !== playLabel) {
+    transport[2].innerHTML = icon(track?.playing ? 'pause' : 'play');
+    transport[2].setAttribute('aria-label', playLabel);
+  }
+  ['previous','toggle','next'].forEach((key, index) => {
+    const button = transport[index + 1], disabled = !track?.[key];
+    if (button.disabled !== disabled) button.disabled = disabled;
+  });
+  byId('music-shortcut').hidden=!track?.playing;
+  renderPlayerTime();
   if(!key && pill.hasAttribute('data-auto-music') && selected==='music' && !dialog.open){delete pill.dataset.autoMusic;mode('idle');}
   if(!key){pendingTrack=false;return;}
   if(changed)pendingTrack=true;if(!pendingTrack)return;

@@ -17,16 +17,33 @@ internal static partial class InputControl {
     static string lease;
     static IntPtr bound;
     static void Check(bool focus=true){
-        if(!File.Exists(lease)||DateTime.UtcNow-File.GetCreationTimeUtc(lease)>TimeSpan.FromMinutes(3)||GetAsyncKeyState(27)<0||(GetAsyncKeyState(17)<0&&GetAsyncKeyState(18)<0&&GetAsyncKeyState(8)<0))throw new Exception("Task stopped.");
-        if(focus&&GetForegroundWindow()!=bound)throw new Exception("Focus changed. Task paused.");
+        if(!File.Exists(lease)||DateTime.UtcNow-File.GetLastWriteTimeUtc(lease)>TimeSpan.FromMinutes(3)||GetAsyncKeyState(27)<0||(GetAsyncKeyState(17)<0&&GetAsyncKeyState(18)<0&&GetAsyncKeyState(8)<0))throw new Exception("Task stopped.");
+        if(focus&&GetForegroundWindow()!=bound&&!DisplayControl.Front(bound))throw new Exception("Could not bring the bound app forward automatically. The task is still active; press Esc or Stop to cancel.");
     }
     static void Delay(int ms){for(int t=0;t<ms;t+=12){Check();Thread.Sleep(Math.Min(12,ms-t));}}
+    static void CheckHeldInput(){
+        Check(false);
+        if(GetForegroundWindow()!=bound)throw new Exception("Focus changed while input was held.");
+    }
+    static void HeldDelay(int ms){for(int t=0;t<ms;t+=12){CheckHeldInput();Thread.Sleep(Math.Min(12,ms-t));}}
     static Input Key(int vk,bool up){return new Input{type=1,data=new Payload{key=new Keyboard{vk=(ushort)vk,flags=up?2u:0u}}};}
     static Input MouseEvent(uint flags,int data=0){return new Input{data=new Payload{mouse=new Mouse{flags=flags,data=unchecked((uint)data)}}};}
     static readonly JavaScriptSerializer Serializer=new JavaScriptSerializer{MaxJsonLength=3000000};
     static string Title(){return AutomationElement.FromHandle(bound).Current.Name;}
     static string WindowToken(){return DisplayControl.WindowToken(bound);}
-    static string ProcessName(){return Process.GetProcessById(AutomationElement.FromHandle(bound).Current.ProcessId).ProcessName;}
+    static string ProcessName(){return DisplayControl.WindowProcessName(bound);}
+    static void BrowserContext(string target,Dictionary<string,object> args){
+        object rawBefore;
+        var before=args.TryGetValue("before",out rawBefore)?Serializer.Deserialize<Destination.BrowserTabEvidence[]>(Serializer.Serialize(rawBefore)):null;
+        if(before!=null&&before.Length>8)throw new Exception("Invalid browser snapshot.");
+        var site=args.ContainsKey("siteUrl")?Convert.ToString(args["siteUrl"]):"";
+        var after=Destination.CaptureOperaGxTabs(site,target,before,window=>{
+            bound=window;
+            return ItemBrowserAddress(true,true);
+        },()=>Check(false));
+        if(before==null)Output(new{windows=after});
+        else Output(Destination.ResolveBrowserHandoff(target,site,before,after));
+    }
     static void Output(object result){Console.WriteLine(Serializer.Serialize(result));}
     static bool LocalWorld(){
         var process=Process.GetProcessById(AutomationElement.FromHandle(bound).Current.ProcessId);
@@ -63,7 +80,7 @@ internal static partial class InputControl {
             .Select(e=>{var r=e.Current.BoundingRectangle;return (object)new{name=e.Current.Name.Substring(0,Math.Min(160,e.Current.Name.Length)),role=e.Current.ControlType.ProgrammaticName,focused=e.Current.HasKeyboardFocus,selected=Selected(e),x=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.X-origin.x)*1000/client.Width))),y=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.Y-origin.y)*1000/client.Height))),w=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Width*1000/client.Width))),h=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Height*1000/client.Height)))};}).ToArray();
         }catch(InvalidOperationException){return new object[0];}
     }
-    static string BrowserAddress(){
+    static string BrowserAddress(bool includeQuery=false){
         var process=ProcessName().ToLowerInvariant();
         if(!new[]{"chrome","msedge","opera","brave","vivaldi","firefox"}.Contains(process))return "";
         try{
@@ -73,24 +90,133 @@ internal static partial class InputControl {
                 object pattern;
                 if(el==null||el.Current.IsPassword||!el.TryGetCurrentPattern(ValuePattern.Pattern,out pattern))continue;
                 Uri url;var value=((ValuePattern)pattern).Current.Value;
+                if(includeQuery&&System.Text.RegularExpressions.Regex.IsMatch(value??"",@"^[\p{L}\d-]+(?:\.[\p{L}\d-]+)+(?::\d+)?(?:[/?#][^\s]*)?$"))
+                    value="https://"+value;
                 if(Uri.TryCreate(value,UriKind.Absolute,out url)&&(url.Scheme=="https"||url.Scheme=="http")&&url.UserInfo.Length==0)
-                    return url.GetLeftPart(UriPartial.Path);
+                    return includeQuery?url.AbsoluteUri:url.GetLeftPart(UriPartial.Path);
             }
         }catch(InvalidOperationException){}catch(UnauthorizedAccessException){}
         return "";
+    }
+    internal static bool BrowserAt(IntPtr window,Uri requested){
+        var saved=bound;bound=window;
+        try{
+            var address=BrowserAddress(true);Uri current;
+            if(Uri.TryCreate(address,UriKind.Absolute,out current)){
+                var actual=current.Host.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?current.Host.Substring(4):current.Host;
+                var expected=requested.Host.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?requested.Host.Substring(4):requested.Host;
+                if(!actual.Equals(expected,StringComparison.OrdinalIgnoreCase))return false;
+                if(requested.AbsolutePath!="/"&&!current.AbsolutePath.TrimEnd('/').Equals(requested.AbsolutePath.TrimEnd('/'),StringComparison.Ordinal))return false;
+                if(requested.Query.Length!=0&&current.Query!=requested.Query)return false;
+                if(requested.Fragment.Length!=0&&current.Fragment!=requested.Fragment)return false;
+                return true;
+            }
+            if(requested.AbsolutePath!="/"||requested.Query.Length!=0||requested.Fragment.Length!=0)return false;
+            string site;
+            switch(requested.Host.ToLowerInvariant()){
+                case "www.youtube.com":case "youtube.com":site="YouTube";break;
+                case "music.youtube.com":site="YouTube Music";break;
+                case "www.netflix.com":case "netflix.com":site="Netflix";break;
+                case "www.instagram.com":case "instagram.com":site="Instagram";break;
+                default:return false;
+            }
+            var title=System.Text.RegularExpressions.Regex.Replace(Destination.WindowCaption(window),@"\s*[-–—]\s*Opera(?: GX)?\s*$","",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return title.Equals(site,StringComparison.OrdinalIgnoreCase)||
+                new[]{" - "," – "," — "," · "," | "}.Any(separator=>title.EndsWith(separator+site,StringComparison.OrdinalIgnoreCase));
+        }catch(InvalidOperationException){return false;}catch(UnauthorizedAccessException){return false;}
+        finally{bound=saved;}
+    }
+    internal static void NavigateBrowserInNewTab(IntPtr window,Uri address){
+        ConfirmNavigationFocus(window);
+        Send(new[]{Key(17,false),Key(84,false),Key(84,true),Key(17,true)});
+        var targetProcess=AutomationElement.FromHandle(window).Current.ProcessId;
+        var focusWait=Stopwatch.StartNew();
+        bool addressFocused=false;
+        // The new tab focuses the address bar after its UI finishes opening.
+        do{
+            Thread.Sleep(100);
+            ConfirmNavigationFocus(window);
+            try{
+                var field=AutomationElement.FocusedElement;
+                if(field!=null){
+                    var state=field.Current;
+                    addressFocused=state.HasKeyboardFocus&&state.ControlType==ControlType.Edit&&
+                        !state.IsPassword&&state.ProcessId==targetProcess;
+                }
+            }catch(ElementNotAvailableException){}
+        }while(!addressFocused&&focusWait.ElapsedMilliseconds<1000);
+        if(!addressFocused)throw new Exception("I couldn’t verify the new tab’s address bar. No address was typed.");
+
+        var events=new List<Input>();
+        foreach(char c in address.AbsoluteUri){
+            events.Add(new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}});
+            events.Add(new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}});
+        }
+        events.Add(Key(13,false));events.Add(Key(13,true));
+        ConfirmNavigationFocus(window);
+        Send(events.ToArray());
+    }
+    static void ConfirmNavigationFocus(IntPtr window){
+        DisplayControl.CheckBrowseStop();
+        if(lease!=null)Check(false);
+        if(GetForegroundWindow()!=window)throw new Exception("Browser focus changed. I stopped before sending more keyboard input.");
+    }
+    static string[] VisibleText(){
+        try{
+            var root=AutomationElement.FromHandle(bound);var types=new[]{ControlType.Text,ControlType.ListItem,ControlType.Document,ControlType.Hyperlink,ControlType.TabItem};
+            return root.FindAll(TreeScope.Descendants,new OrCondition(types.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray())).Cast<AutomationElement>()
+                .Where(e=>!e.Current.IsOffscreen&&!e.Current.IsPassword&&!String.IsNullOrWhiteSpace(e.Current.Name)).Select(e=>{var name=e.Current.Name.Trim();return name.Substring(0,Math.Min(240,name.Length));}).Distinct(StringComparer.Ordinal).Take(120).ToArray();
+        }catch(InvalidOperationException){return new string[0];}catch(UnauthorizedAccessException){return new string[0];}
+    }
+    static object AwaySend(string recipient,string text){
+        if(!ProcessName().StartsWith("discord",StringComparison.OrdinalIgnoreCase))throw new Exception("Away Chat is limited to the Discord desktop app.");
+        if(String.IsNullOrWhiteSpace(recipient)||recipient.Length>80||recipient.Any(Char.IsControl)||String.IsNullOrWhiteSpace(text)||text.Length>500||text.Any(Char.IsControl))throw new Exception("Invalid Away reply.");
+        var root=AutomationElement.FromHandle(bound);
+        var fields=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)).Cast<AutomationElement>()
+            .Where(e=>e.Current.IsEnabled&&!e.Current.IsOffscreen&&!e.Current.IsPassword&&(e.Current.Name.Equals("Message @"+recipient,StringComparison.OrdinalIgnoreCase)||e.Current.Name.Equals("Message "+recipient,StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+        if(fields.Length!=1)throw new Exception("I cannot verify a unique one-to-one composer for the allowed Discord contact.");
+        Check(false);
+        object pattern;if(!fields[0].TryGetCurrentPattern(ValuePattern.Pattern,out pattern))throw new Exception("Discord did not expose a safe text-entry control.");
+        var field=(ValuePattern)pattern;field.SetValue(text);if(field.Current.Value!=text)throw new Exception("The reply draft did not match the reviewed text.");
+        var rect=fields[0].Current.BoundingRectangle;if(!rect.IsEmpty){Guide.Outline(new System.Drawing.Rectangle((int)rect.X,(int)rect.Y,(int)rect.Width,(int)rect.Height),"Discord reply draft","UI");Guide.Glide((int)(rect.X+rect.Width/2),(int)(rect.Y+rect.Height/2));}
+        Guide.Mark(rect.IsEmpty?0:(int)(rect.X+rect.Width/2),rect.IsEmpty?0:(int)(rect.Y+rect.Height/2),"type","UI",text.Substring(0,Math.Min(12,text.Length)));
+        var buttons=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button)).Cast<AutomationElement>()
+            .Where(e=>e.Current.IsEnabled&&!e.Current.IsOffscreen&&(e.Current.Name.Equals("Send Message",StringComparison.OrdinalIgnoreCase)||e.Current.Name.Equals("Send",StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+        if(buttons.Length!=1)throw new Exception("Discord did not expose one unambiguous Send button; the reply was left as a draft.");
+        var buttonRect=buttons[0].Current.BoundingRectangle;if(!buttonRect.IsEmpty)Guide.Outline(new System.Drawing.Rectangle((int)buttonRect.X,(int)buttonRect.Y,(int)buttonRect.Width,(int)buttonRect.Height),"Send","UI");
+        Guide.Glide(buttonRect.IsEmpty?0:(int)(buttonRect.X+buttonRect.Width/2),buttonRect.IsEmpty?0:(int)(buttonRect.Y+buttonRect.Height/2));
+        var before=VisibleText();Check(false);
+        object invoke;if(!buttons[0].TryGetCurrentPattern(InvokePattern.Pattern,out invoke))throw new Exception("Discord's Send button cannot be invoked through UI Automation; the reply was left as a draft.");
+        ((InvokePattern)invoke).Invoke();Thread.Sleep(160);
+        var after=VisibleText();var sent=after.Any(line=>line.IndexOf(text,StringComparison.Ordinal)>=0&&!before.Contains(line));
+        return new{sent=true,verified=sent,recipient,marker=Guide.Mark(buttonRect.IsEmpty?0:(int)(buttonRect.X+buttonRect.Width/2),buttonRect.IsEmpty?0:(int)(buttonRect.Y+buttonRect.Height/2),"click","UI","Send")};
     }
     internal static void ActiveContext(){
         bound=Destination.VisibleTaskWindow();
         Output(new{title=Title(),process=ProcessName(),window=WindowToken(),url=BrowserAddress()});
     }
-    static void Snapshot(){
-        Check();Rectangle client;if(!GetClientRect(bound,out client)||client.Width<=0||client.Height<=0||client.Width>10000||client.Height>10000)throw new Exception("Window is unavailable.");
-        using(var raw=new Bitmap(client.Width,client.Height))using(var g=Graphics.FromImage(raw)){
-            var dc=g.GetHdc();bool ok;try{ok=PrintWindow(bound,dc,3);}finally{g.ReleaseHdc(dc);}
-            if(!ok)throw new Exception("This window declined capture.");
-            int w=Math.Min(1024,raw.Width);using(var bmp=new Bitmap(raw,w,Math.Max(1,w*raw.Height/raw.Width)))using(var stream=new MemoryStream()){
-                bmp.Save(stream,ImageFormat.Jpeg);var tree=Tree();var playback=PlaybackInfo();Check();Output(new{title=Title(),window=WindowToken(),process=ProcessName(),foreground=GetForegroundWindow()==bound,url=BrowserAddress(),controls=tree,playback,image=Convert.ToBase64String(stream.ToArray()),width=raw.Width,height=raw.Height});
-            }
+    static void Snapshot(Dictionary<string,object> args){
+        Check();
+        var client=TaskClient(bound);
+        var process=ProcessName();
+        bool browser=IsItemBrowser(process),page=browser&&Flag(args,"page"),narrow=page||Flag(args,"narrow");
+        var viewport=new Rectangle(0,0,client.Width,client.Height);
+        var content=browser?TaskPageCrop(viewport,args):viewport;
+        var region=page?content:viewport;
+        var title=Destination.WindowCaption(bound);
+        string capture;
+        using(var raw=TaskClientCapture(client,browser,out capture,content)){
+            var engine=page&&!Flag(args,"skipOcr")?ThumbnailOcrEngine(ItemLanguage(args)):null;
+            var pageLines=engine!=null?ReadPageLines(raw,region,engine):null;
+            var image=EncodeCapture(raw,region,page?1600:1280,82);
+            var tree=narrow?new object[0]:Tree();
+            var playback=narrow?null:PlaybackInfo();
+            var address=narrow?"":BrowserAddress();
+            Check(false);
+            if(GetForegroundWindow()!=bound||TaskClient(bound)!=client||Destination.WindowCaption(bound)!=title)
+                throw new Exception("The target window changed while I read it.");
+            Output(new{title,window=WindowToken(),process,foreground=true,url=address,controls=tree,playback,image,
+                width=client.Width,height=client.Height,capture,pageBox=page?CaptureBox(region):null,pageLines,localOcr=engine!=null});
         }
     }
     static Point Position(int x,int y,int width,int height){
@@ -101,7 +227,17 @@ internal static partial class InputControl {
     static void Aim(Point pt){
         Guide.Outline(new System.Drawing.Rectangle(pt.x-20,pt.y-14,40,28),"Click target","mouse");Guide.Glide(pt.x,pt.y);Delay(80);Check();if(GetAncestor(WindowFromPoint(pt),2)!=bound||!SetCursorPos(pt.x,pt.y))throw new Exception("Target moved.");
     }
-    static void Press(int[] keys,int ms){var held=new List<int>();try{foreach(int k in keys){Check();Send(new[]{Key(k,false)});held.Add(k);}Delay(ms);}finally{held.Reverse();foreach(int k in held)Send(new[]{Key(k,true)});}}
+    static void Press(int[] keys,int ms){
+        Check();
+        var held=new List<int>();
+        try{
+            foreach(int k in keys){CheckHeldInput();Send(new[]{Key(k,false)});held.Add(k);}
+            HeldDelay(ms);
+        }finally{
+            held.Reverse();
+            if(held.Count>0)Send(held.Select(k=>Key(k,true)).ToArray());
+        }
+    }
     static bool InvokeUnique(string name,Action before=null){
         Check();var root=AutomationElement.FromHandle(bound);
         var matches=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.NameProperty,name,PropertyConditionFlags.IgnoreCase)).Cast<AutomationElement>()
@@ -122,29 +258,40 @@ internal static partial class InputControl {
     }
     public static void Agent(string op,string target,string json,string path){
         lease=path;Check(false);var arg=Serializer.Deserialize<Dictionary<string,object>>(json);Guide.Configure(arg);if(arg.ContainsKey("step"))Guide.Step(Convert.ToInt32(arg["step"]));
+        bool away=arg.ContainsKey("away")&&Convert.ToBoolean(arg["away"]);
         Func<string,string> str=k=>arg.ContainsKey(k)?Convert.ToString(arg[k]):"";
         Func<string,int> num=k=>Convert.ToInt32(arg[k]);
         if(op=="bind"){
             var requestedWindow=arg.ContainsKey("window")?Convert.ToString(arg["window"]):target;
-            bound=requestedWindow=="active"?Destination.VisibleTaskWindow():Destination.FindWindowForCommand(requestedWindow.Equals("Minecraft",StringComparison.OrdinalIgnoreCase)?"javaw":requestedWindow,str("task"));
+            bound=requestedWindow=="active"?Destination.VisibleTaskWindow():Destination.FindWindowForCommand(requestedWindow.Equals("Minecraft",StringComparison.OrdinalIgnoreCase)?"javaw":requestedWindow,str("task"),str("site"),str("displayHint"));
             if(bound==IntPtr.Zero||ProcessName().Equals("moon",StringComparison.OrdinalIgnoreCase))throw new Exception("Name the app to use.");
             if(new[]{"cmd","powershell","pwsh","windowsterminal","regedit","mmc","wscript","cscript"}.Contains(ProcessName().ToLowerInvariant()))throw new Exception("Shell or system administration requires a manual handoff.");
-            if(!DisplayControl.Front(bound))throw new Exception("Bring "+target+" to the front and retry.");Check();Output(new{window=WindowToken(),title=Title(),process=ProcessName()});return;
+            if(away){Check(false);Output(new{window=WindowToken(),title=Title(),process=ProcessName(),foreground=GetForegroundWindow()==bound});return;}
+            if(!DisplayControl.Front(bound))throw new Exception("I couldn't bring “"+Title()+"” forward automatically after retrying, so I did not act. Your request is still in the chat; you don't need to move the mouse or repeat it.");
+            Check();var processName=ProcessName();
+            var url=IsItemBrowser(processName)?ItemBrowserAddress(false):"";
+            Check();Output(new{window=WindowToken(),title=Destination.WindowCaption(bound),process=processName,url});return;
         }
+        if(op=="browser-context"&&!away){BrowserContext(target,arg);return;}
         bound=DisplayControl.Resolve(target);
+        if(away&&op=="observe-text"){
+            Check(false);var controls=Tree();Output(new{title=Title(),process=ProcessName(),window=WindowToken(),url=BrowserAddress(),foreground=GetForegroundWindow()==bound,pageText=VisibleText(),controls});return;
+        }
+        if(away&&op=="away-send"){Check(false);Output(AwaySend(str("recipient"),str("text")));return;}
+        if(away)throw new Exception("Away mode only allows passive observation and approved Discord replies.");
         if(op!="resume"&&GetForegroundWindow()!=bound&&!DisplayControl.Front(bound))throw new Exception("Could not re-focus the bound target window.");
         if(op=="resume"){if(new[]{"cmd","powershell","pwsh","windowsterminal","regedit","mmc","wscript","cscript"}.Contains(ProcessName().ToLowerInvariant()))throw new Exception("Shell or system administration requires a manual handoff.");
             if(!DisplayControl.Front(bound))throw new Exception("Cannot resume this window.");Check();return;}
-        Check();if(op=="observe"){Snapshot();return;}
+        Check();if(op=="observe"){Snapshot(arg);return;}
         if(op=="wait"){Delay(Math.Min(1500,Math.Max(50,num("ms"))));return;}
-        var process=ProcessName().ToLowerInvariant();if(process.Contains("roblox")||Title().Equals("Roblox",StringComparison.OrdinalIgnoreCase))throw new Exception("Roblox observation only. Gameplay input is disabled.");
+        var process=ProcessName().ToLowerInvariant();if(process.Contains("roblox")||Destination.WindowCaption(bound).Equals("Roblox",StringComparison.OrdinalIgnoreCase))throw new Exception("Roblox observation only. Gameplay input is disabled.");
         bool game=process=="javaw"||process=="java";if(game&&(!LocalWorld()||!(op=="hold"||op=="holdMouse")))throw new Exception("Minecraft input requires a verified private single-player world.");
-        if(op=="item-list"||op=="item-activate"||op=="item-search"){ScreenItems(op,arg);return;}
+        if(op=="item-list"||op=="item-activate"||op=="item-search"||op=="item-ocr"){ScreenItems(op,arg);return;}
         if(op=="hold"||op=="holdMouse"){
             if(!game||!LocalWorld())throw new Exception("Single-player Minecraft only.");
             int ms=num("ms");if(ms<50||ms>2500)throw new Exception("Invalid hold duration.");
             if(op=="hold"){if(str("key")!="W")throw new Exception("Unsupported movement key.");Press(new[]{87},ms);}
-            else{var p=System.Windows.Forms.Cursor.Position;var pt=new Point{x=p.X,y=p.Y};if(GetAncestor(WindowFromPoint(pt),2)!=bound)throw new Exception("Aim inside Minecraft.");Guide.Target(pt.x,pt.y);try{Check();Send(new[]{MouseEvent(2)});Delay(ms);}finally{Send(new[]{MouseEvent(4)});}}return;
+            else{var p=System.Windows.Forms.Cursor.Position;var pt=new Point{x=p.X,y=p.Y};if(GetAncestor(WindowFromPoint(pt),2)!=bound)throw new Exception("Aim inside Minecraft.");Guide.Target(pt.x,pt.y);Check();try{Send(new[]{MouseEvent(2)});HeldDelay(ms);}finally{Send(new[]{MouseEvent(4)});}}return;
         }
         if(op=="send"){if(process!="discord")throw new Exception("Unsupported message composer.");VerifyDraft(str("recipient"),str("text"));Action guard=()=>VerifyDraft(str("recipient"),str("text"));if(!InvokeUnique("Send Message",guard)&&!InvokeUnique("Send",guard)){VerifyDraft(str("recipient"),str("text"));Press(new[]{13},55);}Output(Guide.Last());return;}
         if(op=="key"){var chords=new Dictionary<string,int[]>{{"Ctrl+K",new[]{17,75}},{"Ctrl+L",new[]{17,76}},{"Ctrl+Tab",new[]{17,9}},{"Ctrl+W",new[]{17,87}},{"Tab",new[]{9}},{"Down",new[]{40}},{"Enter",new[]{13}}};if(!chords.ContainsKey(str("key")))throw new Exception("Unsupported shortcut.");if(process=="discord"&&str("key")=="Ctrl+K"&&InvokeUnique("Find or start a conversation"))return;Press(chords[str("key")],50);return;}
@@ -155,6 +302,7 @@ internal static partial class InputControl {
         if(op=="closeOtherTab"){if(!new[]{"chrome","msedge","opera","firefox","brave"}.Contains(process))throw new Exception("Select a browser.");CloseOtherTab(str("name"));Output(Guide.Last());return;}
         if(op=="navigate"){
             Uri url;if(!new[]{"chrome","msedge","opera","brave","firefox"}.Contains(process)||!Uri.TryCreate(str("url"),UriKind.Absolute,out url)||!(url.Scheme=="https"||url.Scheme=="http")||url.UserInfo.Length!=0)throw new Exception("Use an explicit HTTP or HTTPS URL in a browser.");
+            if(arg.ContainsKey("newTab")&&true.Equals(arg["newTab"])){NavigateBrowserInNewTab(bound,url);return;}
             Press(new[]{17,76},50);Delay(70);
             var address=AutomationElement.FocusedElement;System.Windows.Rect addressRect=System.Windows.Rect.Empty;try{if(address!=null&&!address.Current.IsPassword)addressRect=address.Current.BoundingRectangle;}catch{}if(!addressRect.IsEmpty){var rect=new System.Drawing.Rectangle((int)addressRect.X,(int)addressRect.Y,(int)addressRect.Width,(int)addressRect.Height);Guide.Outline(rect,"Address bar","keyboard");Guide.Glide((int)(addressRect.X+addressRect.Width/2),(int)(addressRect.Y+addressRect.Height/2));Guide.Mark((int)(addressRect.X+addressRect.Width/2),(int)(addressRect.Y+addressRect.Height/2),"type","keyboard",url.Host);}
             foreach(char c in url.AbsoluteUri){Check();Send(new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}});}
@@ -169,7 +317,7 @@ internal static partial class InputControl {
         var point=Position(num("x"),num("y"),num("width"),num("height"));Aim(point);Check();
         if(op=="move")return;
         if(op=="scroll"){int ticks=Math.Max(-3,Math.Min(3,num("ticks")));Send(new[]{MouseEvent(0x800,ticks*120)});Output(Guide.Mark(point.x,point.y,"scroll","mouse",ticks>0?"Scroll up":"Scroll down"));return;}
-        try{Send(new[]{MouseEvent(op=="context"?8u:2u)});if(op=="drag"){var end=Position(num("endX"),num("endY"),num("width"),num("height"));for(int i=1;i<=12;i++){Delay(15);var mid=new Point{x=point.x+(end.x-point.x)*i/12,y=point.y+(end.y-point.y)*i/12};if(GetAncestor(WindowFromPoint(mid),2)!=bound)throw new Exception("Drag left the target.");SetCursorPos(mid.x,mid.y);}Output(Guide.Mark(point.x,point.y,"drag","mouse","Drag",end.x,end.y));}else{Delay(50);Output(Guide.Mark(point.x,point.y,op=="context"?"right":"click","mouse",op=="context"?"Right click":"Click"));}}
+        try{Send(new[]{MouseEvent(op=="context"?8u:2u)});if(op=="drag"){var end=Position(num("endX"),num("endY"),num("width"),num("height"));for(int i=1;i<=12;i++){HeldDelay(15);var mid=new Point{x=point.x+(end.x-point.x)*i/12,y=point.y+(end.y-point.y)*i/12};if(GetAncestor(WindowFromPoint(mid),2)!=bound)throw new Exception("Drag left the target.");SetCursorPos(mid.x,mid.y);}Output(Guide.Mark(point.x,point.y,"drag","mouse","Drag",end.x,end.y));}else{HeldDelay(50);Output(Guide.Mark(point.x,point.y,op=="context"?"right":"click","mouse",op=="context"?"Right click":"Click"));}}
         finally{Send(new[]{MouseEvent(op=="context"?16u:4u)});}
     }
 }

@@ -8,7 +8,9 @@ mod games;
 mod desktop_plan;
 mod windows;
 mod claude;
+mod chatgpt;
 mod playbooks;
+mod music;
 #[tauri::command]
 fn moon_version() -> String { env!("CARGO_PKG_VERSION").to_string() }
 #[tauri::command]
@@ -19,33 +21,107 @@ fn owns_focus(window:WebviewWindow)->bool{
     })
 }
 use tauri::{Manager, WebviewWindow, WindowEvent};
-use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, DeleteObject, ExtCreateRegion, SetWindowRgn, HRGN, RDH_RECTANGLES,
+    RGNDATAHEADER, RGN_OR,
+};
 
-// The OS clips both drawing and hit testing to this region. Transparent corners
-// and the unused area around the collapsed pill belong to the app underneath.
-#[tauri::command]
-async fn shape(window: WebviewWindow, left: f64, top: f64, width: f64, height: f64, radius: f64, pixel_ratio:f64) -> Result<(), String> {
-    if ![left, top, width, height, radius].iter().all(|v| v.is_finite())
-        || !(0.0..=720.0).contains(&left) || !(0.0..=560.0).contains(&top)
-        || !(1.0..=720.0).contains(&width) || !(1.0..=560.0).contains(&height)
-        || !(0.0..=64.0).contains(&radius) {
-        return Err("Invalid Moon window bounds".into());
+fn rounded_input_region([left, top, right, bottom, radius]: [i32; 5]) -> HRGN {
+    if radius == 0 {
+        return unsafe { CreateRectRgn(left, top, right, bottom) };
     }
-    if !pixel_ratio.is_finite() || !(0.25..=8.).contains(&pixel_ratio){return Err("Invalid display scale".into());}
-    let scale=pixel_ratio;
+
+    // Include each pixel that intersects the visible curve, including its
+    // partially covered edge. GDI's rounded rectangle cuts through some of
+    // these pixels, so a curved outline can appear jagged even at 100% DPI.
+    let mut bands = Vec::<RECT>::with_capacity((radius * 2 + 1) as usize);
+    for y in top..bottom {
+        let distance = (top + radius - y - 1).max(y - (bottom - radius)).max(0);
+        let inset = radius - (f64::from(radius * radius - distance * distance).sqrt().ceil() as i32);
+        if let Some(band) = bands.last_mut() {
+            if band.left == left + inset {
+                band.bottom = y + 1;
+                continue;
+            }
+        }
+        bands.push(RECT { left: left + inset, top: y, right: right - inset, bottom: y + 1 });
+    }
+
+    let header_size = std::mem::size_of::<RGNDATAHEADER>();
+    let bands_size = std::mem::size_of_val(bands.as_slice());
+    let size = header_size + bands_size;
+    let header = RGNDATAHEADER {
+        dwSize: header_size as u32,
+        iType: RDH_RECTANGLES,
+        nCount: bands.len() as u32,
+        nRgnSize: bands_size as u32,
+        rcBound: RECT { left, top, right, bottom },
+    };
+    // RGNDATA has a flexible tail of RECTs. The header and rectangles are
+    // four-byte aligned, so put them in one aligned buffer for the Win32 call.
+    let mut data = vec![0u32; size.div_ceil(std::mem::size_of::<u32>())];
+    let buffer = data.as_mut_ptr().cast::<u8>();
+    unsafe {
+        buffer.cast::<RGNDATAHEADER>().write(header);
+        std::ptr::copy_nonoverlapping(bands.as_ptr(), buffer.add(header_size).cast::<RECT>(), bands.len());
+        ExtCreateRegion(std::ptr::null(), size as u32, buffer.cast())
+    }
+}
+
+// The HWND stays at its full logical size. Use the same rounded, pixel-aligned
+// bounds as the painted surfaces so the rest of the window passes input through.
+#[tauri::command]
+fn shape(window: WebviewWindow, surfaces: Vec<[f64; 5]>) -> Result<Vec<[i32; 5]>, String> {
+    if window.label() != "main" || surfaces.is_empty() || surfaces.len() > 12 {
+        return Err("Invalid Moon window surfaces".into());
+    }
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let px = |value: f64| (value * scale).round() as i32;
+    let mut bounds = Vec::with_capacity(surfaces.len());
+    for [left, top, right, bottom, radius] in surfaces {
+        if ![left, top, right, bottom, radius].iter().all(|v| v.is_finite())
+            || !(0.0..=720.0).contains(&left) || !(0.0..=560.0).contains(&top)
+            || !(left..=721.0).contains(&right) || !(top..=561.0).contains(&bottom)
+            || !(0.0..=64.0).contains(&radius)
+        {
+            return Err("Invalid Moon window bounds".into());
+        }
+        let [left, top, right, bottom, radius] = [px(left), px(top), px(right), px(bottom), px(radius)];
+        if right > left && bottom > top {
+            bounds.push([left, top, right, bottom, radius.min((right - left) / 2).min((bottom - top) / 2)]);
+        }
+    }
+
     let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
     unsafe {
-        let region = CreateRoundRectRgn(px(left)-2, px(top)-2, px(left + width)+3, px(top + height)+3,
-                                        px(radius * 2.0)+4, px(radius * 2.0)+4);
-        if region.is_null() { return Err("Could not create Moon's window shape".into()); }
+        let region = bounds.first().copied().map_or_else(
+            || CreateRectRgn(0, 0, 0, 0),
+            rounded_input_region,
+        );
+        if region.is_null() {
+            return Err("Could not create Moon's window shape".into());
+        }
+        for &surface in bounds.iter().skip(1) {
+            let part = rounded_input_region(surface);
+            if part.is_null() {
+                DeleteObject(region);
+                return Err("Could not create a Moon surface".into());
+            }
+            let combined = CombineRgn(region, region, part, RGN_OR);
+            DeleteObject(part);
+            if combined == 0 {
+                DeleteObject(region);
+                return Err("Could not combine Moon's window surfaces".into());
+            }
+        }
         if SetWindowRgn(hwnd, region, 1) == 0 {
             DeleteObject(region);
             return Err("Could not apply Moon's window shape".into());
         }
         // Windows owns the region after a successful SetWindowRgn.
     }
-    Ok(())
+    Ok(bounds)
 }
 
 #[tauri::command]
@@ -110,7 +186,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![portable_mode,moon_version,playbooks::playbook_draft_save,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::agent_tool,safety::agent_resume,safety::agent_end,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key])
+        .invoke_handler(tauri::generate_handler![portable_mode,moon_version,music::youtube_dlp_search,music::youtube_dlp_update,playbooks::playbook_draft_save,playbooks::teach_draft_save,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::away_begin,safety::agent_tool,safety::agent_end,safety::teach_start,safety::teach_events,safety::teach_stop,safety::alert_snapshot,safety::fullscreen_active,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,chatgpt::chatgpt_account,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key])
         .run(tauri::generate_context!())
         .expect("Moon could not start");
 }

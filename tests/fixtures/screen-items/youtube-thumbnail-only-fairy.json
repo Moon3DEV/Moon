@@ -1,0 +1,51 @@
+{
+  "title": "Início · YouTube",
+  "url": "https://www.youtube.com/",
+  "rows": [
+    {
+      "key": "home-heading",
+      "name": "Início",
+      "role": "Text",
+      "help": "Pesquisar",
+      "automation": "",
+      "box": [20, 20, 110, 22]
+    },
+    {
+      "key": "mix-title-link",
+      "name": "A minha Mix",
+      "role": "Hyperlink",
+      "help": "Mix · John Michael Howell, Chris Grey, Sia e outros",
+      "automation": "mix",
+      "box": [468, 375, 430, 44],
+      "link": "https://www.youtube.com/playlist?list=RDMMfairy"
+    },
+    {
+      "key": "mix-artists",
+      "name": "John Michael Howell, Chris Grey, Sia e outros",
+      "role": "Text",
+      "help": "",
+      "automation": "",
+      "box": [468, 423, 430, 18]
+    },
+    {
+      "key": "mix-badge",
+      "name": "Mix",
+      "role": "Text",
+      "help": "",
+      "automation": "",
+      "box": [468, 447, 35, 16]
+    },
+    {
+      "key": "unnamed-disabled-thumbnail",
+      "name": "",
+      "role": "Image",
+      "help": "",
+      "automation": "thumbnail",
+      "enabled": false,
+      "box": [32, 120, 420, 236]
+    }
+  ],
+  "thumbnailOcr": {
+    "A minha Mix": "FAIRY"
+  }
+}

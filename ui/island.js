@@ -3,9 +3,9 @@ const paths={
   music:'M6 13V5l9-2v9M6 6l9-2M6 13c0 3-5 4-5 1s5-4 5-1Zm9-1c0 3-5 4-5 1s5-4 5-1Z',
   timer:'M7 2h4M9 2v2M9 7v3l2 1M15 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
   notes:'M5 2h8l2 2v12H4V2h1Zm2 5h5m-5 3h5',calendar:'M2 5h14v11H2zM5 2v5m8-5v5M2 9h14',
-  screen:'M2 3h14v10H2zM6 16h6m-3-3v3',mic:'M7 4a2 2 0 0 1 4 0v5a2 2 0 0 1-4 0ZM4 8v1a5 5 0 0 0 10 0V8m-5 6v2m-3 0h6',
-  back:'m10 4-5 5 5 5M5 9h11',collapse:'m4 11 5-5 5 5',send:'m3 9 12-6-4 12-2-5-6-1Zm6 1 6-7',
-  settings:'M2 5h4m4 0h6M2 13h8m4 0h2M10 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm4 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  screen:'M2 3h14v10H2zM6 16h6m-3-3v3',mic:'M9 2.8a2.25 2.25 0 0 1 2.25 2.25V8.5a2.25 2.25 0 1 1-4.5 0V5.05A2.25 2.25 0 0 1 9 2.8ZM4.4 8.3a4.6 4.6 0 0 0 9.2 0M9 13v2.3m-2.25 0h4.5',
+  back:'m10 4-5 5 5 5M5 9h11',collapse:'m5 10 4-4 4 4',send:'M9 14.5v-11m-4.2 4.2L9 3.5l4.2 4.2',
+  settings:'M4.5 3.5v4m0 3v4M9 3.5v7m0 3v1M13.5 3.5v2m0 3v6M3 7.5h3v3H3zM7.5 10.5h3v3h-3zM12 5.5h3v3h-3z',
   moon:'M14.8 10.7A6.6 6.6 0 0 1 7.3 3a6.3 6.3 0 1 0 7.5 7.7Z',next:'m7 4 5 5-5 5',prev:'m11 4-5 5 5 5',pause:'M6 3v12m6-12v12',play:'m5 3 9 6-9 6Z'
 };
 function icon(key){return '<svg aria-hidden="true" viewBox="0 0 18 18"><path d="'+paths[key]+'"/></svg>';}
@@ -41,13 +41,14 @@ function dropdown(select){
   update();new MutationObserver(update).observe(select,{childList:true,attributes:true});
 }
 dropdown(byId('api-models'));dropdown(byId('kind'));
+dropdown(byId('sophia-theme'));dropdown(byId('sophia-motion-level'));
 
 let reminders=JSON.parse(localStorage.getItem('dated-reminders')||'[]');
 function renderReminders(){
   const list=byId('reminders');list.replaceChildren();
   for(const item of reminders){const li=document.createElement('li'),remove=document.createElement('button');li.textContent=new Date(item.at).toLocaleString('en-GB')+' · '+item.text;remove.textContent='Remove';remove.onclick=()=>{reminders=reminders.filter(r=>r.id!==item.id);saveReminders()};li.append(remove);list.append(li);}
 }
-function saveReminders(){reminders.sort((a,b)=>a.at-b.at);localStorage.setItem('dated-reminders',JSON.stringify(reminders));renderReminders();renderNow();}
+function saveReminders(){reminders.sort((a,b)=>a.at-b.at);localStorage.setItem('dated-reminders',JSON.stringify(reminders));renderReminders();}
 function addReminder(at,text){if(!Number.isFinite(at)||at<=Date.now()||!text.trim())throw Error('Choose a future date and enter a reminder.');reminders.push({id:crypto.randomUUID(),at,text:text.trim().slice(0,240)});saveReminders();}
 function parseReminder(raw){
   const m=/^remind me (.+?) at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(.+)$/i.exec(raw.trim());if(!m)return null;
@@ -62,21 +63,15 @@ function parseReminder(raw){
   return {at:date.getTime(),text:m[5]};
 }
 byId('reminder-form').onsubmit=e=>{e.preventDefault();const f=byId('when');try{addReminder(new Date(f.value).getTime(),byId('reminder-text').value);e.target.reset();}catch(err){f.setCustomValidity(err.message);f.reportValidity();f.setCustomValidity('');}};
-let lastNow='';
-const timeline=document.createElement('progress');timeline.id='timeline';timeline.setAttribute('aria-label','Track progress');byId('now').after(timeline);
-function renderNow(){
-  const track=window.currentTrack,live=[];
-  timeline.hidden=!track?.playing;if(track?.duration>0){timeline.max=track.duration;timeline.value=playbackPosition(track,window.trackUpdated);}else timeline.removeAttribute('value');
-  if(track?.playing)live.push(track.title||'Playing');
-  if(deadline)live.push('Timer · '+byId('count').textContent);
-  if(reminders.length)live.push('Next · '+new Date(reminders[0].at).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+reminders[0].text);
-  const value=live.join('\n')||(document.querySelector('.utterance')?'':window.moonPersonality.introduction);
-  if(value!==lastNow){byId('now').textContent=value;lastNow=value;}
-  byId('now').hidden=!value;byId('now').classList.toggle('live',!!live.length);
-
-}
-renderReminders();renderNow();
-setInterval(()=>{const due=reminders.filter(r=>r.at<=Date.now());if(due.length){reminders=reminders.filter(r=>r.at>Date.now());saveReminders();toast('Reminder',due.map(r=>r.text).join(' · '));}renderNow();},500);
+renderReminders();
+setInterval(()=>{
+  const now=Date.now();
+  if(!reminders.length||reminders[0].at>now)return;
+  const due=reminders.filter(r=>r.at<=now);
+  reminders=reminders.filter(r=>r.at>now);
+  saveReminders();
+  window.sophiaAlerts?.notify('reminder','Reminder',due.map(r=>r.text).join(' · '));
+},500);
 let fileAttachment=null,fileEpoch=0,launchTarget='';
 const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove attachment';fileButton.onclick=()=>setFile(null);byId('chat-form').before(fileButton);
 function setFile(file){if(file&&typeof entity==='function'){entity('file',file.name);recordAction('Attach file',file.name);}fileEpoch++;fileAttachment=file;fileButton.hidden=!file;fileButton.textContent=file?'Remove · '+file.name:'';}

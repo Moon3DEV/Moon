@@ -36,19 +36,22 @@ function plotExpression(raw){
   const fn=mathExpression(raw),svg=byId('math-graph'),width=384,height=172,range=10,ox=width/2,oy=height/2;
   const ns='http://www.w3.org/2000/svg';
   function add(tag,attrs,label){const e=document.createElementNS(ns,tag);for(const k of Object.keys(attrs))e.setAttribute(k,attrs[k]);if(label)e.textContent=label;svg.append(e);}
-  svg.replaceChildren();svg.setAttribute('viewBox','0 0 384 172');svg.setAttribute('aria-label','Graph of '+raw+' from x −10 to 10');
+  svg.replaceChildren();svg.setAttribute('viewBox','0 0 384 172');
   const points=Array.from({length:width+1},(_,i)=>fn((i-ox)*range/ox));
   const finite=points.filter(Number.isFinite).map(Math.abs).sort((a,b)=>a-b);
   if(!finite.length)throw Error('No real values in this range.');
   const yrange=Math.max(1,Number((finite[Math.floor((finite.length-1)*.94)]*1.12).toPrecision(2)));
-  for(let j=1;j<8;j++)add('path',{class:'grid',d:'M'+width*j/8+' 0v'+height});
-  for(let j=1;j<4;j++)add('path',{class:'grid',d:'M0 '+height*j/4+'h'+width});
+  svg.setAttribute('aria-label',`Graph of ${raw}. X ranges from negative ${range} to ${range}. Y ranges from negative ${yrange} to ${yrange}.`);
   add('path',{class:'axis',d:'M0 '+oy+'h'+width+' M'+ox+' 0v'+height});
+  add('path',{class:'ticks',d:`M${width/4} ${oy-3}v6 M${3*width/4} ${oy-3}v6 M${ox-3} ${height/4}h6 M${ox-3} ${3*height/4}h6`});
   let d='',last=null;
   for(let i=0;i<points.length;i++){const y=oy-points[i]/yrange*oy;
     if(!Number.isFinite(y)||y< -height||y>height*2){last=null;continue;}
     d+=(last===null||Math.abs(last-y)>height*.8?'M':'L')+i+' '+y.toFixed(2)+' ';last=y;}
-  add('path',{class:'curve',d});add('text',{x:5,y:oy-4},'−10');add('text',{x:366,y:oy-4},'10');add('text',{x:ox+4,y:13},String(yrange));
+  add('path',{class:'curve',d});
+  add('text',{x:7,y:oy-7},'−'+range);
+  add('text',{x:width-7,y:oy-7,'text-anchor':'end'},String(range));
+  add('text',{x:ox+6,y:13},String(yrange));
   svg.hidden=false;svg.style.display='block';return 'y = '+raw.replace(/^y\s*=/i,'');
 }
 function renderCalculation(){

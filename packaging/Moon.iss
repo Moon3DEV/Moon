@@ -1,8 +1,9 @@
 ; ISCC /DMoonBinary=... /DRuntimeInstaller=... /O... Moon.iss
+#define YtDlpPinnedVersion "2026.11.23"
 [Setup]
 AppId={{BFE76142-3601-4CE6-BE29-5A8B235B59AA}
 AppName=Moon
-AppVersion=0.42.0
+AppVersion=0.44.16
 AppPublisher=Moon
 DefaultDirName={localappdata}\Programs\Moon
 DefaultGroupName=Moon
@@ -27,7 +28,10 @@ Source: "..\skills\ComponentsReport\*"; DestDir: "{app}\skills\ComponentsReport"
 Source: "{#DesktopBinary}"; DestDir: "{app}"; DestName: "MoonDesktop.exe"; Flags: ignoreversion nocompression
 Source: "{#MoonBinary}"; DestDir: "{app}"; DestName: "Moon.exe"; Flags: ignoreversion nocompression
 Source: "{#RuntimeInstaller}"; DestName: "MoonWebView2Setup.exe"; Flags: dontcopy nocompression
+Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion nocompression
 Source: "..\ui\fonts\OFL.txt"; DestDir: "{app}\licenses"; DestName: "Figtree.txt"
+Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\LICENSE"; DestDir: "{app}\licenses\yt-dlp"; DestName: "LICENSE"; Flags: ignoreversion
+Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\licenses\yt-dlp"; Flags: ignoreversion
 
 Source: "{#SpeechDir}\NAudio.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SpeechDir}\libvosk.dll"; DestDir: "{app}"; Flags: ignoreversion

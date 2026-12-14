@@ -1,0 +1,166 @@
+:is(#settings, #memory-dialog, #skills-panel, .usage-card, .agent-history, .agent-replay) {
+  --report-ink: #edf2fb;
+  --report-muted: #a4afc2;
+  --report-line: #2b3a4e;
+  --report-fill: #121d2e;
+  --report-hover: #1d2e45;
+  --report-accent: var(--accent, #8ab3ff);
+}
+
+.panel-disclosure {
+  min-width: 0;
+  border-top: 1px solid var(--report-line, #283140);
+}
+
+.panel-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  background: transparent;
+  color: var(--report-ink, #edf2fb);
+  font-weight: 635;
+  overflow-wrap: anywhere;
+}
+
+.panel-disclosure > summary::-webkit-details-marker { display: none; }
+.panel-disclosure > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-right: 3px;
+  border: solid var(--report-accent, #8ab3ff);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.panel-disclosure[open] > summary::after { transform: rotate(225deg); }
+.panel-disclosure > summary:hover { background: transparent; color: var(--report-accent, #8ab3ff); }
+.panel-disclosure > .disclosure-body { min-width: 0; padding: 2px 0 10px; }
+.panel-disclosure > .disclosure-body > :is(p, dl) { margin: 0 0 7px; }
+
+.usage-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  padding: 2px 0 8px;
+  color: var(--report-muted);
+}
+.usage-totals :is(strong, dd) { display: block; margin: 2px 0 0; color: var(--report-ink); font-weight: 680; font-size: 15px; }
+.usage-totals :is(dd, strong) { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.usage-totals dt { font-size: 12px; }
+
+#settings #usage-chart { padding: 0; color: var(--report-muted); font-size: 12px; }
+#settings #usage-chart > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding-block: 8px;
+  border-top: 1px solid var(--report-line);
+  font-variant-numeric: tabular-nums;
+}
+#settings #usage-chart > div > strong { min-width: 0; margin: 0; color: var(--report-ink); font-weight: 640; overflow-wrap: anywhere; }
+#settings #usage-chart > div > small { grid-row: 2; }
+#settings #usage-chart > div > span { grid-row: 1 / span 2; grid-column: 2; text-align: right; }
+#settings #usage-note { color: var(--report-muted); font-size: 12px; line-height: 1.5; }
+
+#transcript .usage-card {
+  padding: 9px 12px 3px;
+  margin: 2px 0;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #1a2a43, var(--report-fill) 55%);
+}
+#transcript .usage-card > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 1px 9px;
+  margin-bottom: 5px;
+  color: var(--report-ink);
+}
+#transcript .usage-card > header > strong { align-self: end; grid-row: 1 / span 2; }
+#transcript .usage-card > header > small {
+  grid-column: 2;
+  margin: 0;
+  color: var(--report-muted);
+  text-align: right;
+  font-size: 11px;
+}
+#transcript .usage-card > header > span {
+  grid-column: 2;
+  color: var(--report-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+#transcript .usage-card summary { font-size: 12px; }
+#transcript .usage-card .disclosure-body > small { margin: 0; color: var(--report-muted); }
+
+#pill > :is(#skills-panel, #memory-dialog)[open] {
+  border-radius: 23px;
+  border-color: var(--moon-detail-rim, #405570);
+  background: var(--moon-detail-glass, #111b2b);
+  background-clip: padding-box;
+  color: var(--report-ink);
+}
+#skills-panel > header,
+#memory-dialog > header { border-bottom: 1px solid var(--report-line); padding-bottom: 9px; font-size: 15px; }
+#skills-panel :is(button, input, select),
+#memory-dialog :is(button, input, select) { border-radius: 7px; background: var(--report-fill); }
+#skills-panel button:hover,
+#memory-dialog button:hover { background: var(--report-hover); }
+#skills-panel #skills-view,
+#memory-dialog #memory-content { scrollbar-width: thin !important; scrollbar-color: #3a465c transparent; }
+
+#skills-panel .skill-report-heading {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#skills-panel .skill-report-heading h3 { margin: 0; font-size: 19px; line-height: 1.3; }
+#skills-panel .skill-report-heading small { color: var(--report-muted); }
+#skills-panel .skill-report-heading p { max-width: 54ch; margin: 6px 0 0; color: var(--report-ink); line-height: 1.5; }
+#skills-panel .skill-report > .skill-card,
+#skills-panel .skill-grid > .skill-card {
+  margin-top: 0;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--report-line);
+  border-radius: 0;
+  background: none;
+}
+#skills-panel .skill-report > .skill-card[open] > summary { color: var(--report-accent); }
+#skills-panel .skill-report > .skill-card > summary { background: transparent; }
+#skills-panel .skill-row { padding-block: 9px; }
+#skills-panel .skill-chip { background: #192332; padding: 2px 7px; color: #b7c8e6; }
+#skills-panel .inventory-values dl { border-radius: 8px; background: var(--report-fill); }
+
+#memory-dialog .memory-tabs { display: flex !important; gap: 5px; background: transparent; padding: 0 0 4px; }
+#memory-dialog .memory-tabs [aria-pressed=true] { color: var(--report-accent); background: var(--report-hover); }
+#memory-dialog #memory-content { gap: 0; padding-top: 2px; }
+#memory-dialog .memory-row { gap: 5px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+#memory-dialog .memory-row:not(:has(> .panel-disclosure)) { padding: 9px 0; border-top: 1px solid var(--report-line); }
+#memory-dialog .memory-row .disclosure-body > input { width: 100%; }
+#memory-dialog .memory-row .disclosure-body > small { display: block; margin-block: 6px; color: var(--report-muted); }
+#memory-dialog .memory-add { padding: 0 0 9px; }
+#memory-dialog .memory-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; }
+#memory-dialog .memory-add:has(button:nth-child(2)) { grid-template-columns: minmax(0, 1fr) auto; }
+#memory-dialog footer { flex-wrap: wrap; border-color: var(--report-line); }
+
+.agent-history .disclosure-body { display: grid; justify-items: start; gap: 6px; color: var(--report-muted); }
+.agent-history .disclosure-body p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.agent-history .history-shot { max-width: 100%; }
+.agent-history .history-shot img { width: min(220px, 100%); }
+.agent-history button, .agent-replay button { min-height: 28px; border-radius: 7px; background: var(--report-fill); }
+.agent-history button:hover, .agent-replay button:hover { background: var(--report-hover); }
+.agent-replay { border-color: var(--report-line); border-radius: 9px; background: var(--report-fill); }
+
+@media (max-width: 460px) {
+  #memory-dialog .memory-edit { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  #memory-dialog .memory-search { flex-wrap: wrap; gap: 5px; }
+  #memory-dialog .memory-tabs button { font-size: 11px; }
+}

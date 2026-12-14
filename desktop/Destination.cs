@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Forms;
 
 internal static class Destination {
@@ -39,17 +42,64 @@ internal static class Destination {
     [DllImport("shlwapi.dll",CharSet=CharSet.Unicode)] static extern int AssocQueryString(uint flags,uint kind,string association,string verb,System.Text.StringBuilder output,ref uint length);
 
     internal sealed class WindowCandidate {
-        public IntPtr Handle;public string Title,Process,Class;public int ZOrder,Area,Width,Height;public bool Visible,Minimized,Cloaked,Owned,ToolWindow,Popup;
+        public IntPtr Handle;public string Title,Process,Class,Display;public int ZOrder,Area,Width,Height;public bool Visible,Minimized,Cloaked,Owned,ToolWindow,Popup;
     }
     static bool IsCloaked(IntPtr hwnd){int cloaked=0;return DwmGetWindowAttribute(hwnd,14,out cloaked,4)==0&&cloaked!=0;}
+    internal static Rectangle[] CaptureCovers(IntPtr target,Rectangle viewport){
+        var covers=new List<Rectangle>();
+        bool found=false,complete=true;
+        EnumWindows((window,data)=>{
+            if(window==target){found=true;return false;}
+            if(!IsWindowVisible(window)||IsIconic(window)||IsCloaked(window)||Guide.IsOverlay(window))return true;
+            Bounds bounds;
+            if(DwmGetWindowAttribute(window,9,out bounds,16)!=0){
+                WindowRect fallback;
+                if(!GetWindowRect(window,out fallback)){complete=false;return false;}
+                bounds=new Bounds{Left=fallback.Left,Top=fallback.Top,Right=fallback.Right,Bottom=fallback.Bottom};
+            }
+            var cover=Rectangle.Intersect(viewport,Rectangle.FromLTRB(bounds.Left,bounds.Top,bounds.Right,bounds.Bottom));
+            if(cover.Width>0&&cover.Height>0)covers.Add(cover);
+            return true;
+        },IntPtr.Zero);
+        return found&&complete?covers.ToArray():null;
+    }
     static bool SkippedWindow(string title,string cls,int area,int width,int height){
         string value=(title+" "+cls).ToLowerInvariant();
         return width<320||height<220||area<320*220||value.Contains("devtools")||value.Contains("developer tools")||value.Contains("notification")||value.Contains("gx corner")||value.Contains("sidebar");
     }
     static bool Eligible(WindowCandidate candidate){return candidate.Visible&&!candidate.Minimized&&!candidate.Cloaked&&!candidate.Owned&&!candidate.ToolWindow&&!candidate.Popup&&!String.IsNullOrWhiteSpace(candidate.Process)&&!SkippedWindow(candidate.Title,candidate.Class,candidate.Area,candidate.Width,candidate.Height);}
-    internal static System.Collections.Generic.List<WindowCandidate> EquallyPlausibleCandidates(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint){
-        var candidates=windows.Where(Eligible).Where(w=>w.Process.Equals(process,StringComparison.OrdinalIgnoreCase)).ToList();
+    static bool MatchesBrowserPage(string title,string page){
+        if(String.IsNullOrWhiteSpace(page))return false;
+        if(page.Equals("YouTube",StringComparison.OrdinalIgnoreCase)&&
+            System.Text.RegularExpressions.Regex.IsMatch(title,@"\bYouTube Music\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(title,@"(?<![\p{L}\p{N}])"+
+            System.Text.RegularExpressions.Regex.Escape(page)+@"(?![\p{L}\p{N}])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+    static bool OnDisplay(WindowCandidate window,string displayHint){
+        if(String.IsNullOrWhiteSpace(displayHint))return true;
+        var hint=displayHint.Trim().ToLowerInvariant();
+        if(hint=="first"||hint=="primary")hint="1";
+        else if(hint=="second")hint="2";
+        else if(hint=="third")hint="3";
+        return window.Display!=null&&window.Display.EndsWith("DISPLAY"+hint,StringComparison.OrdinalIgnoreCase);
+    }
+    internal static System.Collections.Generic.List<WindowCandidate> EquallyPlausibleCandidates(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint,string page=null,string displayHint=null){
+        var candidates=windows.Where(Eligible).Where(w=>w.Process.Equals(process,StringComparison.OrdinalIgnoreCase)).Where(w=>OnDisplay(w,displayHint)).ToList();
         if(candidates.Count==0)return candidates;
+        if(process.Equals("opera",StringComparison.OrdinalIgnoreCase)&&!String.IsNullOrWhiteSpace(page)&&page.Length<=30){
+            var pages=candidates.Where(w=>MatchesBrowserPage(w.Title,page)).ToList();
+            if(pages.Count>0){
+                candidates=pages;
+                var noise=new System.Collections.Generic.HashSet<string>(new[]{"play","open","find","the","playlist","song","track","music","video","please","watch","using"},StringComparer.OrdinalIgnoreCase);
+                foreach(var part in page.Split(' '))noise.Add(part);
+                var query=System.Text.RegularExpressions.Regex.Matches(hint??"", @"[\p{L}\p{N}]{3,}").Cast<System.Text.RegularExpressions.Match>()
+                    .Select(m=>m.Value).Where(word=>!noise.Contains(word)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if(query.Length>0){
+                    var matching=pages.Where(w=>query.All(word=>MatchesBrowserPage(w.Title,word))).ToList();
+                    if(matching.Count>0)candidates=matching;
+                }
+            }
+        }
         var front=candidates.FirstOrDefault(w=>w.Handle==foreground);if(front!=null)return new System.Collections.Generic.List<WindowCandidate>{front};
         var z=candidates.Min(w=>w.ZOrder);var recent=candidates.Where(w=>w.ZOrder==z).ToArray();if(recent.Length==1)return new System.Collections.Generic.List<WindowCandidate>{recent[0]};candidates=recent.ToList();
         if(!String.IsNullOrWhiteSpace(hint)){
@@ -59,8 +109,8 @@ internal static class Destination {
         }
         var largest=candidates.Max(w=>w.Area);return candidates.Where(w=>w.Area==largest).ToList();
     }
-    internal static WindowCandidate SelectWindowCandidate(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint){
-        var candidates=EquallyPlausibleCandidates(windows,foreground,process,hint);return candidates.Count==1?candidates[0]:null;
+    internal static WindowCandidate SelectWindowCandidate(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint,string page=null,string displayHint=null){
+        var candidates=EquallyPlausibleCandidates(windows,foreground,process,hint,page,displayHint);return candidates.Count==1?candidates[0]:null;
     }
     static System.Collections.Generic.List<WindowCandidate> EnumerateProcessWindows(string process){
         var windows=new System.Collections.Generic.List<WindowCandidate>();int order=0;
@@ -73,16 +123,219 @@ internal static class Destination {
             WindowRect rect;GetWindowRect(hwnd,out rect);int width=Math.Max(0,rect.Right-rect.Left),height=Math.Max(0,rect.Bottom-rect.Top),area=width*height;
             var style=GetWindowLongPtr(hwnd,-20).ToInt64();
             var windowStyle=unchecked((uint)GetWindowLongPtr(hwnd,-16).ToInt64());
-            windows.Add(new WindowCandidate{Handle=hwnd,Title=caption.ToString(),Process=name,Class=cls.ToString(),ZOrder=z,Area=area,Width=width,Height=height,Visible=IsWindowVisible(hwnd),Minimized=IsIconic(hwnd),Cloaked=IsCloaked(hwnd),Owned=GetWindow(hwnd,4)!=IntPtr.Zero,ToolWindow=(style&0x80)!=0,Popup=(windowStyle&0x80000000u)!=0});
+            string display="";try{display=Screen.FromHandle(hwnd).DeviceName;}catch(InvalidOperationException){}catch(ArgumentException){}
+            windows.Add(new WindowCandidate{Handle=hwnd,Title=caption.ToString(),Process=name,Class=cls.ToString(),Display=display,ZOrder=z,Area=area,Width=width,Height=height,Visible=IsWindowVisible(hwnd),Minimized=IsIconic(hwnd),Cloaked=IsCloaked(hwnd),Owned=GetWindow(hwnd,4)!=IntPtr.Zero,ToolWindow=(style&0x80)!=0,Popup=(windowStyle&0x80000000u)!=0});
             return true;
         },IntPtr.Zero);
         return windows;
     }
+    internal static IntPtr ExistingBrowserWindow(string process, bool operaGx){
+        string mainClass=process.Equals("firefox",StringComparison.OrdinalIgnoreCase)?"MozillaWindowClass":"Chrome_WidgetWin_1";
+        return SelectExistingBrowserWindow(EnumerateProcessWindows(process),GetForegroundWindow(),mainClass,
+            w=>!operaGx||IsOperaGxWindow(w.Handle));
+    }
+    internal static IntPtr BrowserWindowForAddress(string process,bool operaGx,Uri requested){
+        var foreground=GetForegroundWindow();
+        var candidates=EnumerateProcessWindows(process).Where(w=>HandoffWindowEligible(w)&&!w.Minimized&&(!operaGx||IsOperaGxWindow(w.Handle)))
+            .OrderBy(w=>w.Handle!=foreground).ThenBy(w=>w.ZOrder).Take(8).ToArray();
+        foreach(var window in candidates){
+            try{if(InputControl.BrowserAt(window.Handle,requested))return window.Handle;}
+            catch(InvalidOperationException){}catch(UnauthorizedAccessException){}catch(System.ComponentModel.Win32Exception){}
+        }
+        return IntPtr.Zero;
+    }
+    static IntPtr SelectExistingBrowserWindow(System.Collections.Generic.IEnumerable<WindowCandidate> windows,
+        IntPtr foreground,string mainClass,Func<WindowCandidate,bool> matchesBrowser){
+        return windows.Where(w=>w.Visible&&!w.Cloaked&&!w.Owned&&!w.ToolWindow&&w.Class==mainClass&&
+                !IsBrowserAuxiliaryWindow(w.Title)&&(w.Minimized||w.Width>=320&&w.Height>=220))
+            .OrderBy(w=>w.Popup).ThenBy(w=>w.Handle!=foreground).ThenBy(w=>w.Minimized).ThenBy(w=>w.ZOrder)
+            .Where(matchesBrowser).Select(w=>w.Handle).FirstOrDefault();
+    }
+    static bool IsBrowserAuxiliaryWindow(string title){
+        return title.StartsWith("DevTools",StringComparison.OrdinalIgnoreCase)||
+            title.StartsWith("Developer Tools",StringComparison.OrdinalIgnoreCase);
+    }
+    static bool IsOperaGxWindow(IntPtr hwnd){
+        uint pid;GetWindowThreadProcessId(hwnd,out pid);
+        try{
+            using(var process=Process.GetProcessById((int)pid)){
+                var module=process.MainModule;
+                return module.FileName.IndexOf("Opera GX",StringComparison.OrdinalIgnoreCase)>=0||
+                    (module.FileVersionInfo.ProductName??"").IndexOf("Opera GX",StringComparison.OrdinalIgnoreCase)>=0;
+            }
+        }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+        return false;
+    }
+    // Keep the address-bar query in the local fingerprint so a playlist/search
+    // change is detectable, without passing private query data to the agent.
+    internal sealed class BrowserTabEvidence {
+        public string window,title,url,revision,tabRevision;
+        public string[] knownWindows;
+        public bool foreground,matchesSite;
+    }
+    internal sealed class BrowserHandoff {
+        public string status,window,title,url,evidence;
+        public bool foreground,rebound,verified;
+    }
+    static string BrowserHost(Uri address){
+        return address.Host.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?address.Host.Substring(4):address.Host;
+    }
+    static bool ExpectedBrowserAddress(string value,out Uri address){
+        return Uri.TryCreate(value,UriKind.Absolute,out address)&&address.Scheme==Uri.UriSchemeHttps&&
+            address.UserInfo.Length==0&&address.HostNameType==UriHostNameType.Dns;
+    }
+    static string BrowserSiteTitle(Uri address){
+        switch(BrowserHost(address).ToLowerInvariant()){
+            case "youtube.com":return "YouTube";
+            case "music.youtube.com":return "YouTube Music";
+            case "open.spotify.com":return "Spotify";
+            case "netflix.com":return "Netflix";
+            case "disneyplus.com":return "Disney+";
+            case "primevideo.com":return "Prime Video";
+            default:return "";
+        }
+    }
+    static string PreviewRevision(string value){
+        using(var hash=SHA256.Create())
+            return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(value)),0,16);
+    }
+    static bool HandoffWindowEligible(WindowCandidate candidate){
+        return candidate.Visible&&!candidate.Cloaked&&!candidate.Owned&&!candidate.ToolWindow&&
+            candidate.Class=="Chrome_WidgetWin_1"&&!IsBrowserAuxiliaryWindow(candidate.Title)&&
+            (candidate.Minimized||!SkippedWindow(candidate.Title,candidate.Class,candidate.Area,candidate.Width,candidate.Height));
+    }
+    static bool KnownBrowserTitle(string title,string site){
+        if(String.IsNullOrEmpty(site))return false;
+        var tabTitle=System.Text.RegularExpressions.Regex.Replace(title,@"\s*[-–—·|]\s*Opera(?: GX)?\s*$","",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        return tabTitle.Equals(site,StringComparison.OrdinalIgnoreCase)||
+            new[]{" - "," – "," — "," · "," | "}.Any(separator=>tabTitle.EndsWith(separator+site,StringComparison.OrdinalIgnoreCase));
+    }
+    static bool SameBrowserOrigin(Uri actual,Uri expected){
+        return actual.Port==expected.Port&&BrowserHost(actual).Equals(BrowserHost(expected),StringComparison.OrdinalIgnoreCase);
+    }
+    static Dictionary<string,BrowserTabEvidence> IndexedBrowserTabs(IEnumerable<BrowserTabEvidence> rows){
+        return (rows??Enumerable.Empty<BrowserTabEvidence>()).Where(row=>row!=null&&!String.IsNullOrEmpty(row.window))
+            .GroupBy(row=>row.window).ToDictionary(group=>group.Key,group=>group.First(),StringComparer.Ordinal);
+    }
+    static HashSet<string> KnownBrowserWindows(IEnumerable<BrowserTabEvidence> rows,Dictionary<string,BrowserTabEvidence> indexed){
+        return new HashSet<string>(indexed.Keys.Concat((rows??Enumerable.Empty<BrowserTabEvidence>())
+            .Where(row=>row!=null&&row.knownWindows!=null).SelectMany(row=>row.knownWindows)),StringComparer.Ordinal);
+    }
+    internal static BrowserTabEvidence[] CaptureOperaGxTabs(string expectedSiteUrl,string current,
+        IEnumerable<BrowserTabEvidence> before,Func<IntPtr,string> address,Action check){
+        Uri expected;
+        if(!ExpectedBrowserAddress(expectedSiteUrl,out expected))throw new Exception("A browser handoff needs the requested HTTPS site.");
+        var foreground=GetForegroundWindow();
+        var candidates=EnumerateProcessWindows("opera").Where(HandoffWindowEligible).Where(w=>IsOperaGxWindow(w.Handle))
+            .Select(w=>new{candidate=w,token=DisplayControl.WindowToken(w.Handle),front=w.Handle==foreground}).ToArray();
+        // Never omit an existing window and then mistake it for a new one.
+        if(candidates.Length>24)throw new Exception("Too many Opera GX windows to establish a safe playback handoff.");
+
+        var old=IndexedBrowserTabs(before);
+        var known=KnownBrowserWindows(before,old);
+        var label=BrowserSiteTitle(expected);
+        var probes=candidates.Where(w=>!w.candidate.Minimized).Select(w=>new {
+            entry=w, row=new BrowserTabEvidence {
+                window=w.token,revision=PreviewRevision(w.candidate.Title),foreground=w.front
+            }
+        }).Where(w=>{
+                BrowserTabEvidence prior;
+                bool exists=old.TryGetValue(w.entry.token,out prior);
+                return w.entry.token==current||w.entry.front||MatchesBrowserPage(w.entry.candidate.Title,label)||
+                    (before!=null&&(!known.Contains(w.entry.token)||exists&&prior.revision!=w.row.revision));
+            }).OrderByDescending(w=>before!=null&&w.entry.front&&w.entry.token!=current)
+            .ThenByDescending(w=>w.entry.token==current).ThenByDescending(w=>w.entry.front)
+            .ThenBy(w=>known.Contains(w.entry.token)).Take(6).ToArray();
+        foreach(var probe in probes){
+            var entry=probe.entry;
+            check();string value="";
+            try{value=address(entry.candidate.Handle)??"";}
+            catch(InvalidOperationException){}catch(UnauthorizedAccessException){}catch(System.ComponentModel.Win32Exception){}
+            check();
+
+            var row=probe.row;Uri actual;
+            if(ExpectedBrowserAddress(value,out actual)){
+                row.tabRevision=PreviewRevision(actual.AbsoluteUri);
+                if(!SameBrowserOrigin(actual,expected))continue;
+                row.matchesSite=true;
+                row.url=actual.GetLeftPart(UriPartial.Path);
+                if(row.url.Length>128)row.url=expected.GetLeftPart(UriPartial.Authority)+"/";
+            }else{
+                BrowserTabEvidence prior;
+                // A title can corroborate an already verified origin on the
+                // same window, but cannot prove a replacement window's site.
+                if(entry.token!=current||!String.IsNullOrEmpty(value)||
+                    !old.TryGetValue(entry.token,out prior)||
+                    !HasExpectedOrigin(prior,expected)||!KnownBrowserTitle(entry.candidate.Title,label))continue;
+                row.matchesSite=true;
+            }
+            row.title=entry.candidate.Title.Substring(0,Math.Min(80,entry.candidate.Title.Length));
+            BrowserTabEvidence previous;
+            if(before!=null&&entry.front&&entry.token!=current&&HasExpectedOrigin(row,expected)&&
+                (!known.Contains(entry.token)||old.TryGetValue(entry.token,out previous)&&BrowserTabChanged(previous,row)))break;
+        }
+        // All pre-existing HWND tokens are kept even when only a few of their
+        // address bars were inspected. That prevents false "new window" evidence.
+        return probes.Select(probe=>probe.row).Concat(new[]{
+            new BrowserTabEvidence{knownWindows=candidates.Select(w=>w.token).ToArray()}
+        }).ToArray();
+    }
+    static bool BrowserTabChanged(BrowserTabEvidence before,BrowserTabEvidence after){
+        return before.revision!=after.revision||
+            !String.IsNullOrEmpty(before.tabRevision)&&!String.IsNullOrEmpty(after.tabRevision)&&before.tabRevision!=after.tabRevision;
+    }
+    static bool HasExpectedOrigin(BrowserTabEvidence page,Uri expected){
+        Uri actual;
+        return page.matchesSite&&ExpectedBrowserAddress(page.url,out actual)&&SameBrowserOrigin(actual,expected);
+    }
+    internal static BrowserHandoff ResolveBrowserHandoff(string current,string expectedSiteUrl,
+        IEnumerable<BrowserTabEvidence> before,IEnumerable<BrowserTabEvidence> after){
+        Uri expected;
+        if(!ExpectedBrowserAddress(expectedSiteUrl,out expected))throw new Exception("A browser handoff needs the requested HTTPS site.");
+        var previous=IndexedBrowserTabs(before);
+        var known=KnownBrowserWindows(before,previous);
+        var observed=(after??Enumerable.Empty<BrowserTabEvidence>()).Where(row=>row!=null&&!String.IsNullOrEmpty(row.window)).ToArray();
+        var original=observed.FirstOrDefault(row=>row.window==current&&row.matchesSite);
+        if(original!=null&&!HasExpectedOrigin(original,expected)&&
+            (!previous.ContainsKey(current)||!HasExpectedOrigin(previous[current],expected)))original=null;
+        if(before==null)return original==null?new BrowserHandoff{status="not-found"}:ConfirmedBrowserTab(original,"current-page",false);
+
+        var alternatives=observed.Where(row=>row.window!=current&&HasExpectedOrigin(row,expected))
+            .Where(row=>!known.Contains(row.window)||row.foreground&&previous.ContainsKey(row.window)&&BrowserTabChanged(previous[row.window],row))
+            .ToArray();
+        var active=alternatives.Where(row=>row.foreground).ToArray();
+        // An unchanged or background window is never picked over a confirmed
+        // foreground handoff. If two new windows appeared, require uniqueness.
+        if(active.Length==1)return ConfirmedBrowserTab(active[0],previous.ContainsKey(active[0].window)?"changed-tab":"new-window",true);
+        if(active.Length>1)return new BrowserHandoff{status="ambiguous"};
+        if(original!=null&&(original.foreground||alternatives.Length==0))
+            return ConfirmedBrowserTab(original,"current-page",false);
+        if(alternatives.Length==1)return ConfirmedBrowserTab(alternatives[0],"new-window",true);
+        return new BrowserHandoff{status=alternatives.Length>1?"ambiguous":"not-found"};
+    }
+    static BrowserHandoff ConfirmedBrowserTab(BrowserTabEvidence row,string evidence,bool rebound){
+        return new BrowserHandoff{status=rebound?"rebound":"bound",window=row.window,title=row.title,url=row.url,
+            foreground=row.foreground,evidence=evidence,rebound=rebound,verified=true};
+    }
+    internal static string WindowCaption(IntPtr hwnd){
+        var text=new System.Text.StringBuilder(512);
+        GetWindowText(hwnd,text,text.Capacity);
+        return text.ToString();
+    }
     internal static void TestWindowResolution(){
+        if(!FocusAlreadySatisfied(new IntPtr(7),new IntPtr(7))||FocusAlreadySatisfied(new IntPtr(7),new IntPtr(8)))
+            throw new Exception("Focus fixture: an already-foreground target was not treated as satisfied.");
         Func<long,string,int,int,WindowCandidate> row=(handle,title,z,area)=>new WindowCandidate{Handle=new IntPtr(handle),Title=title,Process="opera",Class="Chrome_WidgetWin_1",ZOrder=z,Area=area,Width=area/400,Height=400,Visible=true};
         var good=row(1,"Netflix",2,900000);var top=row(2,"YouTube",5,1100000);var dev=row(3,"DevTools - YouTube",0,800000);var minimized=row(4,"Paused tab",1,1000000);minimized.Minimized=true;
         var cloaked=row(5,"Hidden",1,800000);cloaked.Cloaked=true;var tiny=row(6,"GX sidebar app",0,60000);tiny.Width=200;tiny.Height=300;
         var all=new System.Collections.Generic.List<WindowCandidate>{good,top,dev,minimized,cloaked,tiny};
+        if(SelectExistingBrowserWindow(all,IntPtr.Zero,good.Class,w=>true)!=good.Handle)
+            throw new Exception("Browser fixture: direct navigation did not choose the existing main window.");
+        if(SelectExistingBrowserWindow(all,top.Handle,good.Class,w=>true)!=top.Handle)
+            throw new Exception("Browser fixture: direct navigation missed the foreground browser.");
+        if(SelectExistingBrowserWindow(all,good.Handle,good.Class,w=>w==minimized)!=minimized.Handle)
+            throw new Exception("Browser fixture: direct navigation did not reuse the minimized browser of the requested variant.");
         if(SelectWindowCandidate(all,top.Handle,"opera","Netflix")!=top)throw new Exception("Window fixture: foreground Opera window did not win.");
         if(SelectWindowCandidate(all,IntPtr.Zero,"opera","Netflix")!=good)throw new Exception("Window fixture: topmost main Opera window was not selected.");
         var recent=row(7,"YouTube",0,1050000);var olderNetflix=row(8,"Netflix",3,1250000);
@@ -96,17 +349,64 @@ internal static class Destination {
         if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good,top},IntPtr.Zero,"opera","")!=null)throw new Exception("Window fixture: equally plausible windows were not surfaced for user choice.");
         good.Area=900000;top.Area=1100000;
         if(SelectWindowCandidate(new System.Collections.Generic.List<WindowCandidate>{good,top},IntPtr.Zero,"opera","")!=top)throw new Exception("Window fixture: largest-main-window fallback failed.");
+        var ferry=row(9,"Ferry playlist - YouTube Music - Opera",9,900000);
+        var musicHome=row(10,"YouTube Music - Opera",1,1200000);
+        var unconnected=row(11,"Unrelated page - Opera",0,1200000);
+        var youtube=row(12,"YouTube - Opera",2,1200000);
+        var mediaWindows=new System.Collections.Generic.List<WindowCandidate>{ferry,musicHome,unconnected,youtube};
+        if(SelectWindowCandidate(mediaWindows,unconnected.Handle,"opera","Play the Ferry playlist","YouTube Music")!=ferry)throw new Exception("Window fixture: the requested playlist window lost to another Opera window.");
+        if(SelectWindowCandidate(mediaWindows,musicHome.Handle,"opera","Play on YouTube","YouTube")!=youtube)throw new Exception("Window fixture: the YouTube Music window incorrectly matched YouTube.");
+        if(SelectWindowCandidate(mediaWindows,unconnected.Handle,"opera","Play on Spotify","Spotify")!=unconnected)throw new Exception("Window fixture: a missing page should preserve normal foreground fallback.");
+        TestBrowserHandoffs();
     }
-    internal static IntPtr FindWindowForCommand(string target,string taskHint=null){
+    static void TestBrowserHandoffs(){
+        const string site="https://music.youtube.com/";
+        const string original="window:9:1",preexisting="window:10:1",newWindow="window:11:1";
+        Func<string,string,string,bool,BrowserTabEvidence> tab=(token,url,revision,front)=>new BrowserTabEvidence{
+            window=token,url=url,revision=revision,title="Visible site",foreground=front,matchesSite=true
+        };
+        var originalBefore=tab(original,site,"old",true);
+        var preexistingBefore=tab(preexisting,site,"other",false);
+        var before=new[]{originalBefore,preexistingBefore};
+        var landing=tab(original,site+"playlist","new",true);
+
+        var same=ResolveBrowserHandoff(original,site,before,new[]{landing,preexistingBefore});
+        if(!same.verified||same.rebound||same.window!=original)throw new Exception("Browser handoff fixture: same-window navigation lost its binding.");
+        var oldForeground=tab(preexisting,site,"other",true);
+        var sameBackground=tab(original,site,"old",false);
+        var unchanged=ResolveBrowserHandoff(original,site,before,new[]{sameBackground,oldForeground});
+        if(!unchanged.verified||unchanged.rebound||unchanged.window!=original)throw new Exception("Browser handoff fixture: unchanged foreground Opera window stole playback.");
+        var switched=tab(preexisting,site+"watch","new",true);
+        var changed=ResolveBrowserHandoff(original,site,before,new[]{sameBackground,switched});
+        if(!changed.verified||!changed.rebound||changed.window!=preexisting||changed.evidence!="changed-tab")
+            throw new Exception("Browser handoff fixture: a proven foreground tab change was missed.");
+        var spawned=tab(newWindow,site+"playlist","spawned",true);
+        var rebound=ResolveBrowserHandoff(original,site,before,new[]{sameBackground,oldForeground,spawned});
+        if(!rebound.verified||!rebound.rebound||rebound.window!=newWindow||rebound.evidence!="new-window")
+            throw new Exception("Browser handoff fixture: new verified window was missed.");
+        var wrongSite=tab(newWindow,"https://www.youtube.com/","wrong-site",true);
+        if(ResolveBrowserHandoff(original,site,before,new[]{wrongSite,oldForeground}).verified)
+            throw new Exception("Browser handoff fixture: a wrong website or untouched tab was accepted.");
+        var noAddress=tab(newWindow,"","title-only",true);
+        if(ResolveBrowserHandoff(original,site,before,new[]{noAddress}).verified)
+            throw new Exception("Browser handoff fixture: title-only evidence accepted a different window.");
+        var knownOnly=new BrowserTabEvidence{knownWindows=new[]{original,preexisting,newWindow}};
+        if(ResolveBrowserHandoff(original,site,new[]{originalBefore,knownOnly},new[]{spawned}).verified)
+            throw new Exception("Browser handoff fixture: a known window without a prior URL was treated as new.");
+        if(ResolveBrowserHandoff(original,site,before,new[]{tab(original,"","title-only",true)}).window!=original)
+            throw new Exception("Browser handoff fixture: the known window could not retain its documented site.");
+    }
+    internal static IntPtr FindWindowForCommand(string target,string taskHint=null,string pageHint=null,string displayHint=null){
         if(target.StartsWith("window:"))return DisplayControl.Resolve(target);
         if(String.Equals(target,"Roblox",StringComparison.OrdinalIgnoreCase))target="RobloxPlayerBeta";
         if(String.Equals(target,"Opera GX",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"Opera",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"opera.exe",StringComparison.OrdinalIgnoreCase))target="opera";
         var processWindows=EnumerateProcessWindows(target);
         if(processWindows.Count>0){
-            var selected=SelectWindowCandidate(processWindows,GetForegroundWindow(),target,taskHint);
-            if(selected!=null)return selected.Handle;
-            var visible=EquallyPlausibleCandidates(processWindows,GetForegroundWindow(),target,taskHint).Select(w=>new{token=DisplayControl.WindowToken(w.Handle),title=w.Title,process=w.Process}).ToArray();
+            var candidates=EquallyPlausibleCandidates(processWindows,GetForegroundWindow(),target,taskHint,pageHint,displayHint);
+            if(candidates.Count==1)return candidates[0].Handle;
+            var visible=candidates.Select(w=>new{token=DisplayControl.WindowToken(w.Handle),title=w.Title,process=w.Process}).ToArray();
             if(visible.Length>1)throw new Exception("AMBIGUOUS_WINDOWS:"+new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(visible));
+            if(!String.IsNullOrWhiteSpace(displayHint))throw new Exception("I couldn’t find a matching "+target+" window on display "+displayHint+". Open the item on that screen and try again.");
             throw new Exception("No usable main window matches "+target+".");
         }
         var matches=new System.Collections.Generic.List<IntPtr>();
@@ -130,6 +430,7 @@ internal static class Destination {
         }
         return matches[0];
     }
+    internal static bool FocusAlreadySatisfied(IntPtr target,IntPtr foreground){return target!=IntPtr.Zero&&target==foreground;}
     internal sealed class Listed {
         public string token,title,process;
         public bool browser;
@@ -235,7 +536,11 @@ internal static class Destination {
         else if(action=="restore")ShowWindowAsync(handle,9);
         else if(action=="focus"){
             if(IsIconic(handle))ShowWindowAsync(handle,9);
-            if(!SetForegroundWindow(handle))throw new Exception("Windows declined the focus change.");
+            // SetForegroundWindow can return false for an idempotent request
+            // even though the requested window already owns the foreground.
+            // Trust the observed foreground state before reporting a denial.
+            if(!FocusAlreadySatisfied(handle,GetForegroundWindow())&&!SetForegroundWindow(handle)&&!FocusAlreadySatisfied(handle,GetForegroundWindow()))
+                throw new Exception("Windows declined the focus change.");
         }else throw new Exception("Unknown window action.");
         for(int i=0;i<20;i++){
             bool verified=action=="focus"?GetForegroundWindow()==handle:action=="minimize"?IsIconic(handle):action=="maximize"?DisplayControl.Maximized(handle):!IsIconic(handle)&&!DisplayControl.Maximized(handle);

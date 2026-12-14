@@ -255,6 +255,27 @@ jobs:
             throw "Moon WebView did not expose the test debugging endpoint. Last error: $lastError"
           }
 
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2IslandEdgesProfile'
+          $app = Start-Moon
+          $edgeFailure = $null
+          try {
+            $edgeCaptures = Join-Path $logRoot 'island-edge-captures'
+            node tests/island-edges-webview.cjs $debugPort $edgeCaptures 2>&1 | Tee-Object -FilePath $testLog -Append
+            $alphaFailed = $LASTEXITCODE -ne 0
+            $regionGeometry = Join-Path $edgeCaptures 'native-region.json'
+            if (Test-Path -LiteralPath $regionGeometry) {
+              & ./tests/island-native-hit.ps1 -ProcessId $app.Id -GeometryPath $regionGeometry |
+                Tee-Object -FilePath $testLog -Append
+            }
+            if ($alphaFailed) { throw 'Island transparency check failed.' }
+          } catch {
+            $edgeFailure = $_
+            $_ | Out-String | Add-Content -Path $testLog
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2PlayerProfile'
           $app = Start-Moon
           try {
@@ -283,6 +304,7 @@ jobs:
           } finally {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
           }
+          if ($edgeFailure) { throw $edgeFailure }
           } catch {
             $_ | Out-String | Add-Content -Path $testLog
             throw
@@ -311,6 +333,16 @@ jobs:
             ${{ runner.temp }}/webview-test-logs/**
             ${{ runner.temp }}/memory-webview.json
           if-no-files-found: warn
+          compression-level: 0
+
+      - name: Upload island edge captures
+        if: always() && steps.webview-tests.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: island-edge-captures
+          path: ${{ runner.temp }}/webview-test-logs/island-edge-captures/**
+          if-no-files-found: ignore
           compression-level: 0
 
       - name: Install Inno Setup

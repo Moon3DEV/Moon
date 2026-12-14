@@ -2,8 +2,11 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
+using System.Globalization;
+using NAudio.CoreAudioApi;
 using Windows.Media.Control;
 internal static class Desktop {
     [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
@@ -16,6 +19,7 @@ internal static class Desktop {
             if(args.Length==1 && args[0]=="--dictate")return English.Run(null,-1);
             if(args.Length==2 && args[0]=="--voice-test")return English.Run(Path.GetFullPath(args[1]),-1);
             SetThreadDpiAwarenessContext(new IntPtr(-4));
+            if(args.Length==4 && args[0]=="--teach"){InputControl.Teach(args[1],args[2],args[3]);return 0;}
             if(args.Length==5 && args[0]=="--agent"){InputControl.Agent(args[1],args[2],args[3],args[4]);return 0;}
             if(args.Length==1 && args[0]=="--guide"){Guide.Run();return 0;}
             if(args.Length==3 && args[0]=="--read-page"){Inbox.Check("",args[2],args[1]);return 0;}
@@ -29,12 +33,18 @@ internal static class Desktop {
             if(args.Length==3 && args[0]=="--press"){Destination.PressControl(args[1],args[2]);return 0;}
             if(args.Length==1 && args[0]=="--active-context"){InputControl.ActiveContext();return 0;}
             if(args.Length==1 && args[0]=="--test-window-resolution"){Destination.TestWindowResolution();Console.WriteLine("PASS Opera window resolution fixtures.");return 0;}
+            if(args.Length==2 && args[0]=="--test-screen-ocr"){InputControl.TestScreenOcr(args[1]);return 0;}
             if(args.Length==1 && args[0]=="--list-windows"){Print(Destination.ClosableWindows());return 0;}
             if(args.Length==3 && args[0]=="--close-listed"){Destination.CloseListed(args[1],args[2]);return 0;}
             if(args.Length==3 && args[0]=="--window"){Destination.Arrange(args[1],args[2]);return 0;}
-            if(args.Length==2 && args[0]=="--open"){SetThreadDpiAwarenessContext(new IntPtr(-4));Destination.Open(args[1]);} else if(args.Length == 1 && args[0] == "--screen") Screen();
+            if(args.Length==2 && args[0]=="--open"){SetThreadDpiAwarenessContext(new IntPtr(-4));Destination.Open(args[1]);}
+            else if(args.Length==1&&args[0]=="--screen")Screen(1);
+            else if(args.Length==3&&args[0]=="--screen"&&args[1]=="--display"){
+                int displayNumber;if(!Int32.TryParse(args[2],out displayNumber)||displayNumber<1||displayNumber>16)throw new Exception("Display number must be from 1 to 16.");
+                Screen(displayNumber);
+            }
             else if(args.Length == 2 && args[0] == "--media" &&
-                Array.IndexOf(new[]{"refresh","toggle","next","previous","watch","pause","resume","netflix-pause","netflix-resume"},args[1]) >= 0) Media(args[1]);
+                (Array.IndexOf(new[]{"refresh","toggle","next","previous","watch","pause","resume","netflix-pause","netflix-resume"},args[1]) >= 0 || IsVolumeAction(args[1]))) Media(args[1]);
             else return 2;
             return 0;
         } catch(Exception ex) {
@@ -43,15 +53,18 @@ internal static class Desktop {
             Console.Error.WriteLine(ex.Message); return 1;
         }
     }
-    public static void Screen(){
+    public static void Screen(int displayNumber){
         SetThreadDpiAwarenessContext(new IntPtr(-4));
-        var rect=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+        var displays=System.Windows.Forms.Screen.AllScreens.OrderBy(s=>s.Primary?0:1).ThenBy(s=>s.DeviceName,StringComparer.OrdinalIgnoreCase).ToArray();
+        if(displayNumber<1||displayNumber>displays.Length)throw new Exception("Display "+displayNumber+" is unavailable. Found "+displays.Length+" display(s).");
+        var display=displays[displayNumber-1];
+        var rect=display.Bounds;
         using(var raw=new Bitmap(rect.Width,rect.Height))
         using(var g=Graphics.FromImage(raw)){
             g.CopyFromScreen(rect.Location,Point.Empty,rect.Size);
             int w=Math.Min(1440,rect.Width);
             using(var scaled=new Bitmap(raw,w,Math.Max(1,rect.Height*w/rect.Width)))
-            using(var bytes=new MemoryStream()){scaled.Save(bytes,ImageFormat.Jpeg);Print(new { image=Convert.ToBase64String(bytes.ToArray()) });}
+            using(var bytes=new MemoryStream()){scaled.Save(bytes,ImageFormat.Jpeg);Print(new { image=Convert.ToBase64String(bytes.ToArray()),displayName=display.DeviceName,displayNumber,width=rect.Width,height=rect.Height });}
         }
     }
     static GlobalSystemMediaTransportControlsSession ActiveSession(GlobalSystemMediaTransportControlsSessionManager manager){
@@ -66,7 +79,21 @@ internal static class Desktop {
         var updated=timeline.LastUpdatedTime;
         return (updated.Year>1970 && updated<=now ? updated : now).ToUnixTimeMilliseconds();
     }
+    static bool IsVolumeAction(string action){
+        if(action=="volume-up"||action=="volume-down")return true;
+        int value;return action.StartsWith("volume-set-",StringComparison.Ordinal)&&Int32.TryParse(action.Substring("volume-set-".Length),NumberStyles.None,CultureInfo.InvariantCulture,out value)&&value>=0&&value<=100;
+    }
     public static void Media(string action,string source=null){
+        if(IsVolumeAction(action)){
+            using(var devices=new MMDeviceEnumerator())using(var output=devices.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia)){
+                var endpoint=output.AudioEndpointVolume;float value=endpoint.MasterVolumeLevelScalar;
+                if(action=="volume-up")value=Math.Min(1f,value+0.05f);
+                else if(action=="volume-down")value=Math.Max(0f,value-0.05f);
+                else value=Int32.Parse(action.Substring("volume-set-".Length),CultureInfo.InvariantCulture)/100f;
+                endpoint.MasterVolumeLevelScalar=value;if(value>0)endpoint.Mute=false;
+                Print(new{ok=true,volume=(int)Math.Round(endpoint.MasterVolumeLevelScalar*100),muted=endpoint.Mute});return;
+            }
+        }
         var manager=GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().GetAwaiter().GetResult();
         if(action=="watch"){
             var parent=new System.Threading.Thread(()=>{Console.In.ReadToEnd();Environment.Exit(0);});parent.IsBackground=true;parent.Start();

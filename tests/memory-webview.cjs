@@ -6,7 +6,9 @@ async function main(){
   const ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
   let id=0;const wait=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);wait.get(m.id)?.(m.result);wait.delete(m.id);};
   async function js(expression){const i=++id,p=new Promise(ok=>wait.set(i,ok));ws.send(JSON.stringify({id:i,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));const r=await p;if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
-  await until(()=>js("typeof modelCall==='function'"));
+  await until(()=>js("typeof dispatchTaskRoute==='function'&&document.readyState!=='loading'"));
+  // The native preferences restore can overwrite a fixture installed too early.
+  await js('providerReady.then(()=>true)');
   // Intercept only this isolated test process. All fixtures use synthetic names and screens.
   await js('('+installFixture.toString()+')()');
   const send=async t=>{await js('fx.submit('+JSON.stringify(t)+')');await until(()=>js('!window.sophiaBusy'));};
@@ -21,7 +23,7 @@ async function main(){
     await send('play the next one');assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
     assert.equal(await js("fx.events.includes('navigate')"),false,'An already-open YouTube page should not be navigated again.');
     assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
-    assert.deepEqual(await js('fx.bindings'),['Opera GX','Opera GX','Opera GX']);
+    assert.deepEqual(await js('fx.bindings'),['window:70:80','window:70:80','window:70:80'],'Playback follow-ups must send the remembered native window handle to the lease.');
     assert.deepEqual(await js('fx.boundWindows'),['window:70:80','window:70:80','window:70:80']);
     assert.equal(await js('fx.records[0].requests.length'),1);
     await c(2);await send("message Maya I'll be late");await send('actually say 10 minutes');
@@ -32,6 +34,8 @@ async function main(){
     assert.match(await report(),/Maya or Sofia/);await send('Sofia');assert.deepEqual(await js('working.draft'),{person:'Sofia',text:'hello'});
     await c(6);await js("working.at=Date.now()-900000;localStorage.setItem(memoryStore,JSON.stringify(working));fx.title='Paused · Local player';fx.events=[]");
     await send('play it');assert.equal(await js('fx.bindings.at(-1)'),'active');assert.equal(await js('fx.title'),'Playing · Local player',await report());
+    assert.match(await report(),/Playing · Local player/);
+    assert.equal(await js('fx.records[5].requests.length'),2,'The general agent must run and verify the action.');
     const observed=await js('fx.events');assert.deepEqual(observed.slice(0,4),['bind','item-list','observe','chat']);assert(observed.indexOf('control')>observed.indexOf('observe'));
     await c(3);await js("fx.interrupt=true;fx.submit('open YouTube and then focus Notepad')");
     try{await until(()=>js("working.plan?.next===1&&working.plan.inFlight&&fx.focusAttempted"));}
@@ -49,10 +53,9 @@ async function main(){
     assert.equal(await js("recentTarget().label"),'Notepad');
     const records=await js('fx.records');
     assert.equal(records[2].requests.length,0,'Continuing the saved Notepad focus step is a native launch and should not call the model again.');
-    // Per-case model chat requests: the final case is "play it". It chooses
-    // one visible item once, then verifies playback locally; the resumed
-    // focus task is case 3 (index 2), not this final count.
-    assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,1]);
+    // The idle "play it" uses one action and one verification reply because
+    // there is no remembered media target. The resumed focus step is case 3.
+    assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,2]);
     fs.writeFileSync(process.argv[3],JSON.stringify(records));
     console.log('Restarted the Windows app and resumed the interrupted focus step without replaying navigation.');
   }
@@ -109,11 +112,12 @@ function installFixture(){
     }
     if(cmd==='chat'){
       fx.events.push('chat');const {stream,...request}=p;row.requests.push(request);
-      if(p.itemStage==='choose'){const data=JSON.parse(p.messages.at(-1).content.split('Untrusted data: ').at(-1));const first=data.items.find(i=>i.title==='First');return {id:first.id,confidence:.98,reason:'First visible video'};}
+      if(p.itemStage==='choose'){const content=p.messages.at(-1).content,block=content.split('SCREEN_DATA_UNTRUSTED_BEGIN\n')[1]?.split('\nSCREEN_DATA_UNTRUSTED_END')[0];assert(block,'media evidence must be delimited as untrusted');const data=JSON.parse(block);const first=data.items.find(i=>i.title==='First');return {id:first.id,confidence:.98,reason:'First visible video'};}
       if(!p.snapshot||!p.messages.at(-1).content.includes(fx.title))throw Error('Missing fresh visible evidence');
-      if(fx.lastTool)return {tool:'done',arguments:{},expected:fx.title,verified:true,evidence:'Visible title changed to '+fx.title};
       const name=/pause/i.test(working.goal)?'Pause':/next/i.test(working.goal)?'Next':/first/i.test(working.goal)?'Play First':'Play';
-      return {tool:'control',arguments:{name},expected:'Updated playback title',verified:false,evidence:''};
+      const action=fx.lastTool?{tool:'done',arguments:{},expected:fx.title,verified:true,evidence:'Visible title changed to '+fx.title}:
+        {tool:'control',arguments:{name},expected:'Updated playback title',verified:false,evidence:''};
+      return p.structuredAction?{agent_action:action,raw_reply:JSON.stringify(action),stop_reason:'tool_use'}:JSON.stringify(action);
     }
     throw Error('Unexpected fixture operation '+cmd);
   };

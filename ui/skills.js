@@ -236,10 +236,9 @@ function showSkillReport(report){
       actions.append(launch);launch.focus();
     }));
   }
-  content.append(actions);
-  for(const [index,section] of report.sections.entries()){
+  content.append(makeReportDisclosure('Export and report actions',[actions]));
+  for(const section of report.sections){
     const group=skillElement('details',null,'skill-card'),heading=skillElement('summary',section.name);
-    group.open=report.skill==='ComponentsReport'&&index===0;
     heading.append(skillElement('span',section.status,'skill-chip'));group.append(heading);
     for(const row of section.rows){
       const item=skillElement('div',null,'skill-row');

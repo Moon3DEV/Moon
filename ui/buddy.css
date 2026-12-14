@@ -1,1 +1,117 @@
-html,body{margin:0;overflow:hidden;background:transparent}button{position:absolute;inset:0;border:0;padding:0;background:transparent;cursor:grab}svg{width:100%;height:100%;overflow:visible}.torso,.arm,.head,.eyes{transform-box:fill-box}.torso{transform-origin:50% 100%;animation:breathe 3.6s ease-in-out infinite}.head{transform-origin:50% 92%;animation:tilt 6s ease-in-out infinite}.eyes{transform-origin:center;animation:blink 5.3s infinite}.arm{transform-origin:50% 10%;animation:sway 3.6s ease-in-out infinite alternate}.right{animation-direction:alternate-reverse}.mark{position:absolute;top:9%;right:5%;font:bold 18px system-ui;color:#a3c8ff;text-shadow:0 1px 3px #0b1424}body[data-state=sleep] .eyes{animation:none;transform:scaleY(.12)}body[data-state=sleep] .head{animation:nod 4s infinite ease-in-out}body[data-state=sleep] .mark:before{content:'zᶻ'}body[data-state=music] .torso{animation:groove .64s infinite alternate ease-in-out}body[data-state=music] .arm{animation:swing .64s infinite alternate ease-in-out}body[data-state=music] .right{animation-direction:alternate-reverse}body[data-state=music] .mark:before{content:'♫'}body[data-state=working] .head{animation:nod 1.6s ease-in-out infinite}body[data-state=listening] .head{transform:rotate(-6deg);animation:none}@keyframes breathe{50%{transform:translateY(-2px) scaleY(1.018)}}@keyframes tilt{40%{transform:rotate(2deg)}70%{transform:rotate(-2deg)}}@keyframes blink{0%,46%,51%,100%{transform:scaleY(1)}48%{transform:scaleY(.09)}}@keyframes sway{to{transform:rotate(4deg)}}@keyframes swing{from{transform:rotate(-11deg)}to{transform:rotate(10deg)}}@keyframes groove{from{transform:rotate(-3deg)}to{transform:translateY(-3px) rotate(3deg)}}@keyframes nod{0%,100%{transform:translateY(2px) rotate(6deg)}50%{transform:translateY(5px) rotate(9deg)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+#buddy {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: grab;
+}
+
+#buddy:active { cursor: grabbing; }
+
+#buddy:focus-visible {
+  outline: 2px solid #8ab3ff;
+  outline-offset: -4px;
+  border-radius: 20px;
+}
+
+#buddy > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: geometricPrecision;
+}
+
+.silhouette {
+  stroke: #0b0e14;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.trim {
+  fill: none;
+  stroke: #7999bf;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.stitch { fill: #b6d1ff; stroke: none; }
+.torso, .arm, .head, .eyes { transform-box: fill-box; }
+.torso { transform-origin: 50% 100%; }
+.head { transform-origin: 50% 92%; }
+.arm { transform-origin: 50% 10%; }
+.eyes { fill: #9dc5ff; stroke: none; transform-origin: center; animation: buddy-blink 7s ease-in-out infinite; }
+
+.mark {
+  position: absolute;
+  top: 10%;
+  right: 6%;
+  display: none;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  box-sizing: border-box;
+  border: 1px solid #3c5371;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #253651, #131c2d 72%);
+  box-shadow: inset 0 1px #b5d5ff21;
+  color: #b4cfff;
+  pointer-events: none;
+}
+
+.mark svg {
+  display: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+body:is([data-state=sleep], [data-state=music]) .mark { display: grid; }
+body[data-state=sleep] .rest-mark,
+body[data-state=music] .music-mark { display: block; }
+
+body[data-state=sleep] .eyes { animation: none; transform: scaleY(.18); }
+body[data-state=sleep] .head { transform: translateY(3px) rotate(6deg); }
+body[data-state=music] .torso { animation: buddy-groove .9s ease-in-out infinite alternate; }
+body[data-state=music] .arm { animation: buddy-swing .9s ease-in-out infinite alternate; }
+body[data-state=music] .arm.right { animation-direction: alternate-reverse; }
+body[data-state=working] .head { animation: buddy-nod 2.8s ease-in-out infinite; }
+body[data-state=listening] .head { transform: rotate(-6deg); }
+
+@keyframes buddy-blink {
+  0%, 45%, 50%, 100% { transform: scaleY(1); }
+  47% { transform: scaleY(.09); }
+}
+
+@keyframes buddy-swing {
+  from { transform: rotate(-9deg); }
+  to { transform: rotate(8deg); }
+}
+
+@keyframes buddy-groove {
+  from { transform: rotate(-2deg); }
+  to { transform: translateY(-2px) rotate(2deg); }
+}
+
+@keyframes buddy-nod {
+  0%, 100% { transform: rotate(4deg); }
+  50% { transform: translateY(2px) rotate(7deg); }
+}
+
+body:not([data-motion-level=full]) #buddy * { animation: none !important; }
+body[data-page-hidden] #buddy * { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  #buddy * { animation: none !important; }
+}

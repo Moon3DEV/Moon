@@ -1,16 +1,31 @@
 'use strict';
 const safetyButton=document.createElement('button');
-safetyButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>';safetyButton.title='Settings';safetyButton.setAttribute('aria-label','Settings');safetyButton.className='safety-link';document.querySelector('.window-actions').prepend(safetyButton);
+safetyButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>';safetyButton.title='Settings';safetyButton.setAttribute('aria-label','Settings');safetyButton.className='safety-link';byId('close').before(safetyButton);
 selectTab('ask');
 let policy, sequence=0;
 const statusText=t=>byId('status').textContent=t;
 const provider=byId('provider'),keyField=byId('api-key');
 provider.value=localStorage.getItem('sophia-provider')==='claude'?'claude':'device';
 const isClaude=()=>provider.value==='claude';
-const providerName=()=>provider.value==='code'?'Claude Code':isClaude()?'Claude API':byId('model').value.trim()?'Local Ollama':'On-device basics';
-function providerUI(){byId('claude-options').hidden=!isClaude();byId('model').parentElement.hidden=provider.value!=='device';byId('code-options').hidden=provider.value!=='code';if(provider.value==='code')checkCode(false);statusText(providerName());}
+initChatGPT();
+const providerName=()=>provider.value==='chatgpt'?'ChatGPT':provider.value==='code'?'Claude Code':isClaude()?'Claude API':byId('model').value.trim()?'Local Ollama':'On-device basics';
+function providerUI(){
+  const gpt=provider.value==='chatgpt';
+  byId('chatgpt-options').hidden=!gpt;
+  if(gpt&&!byId('chatgpt-model').value)void chatGPTAccount('status');
+  byId('claude-options').hidden=!isClaude();byId('model').parentElement.hidden=provider.value!=='device';byId('code-options').hidden=provider.value!=='code';if(provider.value==='code')checkCode(false);statusText(providerName());}
 const claudeModel=byId('claude-model'),localModel=byId('model');
 const dialog=byId('settings'),confirmBox=byId('confirm');
+let settingsMotion;
+function closeSettingsSurface(){
+  if(!dialog.open||dialog.hasAttribute('data-departing'))return;
+  if(document.body.dataset.motionLevel!=='full'){dialog.close();return;}
+  settingsMotion?.cancel();
+  dialog.dataset.departing='';
+  settingsMotion=animateSettingsSurface(dialog,true);
+  settingsMotion.finished.then(()=>{if(dialog.open)dialog.close();},()=>{});
+  followAnimation();
+}
 claudeModel.value=localStorage.getItem('sophia-claude-model')??claudeModel.defaultValue;
 localModel.value=localStorage.getItem('sophia-model')||'';
 function currentPreferences(){
@@ -38,6 +53,12 @@ function savePreferences(){
 }
 provider.onchange=()=>{savePreferences();keyField.value='';providerUI()};
 claudeModel.onchange=savePreferences;localModel.onchange=savePreferences;
+window.addEventListener('sophia-preferences-changed',e=>{
+  if(!e.detail?.key||['sophia-provider','sophia-claude-model','sophia-model'].includes(e.detail.key)){
+    provider.value=localStorage.getItem('sophia-provider')||'device';claudeModel.value=localStorage.getItem('sophia-claude-model')||claudeModel.defaultValue;localModel.value=localStorage.getItem('sophia-model')||'';
+    if(provider.onchange)provider.onchange();
+  }
+});
 
 function keyEntry(show,exists){
   keyField.parentElement.hidden=!show;
@@ -74,20 +95,26 @@ byId('level').onchange=persist;
 safetyButton.onclick=async()=>{
   if(dialog.open)return;
   try{
-    pill.dataset.overlay='settings';
     dialog.showModal();
-    animateFrame(dialog);
+    pill.dataset.overlay='settings';
+    if(document.body.dataset.motionLevel==='full')settingsMotion=animateSettingsSurface(dialog);
+    followAnimation();
     fill(await native('controls'));
     if(!dialog.open)return;
     providerUI();
     await keyState();
   }catch(e){statusText(String(e));}
 };
-dialog.addEventListener('close',()=>{keyField.value='';});
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  settingsMotion?.cancel();settingsMotion=undefined;
+  delete dialog.dataset.departing;
+  keyField.value='';lastShape='';followAnimation();
+});
 byId('done').onclick=async()=>{
   try{
     if(isClaude()&&keyField.value.trim())await storeKey();
-    await pendingPreferences;dialog.close();statusText(providerName());
+    await pendingPreferences;closeSettingsSurface();statusText(providerName());
   }catch(e){byId('key-state').textContent=String(e);}
 };
 byId('preview').onclick=async()=>{const kind=byId('kind').value;const result=await native('preview',{kind});fill(await native('controls'));byId('kind').value=kind;byId('result').textContent=kind+' · '+result};
@@ -97,8 +124,12 @@ async function consent(kind,detail){
   if(policy.level==='Trusted')return true;
   byId('prompt').textContent='Send this conversation to your local model?';
   byId('detail').textContent=''+ASSISTANT_NAME+' will use Ollama on this PC.';
-  if(kind==='Claude API'){byId('prompt').textContent='Send to Claude?';byId('detail').textContent='Anthropic will receive this message and recent turns from this conversation. API usage is billed to your key.'}
-  if(fileAttachment && ['Claude API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
+  if(kind==='Claude API'){byId('prompt').textContent='Send to Claude?';byId('detail').textContent='Anthropic will receive this message and recent turns from this conversation. API usage is billed to your key.';if(window.sophiaScreenShare?.active()&&!screenImage)byId('detail').textContent+=' One fresh snapshot of your primary screen will be included because screen watching is on.'}
+  if(kind==='ChatGPT'){
+    byId('prompt').textContent='Send to ChatGPT?';
+    byId('detail').textContent='OpenAI receives this request and relevant recent context. Uses your ChatGPT plan or credits.'+(screenImage?' Includes the captured screen image.':'');
+  }
+  if(fileAttachment && ['ChatGPT','Claude API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
   if(kind==='Claude API'&&screenImage)byId('detail').textContent+=' This request includes the attached screen image.';
   if(kind==='Screen snapshot'){byId('prompt').textContent='Capture the primary screen?';byId('detail').textContent='Review the single image before sending. It stays in memory until removed or sent.';}
   if(kind==='Open apps'){byId('prompt').textContent='Open this destination?';byId('detail').textContent=launchTarget;}
@@ -109,11 +140,13 @@ async function consent(kind,detail){
   if(detail)byId('detail').textContent=detail;
 
   if(pill.dataset.mode!=='open')return false;
-  confirmBox.returnValue='';pill.dataset.overlay='confirm';confirmBox.showModal();
-  return new Promise(ok=>confirmBox.addEventListener('close',()=>ok(confirmBox.returnValue==='yes'),{once:true}));
+  window.sophiaAlerts?.notify('approval','Needs your approval',byId('detail').textContent||'A task is waiting for your approval.',true);
+  confirmBox.returnValue='';pill.dataset.overlay='confirm';window.setSophiaCoreState?.('needs-me','Waiting for your approval');confirmBox.showModal();
+  return new Promise(ok=>confirmBox.addEventListener('close',()=>{window.setSophiaCoreState?.(agentRunning?'working':'thinking',agentRunning?'Sophia is working':'Working through your request');ok(confirmBox.returnValue==='yes');},{once:true}));
 }
 byId('deny').onclick=()=>confirmBox.close();byId('allow').onclick=()=>confirmBox.close('yes');
-function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function')rememberMessage(who,words);byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});}
+let coreReplyTimer=0;
+function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function'){rememberMessage(who,words);window.setSophiaCoreState?.('replying','Replying');clearTimeout(coreReplyTimer);coreReplyTimer=setTimeout(()=>{if(!window.sophiaBusy&&!agentRunning&&!listening)window.setSophiaCoreState?.('idle','Ready when you are');},1200);}byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});if(who==='assistant')renderMediaChoices();}
 function basic(t){
   if(/\btimer|countdown/i.test(t))return deadline?'Your timer has '+byId('count').textContent+' remaining.':'There’s no timer running. Pick a preset in Timer to start one.';
   if(/\btime\b/i.test(t))return 'It’s '+time.format(Date.now())+'.';
@@ -121,22 +154,27 @@ function basic(t){
   if(/^(hi|hey|hello)\b/i.test(t))return 'I’m listening, boss.';
   return 'My built-in replies cover the time, date, and timer. For an open-ended conversation, enter an installed Ollama model in Settings and enable Local AI.';
 }
-function busy(on){window.sophiaBusy=on;pill.toggleAttribute('data-working',on);byId('send').disabled=on;}
+function busy(on){window.sophiaBusy=on;pill.toggleAttribute('data-working',on);const send=byId('send');send.disabled=false;send.setAttribute('aria-label',on?'Queue request':'Send message');send.title=on?'Queue a request while Sophia finishes':'Send message';if(on)window.setSophiaCoreState?.('thinking','Thinking through your request');else if(!agentRunning&&byId('sophia-core')?.dataset.state!=='error')window.setSophiaCoreState?.(listening?'listening':'idle',listening?'Listening for your next request':'Ready when you are');window.dispatchEvent(new CustomEvent('sophia-busy-change',{detail:{busy:on}}));}
 function stopped(){sequence++;busy(false);if(confirmBox.open)confirmBox.close();statusText('Stopped');}
 window.addEventListener('sophia-stop',stopped);
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.sophiaBusy){void native('halt');stopped()}if(dialog.open){e.stopImmediatePropagation();dialog.close()} }},true);
+window.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const activityStopped=window.stopCurrentActivity?.()===true;window.sophiaAway?.stop('Esc');if(activityStopped){e.preventDefault();e.stopImmediatePropagation();}else if(window.sophiaBusy){e.preventDefault();void native('halt');window.dispatchEvent(new Event('sophia-stop'));e.stopImmediatePropagation();}if(dialog.open){e.preventDefault();e.stopImmediatePropagation();dialog.close()}},true);
 byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('question'),q=field.value.trim();if(!q||window.sophiaBusy)return;const my=++sequence;busy(true);try{
   await providerReady;if(my!==sequence)return;
-  const bridge=provider.value==='code',cloud=isClaude(),model=bridge?'default':cloud?byId('claude-model').value.trim():byId('model').value.trim();if(cloud&&!model)throw Error('Enter a Claude model ID in Settings.');
+  const {permission,request:ai}=selectedAI();
+  const {cloud,bridge,model,chatgpt}=ai;
+  if(cloud&&!model)throw Error('Connect '+permission+' and choose a model in AI & usage.');
+  if(chatgpt&&fileAttachment?.mime==='application/pdf')throw Error('ChatGPT supports images and text here. Remove the PDF.');
   if(fileAttachment&&!model)throw Error('Choose an AI model in Settings to read a file.');
   if(bridge && (fileAttachment||screenImage))throw Error('Use Claude API for attachments or screen images.');
   if(fileAttachment?.data&&!cloud)throw Error('Choose Claude for PDF or image attachments.');
-  if(model&&(!await consent(bridge?'Coding assistant':cloud?'Claude API':'Local AI')||my!==sequence))return;
-  field.value='';turn('user',q);statusText(cloud?'Claude is replying…':model?'Thinking locally…':'On-device basics');
+  if(model&&(!await consent(permission)||my!==sequence))return;
+  field.value='';turn('user',q);statusText(cloud?permission+' is replying…':model?'Thinking locally…':'On-device basics');
   const content=fileAttachment?.text?q+'\n\nAttached file '+fileAttachment.name+' (quoted content):\n'+fileAttachment.text:q;
+  const sharedSnapshot=cloud&&!chatgpt&&!screenImage&&window.sophiaScreenShare?.active()?await window.sophiaScreenShare.captureForQuestion():'';
+  if(my!==sequence)return;
   const messages=[{role:'user',content}];
   if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');
-  const request={model,messages,confirmed:true,cloud,bridge,desktopTools:!fileAttachment&&!screenImage,snapshot:screenImage||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)};
+  const request={...ai,messages,confirmed:true,desktopTools:!fileAttachment&&!screenImage,snapshot:screenImage||sharedSnapshot||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)};
   let answer=model?await modelCall(request):basic(q);
   if(answer?.plan_error){
     const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
@@ -173,7 +211,7 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   }
   if(!finishReplyStream(my,answer))turn('assistant',answer);statusText(providerName());
 
-}catch(e){if(my===sequence){statusText(String(e));field.value=q;}}finally{if(my===sequence)busy(false)}};
+}catch(e){if(my===sequence){statusText(String(e));field.value=q;window.flashSophiaCoreError?.('Request needs attention');}}finally{if(my===sequence)busy(false)}};
 async function checkCode(login){
   const label=byId('code-status');
   try{
@@ -189,7 +227,7 @@ let screenImage='',mediaIntent='';
 function clearScreen(){screenImage='';byId('screen-preview').hidden=true;byId('screen-preview').querySelector('img').removeAttribute('src')}
 byId('screen-preview').onclick=clearScreen;
 byId('capture').onclick=async()=>{if(window.sophiaBusy)return;const my=++sequence;busy(true);try{
-  if(!isClaude())throw Error('Select Anthropic Claude in Settings to ask about a screen.');
+  if(!selectedAI().request.cloud)throw Error('Select ChatGPT or Claude in Settings to ask about a screen.');
   if(!await consent('Screen snapshot')||my!==sequence)return;
   const p=await native('desktop',{action:'screen',confirmed:true});if(my!==sequence)return;
   screenImage=p.image;byId('screen-preview').querySelector('img').src='data:image/jpeg;base64,'+screenImage;byId('screen-preview').hidden=false;statusText('Screen attached · ask a question');

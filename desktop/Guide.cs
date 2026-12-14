@@ -6,10 +6,15 @@ using System.Windows.Forms;
 using System.IO.MemoryMappedFiles;
 using System.Text;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 internal sealed class Guide:Form {
     const int Edge=3, MapSize=8192, Header=64, SlotSize=128, Slots=48;
     const string MarkName="Local\\MoonCompanionGuidePoint";
+    const string CaptureOverlay="MoonCompanionGuideOverlay";
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool SetProp(IntPtr hwnd,string name,IntPtr data);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr hwnd,string name);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
     static readonly Color BorderBlue=Color.FromArgb(26,49,85);
     static readonly Stopwatch Motion=Stopwatch.StartNew();
     static int currentStep=1;
@@ -18,6 +23,20 @@ internal sealed class Guide:Form {
     readonly Rectangle display;
     struct Event { public long ticks; public int x,y,step,type,method,x2,y2,rx,ry,rw,rh; public string label; }
     protected override bool ShowWithoutActivation{get{return true;}}
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        SetProp(Handle,CaptureOverlay,new IntPtr(1));
+    }
+    internal static bool IsOverlay(IntPtr hwnd){
+        if(GetProp(hwnd,CaptureOverlay)==IntPtr.Zero)return false;
+        uint id;
+        GetWindowThreadProcessId(hwnd,out id);
+        try{
+            using(var writer=Process.GetProcessById((int)id))
+            using(var reader=Process.GetCurrentProcess())
+                return String.Equals(writer.MainModule.FileName,reader.MainModule.FileName,StringComparison.OrdinalIgnoreCase);
+        }catch{return false;}
+    }
     protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x08000000|0x20|0x80|0x80000;return p;}}
     Guide(int kind,Rectangle area=default(Rectangle)){
         this.kind=kind;display=area;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;

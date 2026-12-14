@@ -1,17 +1,19 @@
 import { Chess } from './vendor/chess.mjs';
 const game=new Chess();
 let selectedSquare=null,replyTimer=0;
-// Shared silhouettes keep both armies legible on either square color.
+// Each piece keeps a solid silhouette for quick recognition at small sizes.
 const silhouettes={
-  p:'M16 6a4 4 0 1 0 .01 0ZM13 15h6l-1 3 3 6H11l3-6Z',
-  n:'M9 24c4-3 8-8 8-12l-6 5-4-2 5-7 4-2 1-3 2 4c6 1 7 9 5 17ZM14 10h1',
-  b:'M16 3c2 4 7 7 7 11 0 3-2 5-5 6l3 4H11l3-4c-3-1-5-3-5-6 0-4 5-8 7-11ZM18 8l-4 6',
-  r:'M8 5h4v4h2V5h4v4h2V5h4v9l-4 2 1 8H11l1-8-4-2ZM12 15h8',
-  q:'M5 9l6 4 1-8 4 7 4-7 1 8 6-4-5 12H10ZM11 24h10',
-  k:'M16 3v7m-4-4h8M10 13c-4-6-8 1-4 5l5 6h10l5-6c4-4 0-11-4-5-2-6-10-6-12 0Z'
+  p:'M16 6a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM12.5 17h7l-.7 3.2 2.8 4H10.4l2.8-4Z',
+  n:'M9 24c3.4-3 6-5.8 6.7-8.5l-4.1 2.7-4.6-2.6L11 9l3.7-2 1.1-3 2.7 3c4.5 1.1 7.8 6.5 6.3 17Z',
+  b:'M16 4c2.3 3 6.6 6.4 6.6 10.1 0 2.7-1.6 4.5-4 5.4l2.7 4.7H10.7l2.7-4.7c-2.4-.9-4-2.7-4-5.4C9.4 10.4 13.7 7 16 4Z',
+  r:'M8 6h4v4h2V6h4v4h2V6h4v8l-3.1 2.7.7 7.4H10.4l.7-7.4L8 14Z',
+  q:'m5.5 10 5 3.6L12 6l4 6 4-6 1.5 7.6 5-3.6-4.7 13.8H10.2Z',
+  k:'M10.3 12.1c1.4-5.3 10-5.3 11.4 0 3.9-3.6 8.1.9 4.6 5.1l-4.2 6.9H9.9l-4.2-6.9c-3.5-4.2.7-8.7 4.6-5.1Z'
 };
+const pieceDetails={n:'M12 11h1',b:'m17.5 9-3 6',r:'M11 16h10',q:'M10.7 21h10.6',k:'M16 2.3v6.2m-3-3.1h6'};
 function pieceArt(p){
-  return '<svg class="piece '+p.color+'" viewBox="0 0 32 32" aria-hidden="true"><path d="'+silhouettes[p.type]+'"/><path d="M9 25h14l2 3H7Z"/></svg>';
+  const detail=pieceDetails[p.type];
+  return '<svg class="piece '+p.color+'" viewBox="0 0 32 32" aria-hidden="true"><path d="'+silhouettes[p.type]+'"/><path d="M8.8 25h14.4l2 3.4H6.8Z"/>'+(detail?'<path fill="none" d="'+detail+'"/>':'')+'</svg>';
 }
 let lastMove=null,puzzle=false,waiting=false,incorrect=false,puzzleId=0,answers={},mate=1;
 let savedGame='',solver=null;
@@ -84,7 +86,7 @@ function render(moved=null){
     if(p)button.innerHTML=pieceArt(p);
     if(square===lastMove?.from || square===lastMove?.to)button.classList.add('last');
     if(file===0)button.dataset.rank=rank;if(rank===1)button.dataset.file='abcdefgh'[file];
-    if(p && square===moved?.to && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(p && square===moved?.to && document.body.dataset.motionLevel==='full' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       const dx=moved.from.charCodeAt(0)-square.charCodeAt(0),dy=Number(square[1])-Number(moved.from[1]);
       const size=board.clientWidth/8;
       button.firstChild.animate([{transform:'translate('+dx*size+'px,'+dy*size+'px)'},{transform:'none'}],{duration:240,easing:'cubic-bezier(.22,.8,.25,1)'});

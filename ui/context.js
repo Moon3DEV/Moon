@@ -38,6 +38,8 @@ function followupTarget(words){
 function resumeTarget(text){
   const pending=awaitingTarget;
   if(!pending)return null;
+  // “Continue” belongs to the task-resume path, never to an app-name answer.
+  if(/^(?:continue|go on|resume(?: the task)?)$/i.test(text))return null;
   const opened=/^(?:(?:use|in|on) )?(?:the|that) (?:one|window|app|page|tab|browser) (?:that )?you (?:just )?(?:opened|launched)$/i.test(text);
   const same=/^(?:(?:use|in|on) )?(?:that|this|the same|that same) (?:one|window|app|page|tab|browser|screen)$/i.test(text);
   if(opened||same){
@@ -47,6 +49,8 @@ function resumeTarget(text){
   }else if(!/^[\p{L}\d ._-]{1,50}$/u.test(text)||/^(?:open|close|send|play|cancel|stop|show|create|move|put|all|what|how|can|could|tell)\b/i.test(text)){
     awaitingTarget=null;return null;
   }
+  // The remembered “my web browser” is the user's default browser, Opera GX.
+  if(/^(?:(?:my|the|default) )?(?:(?:web|internet) )?browser$/i.test(text.trim()))text='Opera GX';
   awaitingTarget=null;
   clarifiedTarget={task:pending.task,app:text.trim()};
   return {...clarifiedTarget,remaining:pending.remaining||[]};
@@ -166,7 +170,16 @@ function namedBrowserRequest(text){
   const browsers='(Opera GX|Opera|Edge|Chrome|Brave)';
   const first=new RegExp('^(?:on|in|using) '+browsers+'[, ]+(?:open|visit|go to) (.+)$','i').exec(text);
   const last=new RegExp('^(?:open|visit|go to) (.+?) (?:in|on|using) '+browsers+'$','i').exec(text);
-  if(!first&&!last)return null;
+  const generic=/^(?:open|visit|go to|show me|bring up) (.+?)(?: (?:in|on|using) (?:(?:my|the|default|current) )?(?:(?:web|internet) )?browser)?$/i.exec(text);
+  if(!first&&!last&&!generic)return null;
+  if(generic){
+    const site=generic[1].trim();
+    if(!Object.hasOwn(websites,site.toLowerCase())&&!/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/[^\s]*)?$/i.test(site))return null;
+    // "Open Roblox" means the experience/app route. Only send it to the
+    // website when the user explicitly names a browser.
+    if(site.toLowerCase()==='roblox'&&!generic[2])return null;
+    return plannedStep('navigate',site);
+  }
   const site=(first?first[2]:last[1]).trim(),browser=first?first[1]:last[2];
   if(!Object.hasOwn(websites,site.toLowerCase())&&!/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/[^\s]*)?$/i.test(site))return null;
   return plannedStep('navigate',site);
@@ -174,10 +187,10 @@ function namedBrowserRequest(text){
 
 // Ordered by specificity. Both typed and finalized microphone input enter here.
 function routeDesktopRequest(text,raw){
-  const sequence=/^(?:open|visit|launch) (youtube|spotify)(?:,? (?:and then |then |and )?|,\s*)(play .+)$/i.exec(text);
+  const sequence=/^(?:open|visit|launch|go (?:on|to))\s+(?:my\s+)?(youtube|spotify)(?:,? (?:and then |then |and )?|,\s*)(play .+)$/i.exec(text);
   if(sequence&&typeof itemIntent==='function'&&itemIntent(sequence[2])){
     const spotify=/spotify/i.test(sequence[1]);
-    return {steps:[plannedStep(spotify?'open':'navigate',sequence[1]),{...plannedStep('interact',spotify?'Spotify':'last'),goal:sequence[2]}]};
+    return {steps:[plannedStep(spotify?'open':'navigate',sequence[1]),{...plannedStep('interact',spotify?'Spotify':'active'),goal:sequence[2]}]};
   }
   const group=toolGroupRequest(text);
   if(group)return group;

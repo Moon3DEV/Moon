@@ -11,6 +11,10 @@ function applyIdentity(){
   byId('quit').textContent='Quit '+name;nickname.value=name;
   pill.setAttribute('aria-label',name+' desktop companion');
 }
+window.addEventListener('sophia-preferences-changed',e=>{
+  if(!e.detail?.key||e.detail.key==='assistant-display'){nickname.value=assistantName();applyIdentity();}
+  if(!e.detail?.key||e.detail.key==='island-movement')motion.value=localStorage.getItem('island-movement')||'horizontal';
+});
 nickname.onchange=()=>{localStorage.setItem('assistant-display',nickname.value.trim()||ASSISTANT_NAME);applyIdentity();};
 preference.value=localStorage.getItem('assistant-memory')||'';
 preference.onchange=()=>localStorage.setItem('assistant-memory',preference.value.trim());
@@ -34,11 +38,13 @@ let meterHistory=[0,0,0,0,0];
 function updateMeter(level){
   meterHistory=[...meterHistory.slice(1),Math.max(0,Math.min(12,Number(level)||0))];
   if(!level)meterHistory.fill(0);
-  meterBars.forEach((bar,i)=>bar.style.height=(3+meterHistory[i]*1.1)+'px');
+  document.getElementById('sophia-core')?.style.setProperty('--voice-energy',String(Math.max(0,Math.min(12,Number(level)||0))/12));
+  meterBars.forEach((bar,i)=>bar.style.setProperty('--level',String((3+meterHistory[i]*1.1)/18)));
 }
 function indicate(on){
   updateMeter(0);
   listening=on;pill.toggleAttribute('data-listening',on);
+  window.setSophiaCoreState?.(on?'listening':'idle',on?'Listening · speak naturally':'Ready when you are');
   micButton.setAttribute('aria-pressed',String(on));micButton.title=on?'Stop listening':'Start hands-free conversation';
   micButton.setAttribute('aria-label',micButton.title);
 }

@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {webcrypto}=require('node:crypto');
+const window={};const context={window,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Uint32Array,Array,Object,String,Number,Date,JSON,Map,Set,structuredClone,btoa,atob,console};
+vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../ui/memory-center.js','utf8'),context);
+const api=window.sophiaMemoryTools;
+const base={facts:['Maya is my sister'],glossary:[{app:'netflix',phrase:'Moon account',meaning:'Moon',source:'I said it'}],preferences:{'assistant-display':'Sophie'},approvedPlaybooks:[]};
+const incoming={facts:['Maya is my sister','I use Opera GX'],glossary:[{app:'netflix',phrase:'Moon account',meaning:'Moon profile'},{app:'',phrase:'the game',meaning:'Minecraft'}],preferences:{'assistant-display':'Sophie','island-movement':'horizontal'},apiKey:'never-export'};
+const merged=api.mergeMemoryPayload(base,incoming);
+assert.equal(merged.addedFacts,1);assert.equal(merged.conflicts.length,1);assert.equal(merged.data.glossary.find(x=>x.phrase==='Moon account').meaning,'Moon');
+const replaced=api.mergeMemoryPayload(base,incoming,['glossary|netflix|moon account']);assert.equal(replaced.data.glossary.find(x=>x.phrase==='Moon account').meaning,'Moon profile');
+assert.equal(api.resolveMemoryAliases('Open the game please',[{app:'',phrase:'the game',meaning:'Minecraft'}]),'Open Minecraft please');
+assert.equal(api.resolveMemoryAliases('Gameplay',[{app:'',phrase:'game',meaning:'Minecraft'}]),'Gameplay');
+const sanitized=api.safeMemoryPayload(incoming);assert(!JSON.stringify(sanitized).includes('never-export'));assert(!JSON.stringify(sanitized).includes('apiKey'));
+const mediaEntry={app:'youtube',kind:'media-item',phrase:'fairy playlist',meaning:'A minha Mix',type:'mix',url:'https://www.youtube.com/playlist?list=RDMMfairy',artists:'John Michael Howell, Chris Grey, Sia',badge:'Mix',thumbnailWords:'FAIRY'};
+const mediaPayload=api.safeMemoryPayload({glossary:[mediaEntry]});assert.equal(mediaPayload.glossary[0].thumbnailWords,'FAIRY');assert.equal(mediaPayload.glossary[0].url,mediaEntry.url);
+const aliasRows=[{...mediaEntry}],corrected=api.upsertGlossaryAlias(aliasRows,{...mediaEntry,meaning:'Fairy Playlist Vol. 2',url:'https://www.youtube.com/playlist?list=PLnew',thumbnailWords:'FAIRY MOON'});
+assert.equal(corrected,true);assert.equal(aliasRows.length,1);assert.equal(aliasRows[0].meaning,'Fairy Playlist Vol. 2');assert.equal(aliasRows[0].url,'https://www.youtube.com/playlist?list=PLnew');
+(async()=>{
+ const encrypted=await api.encryptMemoryPayload(incoming,'private passphrase');assert.equal(encrypted.format,'sophia-memory-encrypted-v1');
+ const plain=await api.decryptMemoryPayload(encrypted,'private passphrase');assert.deepEqual(plain.facts,['Maya is my sister','I use Opera GX']);
+ await assert.rejects(api.decryptMemoryPayload(encrypted,'wrong password'));
+ console.log('Memory export preserves safe media alias metadata, corrects media aliases in place, encrypts with PBKDF2/AES-GCM, merges with conflict choices, resolves scoped aliases, and excludes unapproved fields.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

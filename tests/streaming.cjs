@@ -34,7 +34,9 @@ async function test(){
   assert.deepEqual(json(box.streamReply('choose Moon')),{profile:'Moon'});
   await box.runStreaming(box.working.streaming,box.streamReply('choose Moon'),invoke({state:'done',phase:'Verify',candidates:[show,film],choice:show.path,message:'Playing Example series.'}));
   assert.equal(box.working.streaming,undefined);
-  assert.equal(box.parseStreamingTask('open netflix on my account and play my last show').profile.toLowerCase(),'moon');
+  assert.equal(box.working.aliasOffer?.phrase,'moon account','new aliases must be offered for approval instead of saved silently');
+  files.set('sophia-glossary.v1',JSON.stringify([{app:'netflix',phrase:'moon account',meaning:'Moon',source:'Saved after Sophia offered an alias'}]));
+  assert.equal(box.parseStreamingTask('open netflix on moon account and play my last show').profile.toLowerCase(),'moon');
   await box.runStreaming({...task},null,invoke({state:'movie',phase:'Play',candidates:[film,show],choice:film.path,message:'The first item is a movie. Play it anyway?'}));
   assert.equal(box.streamReply('no'),null);
   assert.deepEqual(json(box.streamReply('yes')),{choice:film.path});
