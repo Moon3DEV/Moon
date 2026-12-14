@@ -22,7 +22,12 @@ const quit=byId('quit');quit.textContent='Quit '+ASSISTANT_NAME;byId('quit-slot'
 function updateOverlay(){if(dialog.open||confirmBox.open)pill.dataset.overlay=dialog.open?'settings':'confirm';else delete pill.dataset.overlay;}
 new MutationObserver(()=>{updateOverlay();followAnimation();}).observe(dialog,{attributes:true,attributeFilter:['open']});
 dialog.addEventListener('close',updateOverlay);confirmBox.addEventListener('close',updateOverlay);
-new MutationObserver(()=>{pill.toggleAttribute('data-conversation',!!document.querySelector('#transcript .utterance,#transcript .usage-card'));}).observe(byId('transcript'),{childList:true});
+new MutationObserver(() => {
+  const hasContent = !!document.querySelector('#transcript > :not(#greeting)');
+  pill.toggleAttribute('data-conversation', hasContent);
+  // A choice list can arrive without a preceding text message.
+  if (hasContent && pill.hasAttribute('data-preview')) mode('open');
+}).observe(byId('transcript'), {childList:true});
 new MutationObserver(()=>{pill.toggleAttribute('data-feedback',!!byId('status').textContent&& !['Local Ollama','Claude API','On-device basics'].includes(byId('status').textContent));}).observe(byId('status'),{childList:true,subtree:true});
 let pendingTrack=false,lastTrack='',watching=false,autoClose=0,monitorEpoch=0,nextRetry=0,monitorQueue=Promise.resolve();
 function pinMusic(){clearTimeout(autoClose);autoClose=0;}

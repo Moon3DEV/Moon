@@ -52,12 +52,14 @@ geometryToggle.addEventListener('change', () => {
 });
 updateGeometryDebug();
 
-let resolution;
+let resolution, frameInset;
 function applyDevicePixel() {
   const scale = devicePixelRatio;
   pill.style.setProperty('--device-pixel', `${1 / scale}px`);
-  // Fractional rasterization can bleed across the last physical pixel.
-  pill.style.setProperty('--raster-gutter', Number.isInteger(scale) ? '0px' : `${2 / scale}px`);
+  // Keep the antialiased edge inside the shell, including fractional DPI.
+  const gutter = Number.isInteger(scale) ? 1 : 2;
+  pill.style.setProperty('--raster-gutter', `${gutter / scale}px`);
+  frameInset = (gutter + 1) / scale;
   resolution?.removeEventListener('change', onDisplayScale);
   resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
   resolution.addEventListener('change', onDisplayScale, {once:true});
@@ -76,8 +78,7 @@ onDisplayScale();
 function measureFrame() {
   const height = expandedFrame.offsetHeight;
   if (height) {
-    const surfaceInset = (Number.isInteger(devicePixelRatio) ? 1 : 3) / devicePixelRatio;
-    const value = `${height + 2 * surfaceInset}px`;
+    const value = `${height + 2 * frameInset}px`;
     if (pill.style.getPropertyValue('--measured-height') !== value) {
       pill.style.setProperty('--measured-height', value);
     }
@@ -123,23 +124,33 @@ function followAnimation() {
   });
 }
 
+const toolsToggle = byId('tools-toggle');
+toolsToggle.onclick = () => {
+  toolsToggle.setAttribute('aria-expanded', String(toolsToggle.getAttribute('aria-expanded') !== 'true'));
+  measureFrame();
+  followAnimation();
+};
 function mode(next, focus = false, immediate = false) {
   clearTimeout(toastTimeout);
+  pill.removeAttribute('data-preview');
+  byId('midnight-preview').inert = true;
   pill.toggleAttribute('data-instant-mode', immediate);
   pill.toggleAttribute('data-collapsing', !immediate && next === 'idle' && pill.dataset.mode === 'open' &&
     document.body.dataset.motionLevel === 'full');
   if(next!=='open'){
+    toolsToggle.setAttribute('aria-expanded','false');
     for(const box of document.querySelectorAll('dialog[open]'))box.close('cancel');
     document.activeElement?.blur?.();
     pill.removeAttribute('data-overlay');
   }
   pill.dataset.mode = next;
   for (const [name, id] of [['idle','compact'],['open','expanded'],['toast','toast']]) byId(id).inert = name !== next;
-  if (focus) (next === 'open' ? byId('t-' + selected) : byId(next === 'idle' ? 'compact' : 'toast')).focus({preventScroll:true});
+  if (focus) (next === 'open' ? toolsToggle : byId(next === 'idle' ? 'compact' : 'toast')).focus({preventScroll:true});
   followAnimation();
 }
 
 function selectTab(name, focus = false, forceMotion = false) {
+  if (!focus) toolsToggle.setAttribute('aria-expanded','false');
   const changed=selected!==name;
   selected = name;
   pill.dataset.page=name;
@@ -147,10 +158,7 @@ function selectTab(name, focus = false, forceMotion = false) {
     const active = tab.id === 't-' + name;
     tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1;
     byId(tab.getAttribute('aria-controls')).hidden = !active;
-    if (active) {
-      tab.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:document.body.dataset.motionLevel==='full'?'smooth':'auto'});
-      if (focus) tab.focus();
-    }
+    if (active && focus) tab.focus({preventScroll:true});
   }
   measureFrame();
   followAnimation();
@@ -162,7 +170,10 @@ function moveTabFocus(event,tab){
   if(next!==undefined){event.preventDefault();selectTab(tabs[next].id.slice(2),true);if(tabs[next].id==='t-wordle')void openWordGame();}
 }
 for (const tab of tabs) {
-  tab.addEventListener('click', () => selectTab(tab.id.slice(2)));
+  tab.addEventListener('click', () => {
+    selectTab(tab.id.slice(2));
+    toolsToggle.focus({preventScroll:true});
+  });
   tab.addEventListener('keydown', e => moveTabFocus(e,tab));
 }
 const openCompanion = () => openFrame('ask');
@@ -209,7 +220,7 @@ function renderTime() {
   if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
   const clockValue = deadline ? countdown : time.format(now);
   if(byId('clock').textContent!==clockValue)byId('clock').textContent=clockValue;
-  byId('compact').setAttribute('aria-label','Open '+ASSISTANT_NAME+', ' + (deadline ? countdown + ' remaining' : clockValue));
+  byId('compact').setAttribute('aria-label','Open '+(byId('compact-name').textContent || ASSISTANT_NAME)+', ' + (deadline ? countdown + ' remaining' : clockValue));
   byId('compact').classList.toggle('counting', !!deadline);
   if(byId('count').textContent!==countdown)byId('count').textContent=countdown;
   byId('stop').disabled = !deadline;
@@ -270,22 +281,23 @@ function dragHeader(e){
   e.preventDefault();native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
-const handle=byId('compact');
-handle.title='Click to write · drag to move';
-let dragStart=null,suppressClick=false;
-handle.addEventListener('pointerdown',e=>{
-  if(e.button!==0)return;
-  dragStart=[e.screenX,e.screenY];pull=dragStart;suppressClick=false;
-  handle.setPointerCapture(e.pointerId);
-});
-handle.addEventListener('pointermove',e=>{
-  if(!dragStart || !(e.buttons&1) || Math.hypot(e.screenX-dragStart[0],e.screenY-dragStart[1])<4)return;
-  dragStart=pull=null;suppressClick=true;
-  if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId);
-  native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
-});
-for(const event of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(event,()=>{dragStart=pull=null;});
-handle.addEventListener('click',e=>{if(suppressClick&&e.detail){e.stopImmediatePropagation();suppressClick=false;}},true);
+for (const handle of [byId('compact'), byId('preview-main')]) {
+  handle.title='Click to write · drag to move';
+  let dragStart=null,suppressClick=false;
+  handle.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    dragStart=[e.screenX,e.screenY];pull=dragStart;suppressClick=false;
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove',e=>{
+    if(!dragStart || !(e.buttons&1) || Math.hypot(e.screenX-dragStart[0],e.screenY-dragStart[1])<4)return;
+    dragStart=pull=null;suppressClick=true;
+    if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId);
+    native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(event,()=>{dragStart=pull=null;});
+  handle.addEventListener('click',e=>{if(suppressClick&&e.detail){e.stopImmediatePropagation();suppressClick=false;}},true);
+}
 const toolChannel=new BroadcastChannel('sophie-tools');
 toolChannel.onmessage=({data})=>{
   if([0,5,10,25].includes(data?.timer)){

@@ -10,11 +10,15 @@ const paths={
 };
 function icon(key){return '<svg aria-hidden="true" viewBox="0 0 18 18"><path d="'+paths[key]+'"/></svg>';}
 function iconButton(key,label,action){const b=document.createElement('button');b.type='button';b.innerHTML=icon(key);b.title=label;b.setAttribute('aria-label',label);b.onclick=action;return b;}
-const identity=document.querySelector('.identity');
-identity.replaceChildren();identity.insertAdjacentHTML('afterbegin',icon('moon'));identity.append(ASSISTANT_NAME);
-const dot=document.createElement('i');dot.className='status-dot';dot.title='Idle';identity.append(dot);
-new MutationObserver(()=>dot.title=pill.hasAttribute('data-working')?'Working':'Idle').observe(pill,{attributes:true,attributeFilter:['data-working']});
-const back=iconButton('back','Back to '+ASSISTANT_NAME,()=>openFrame('ask'));back.id='back-frame';identity.before(back);
+// Decorative waveform from the Midnight design. The microphone uses its own live meter.
+const greetingSignal = document.querySelector('.moon-signal');
+for (const [index, height] of [5,8,7,10,6,9,13,16,12,8,7,10,6,8,13,19,24,17,11,7,9,14,10,8,12,16,11,7,10,6,5,8,7,5,6,4].entries()) {
+  const bar = document.createElement('i');
+  bar.style.setProperty('--amplitude', height + 'px');
+  bar.style.setProperty('--delay', (-index * .13) + 's');
+  greetingSignal.append(bar);
+}
+const back=iconButton('back','Back to '+ASSISTANT_NAME,()=>openFrame('ask'));back.id='back-frame';toolsToggle.before(back);
 const frameTitle=document.createElement('strong');frameTitle.id='frame-title';back.after(frameTitle);
 new MutationObserver(()=>frameTitle.textContent=selected[0].toUpperCase()+selected.slice(1)).observe(pill,{attributes:true,attributeFilter:['data-page']});
 safetyButton.innerHTML=icon('settings');byId('close').innerHTML=icon('collapse');byId('mic').innerHTML=icon('mic');byId('send').innerHTML=icon('send');byId('send').setAttribute('aria-label','Send message');
@@ -25,11 +29,103 @@ const question=byId('question');question.oninput=()=>byId('send').classList.togg
 question.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();byId('chat-form').requestSubmit();}});
 byId('chat-form').addEventListener('submit',()=>setTimeout(question.oninput,0));
 let hoverTimer,leaveTimer,peek=false;
-byId('compact').addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>{if(!pull&&pill.dataset.mode==='idle'&&byId('compact').matches(':hover')){peek=true;openFrame('ask',false);}},220);});
+const previewSignal = byId('preview-signal').getContext('2d');
+const signalColor = previewSignal.createLinearGradient(0,0,480,0);
+signalColor.addColorStop(0,'#4686fd');
+signalColor.addColorStop(.48,'#bfebff');
+signalColor.addColorStop(1,'#346dfa');
+
+// The wave and the liquid rim share one clock. Only the visible preview repaints.
+let previewFrame = 0, lastPreviewPaint = 0;
+function paintMidnight(now) {
+  previewFrame = 0;
+  if (!pill.hasAttribute('data-preview') || document.hidden) return;
+  const animate = document.body.dataset.motionLevel === 'full';
+  if (animate) previewFrame = requestAnimationFrame(paintMidnight);
+  if (now && now - lastPreviewPaint < 32) return;
+  lastPreviewPaint = now;
+  const t = animate ? now / 1000 : 1.2;
+  const {sin, cos, PI} = Math;
+  const live = pill.dataset.preview === 'voice';
+  const power = live ? .8 + .2 * Math.max(...meterHistory) / 12 : .4;
+  const c = previewSignal;
+  c.clearRect(0,0,480,70);
+  c.strokeStyle = signalColor;
+  c.lineCap = 'round';
+  c.lineWidth = 5.8;
+  c.beginPath();
+  for (let i=0; i<48; i++) {
+    const u = i/47;
+    const pulse = Math.abs(sin(12*u-t*3.1)+.65*cos(29*u+t*4)+.48*cos(47*u-t*6.8)+.22*sin(i*25.8+t*4.6))/2.35;
+    const size = 3 + 31 * power * pulse * sin(u*PI)**.62;
+    c.moveTo(4+10*i,35-size);
+    c.lineTo(4+10*i,35+size);
+  }
+  c.stroke();
+
+  let rim = 'M41 .6 H491 A40.4 40.4 0 0 1 531.4 41 V132 Q531.4 173 491 173';
+  for (let i=130; i>=0; i--) {
+    const u = i/130;
+    const wave = (.5+.5*sin(u*67-t*4.2+sin(u*18+t*2.7)*1.8))**1.5;
+    const y = 173 + power * sin(u*PI)**1.4 * (4+3*sin(u*21+t*3.9)+wave*(10+5*cos(u*18-t*4.7)));
+    rim += ' L'+(41+450*u).toFixed(2)+' '+y.toFixed(2);
+  }
+  byId('midnight-ripple').setAttribute('d',rim+' Q.6 173 .6 132 V41 A40.4 40.4 0 0 1 41 .6Z');
+}
+function refreshMidnight() {
+  cancelAnimationFrame(previewFrame);
+  paintMidnight(0);
+}
+document.addEventListener('visibilitychange',refreshMidnight);
+new MutationObserver(refreshMidnight).observe(document.body,{attributes:true,attributeFilter:['data-motion-level']});
+
+function showMidnight(voice) {
+  if (window.sophiaBusy || pill.matches('[data-activity], [data-working], [data-watching]') ||
+      question.value || fileAttachment || screenImage || document.querySelector('dialog[open]')) return false;
+  openFrame('ask',false);
+  pill.dataset.preview = voice ? 'voice' : 'ready';
+  expandedFrame.inert = true;
+  byId('midnight-preview').inert = false;
+  byId('preview-title').textContent = voice ? 'Listening…' : 'Ready';
+  byId('preview-main').title = voice ? 'Stop listening · Esc' : 'Click to write · drag to move';
+  byId('preview-main').setAttribute('aria-label', voice ? 'Stop listening' : 'Open ' + assistantName());
+  refreshMidnight();
+  return true;
+}
+// An incoming task takes precedence over the decorative preview and exposes Stop.
+new MutationObserver(() => {
+  if (pill.hasAttribute('data-preview') && pill.matches('[data-activity], [data-working], [data-watching]')) {
+    peek = false;
+    mode('open');
+  }
+}).observe(pill,{attributes:true,attributeFilter:['data-activity','data-working','data-watching']});
+
+byId('preview-main').onclick = () => {
+  if (pill.dataset.preview === 'voice' && listening) {
+    void stopListening();
+  } else {
+    openFrame('ask');
+  }
+};
+byId('preview-close').onclick = () => mode('idle',true);
+// Replacing the expanded controls under a stationary pointer must not reopen on Esc.
+pill.addEventListener('pointerenter',e=>{
+  clearTimeout(leaveTimer);
+  if(e.pointerType!=='mouse'||e.buttons||pill.dataset.mode!=='idle')return;
+  clearTimeout(hoverTimer);
+  hoverTimer=setTimeout(()=>{
+    if(pull || pill.dataset.mode!=='idle' || !byId('compact').matches(':hover'))return;
+    peek=true;
+    if((listening&&!microphoneReady)||!showMidnight(microphoneReady))openFrame('ask',false);
+  },220);
+});
 byId('compact').addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
-pill.addEventListener('pointerdown',()=>{peek=false;clearTimeout(leaveTimer)});
-pill.addEventListener('pointerenter',()=>clearTimeout(leaveTimer));
-pill.addEventListener('pointerleave',()=>{if(peek)leaveTimer=setTimeout(()=>{if(peek&&!dialog.open&&!question.value&&!window.sophiaBusy){peek=false;mode('idle');}},350);});
+pill.addEventListener('pointerdown',()=>{peek=false;clearTimeout(hoverTimer);clearTimeout(leaveTimer)});
+pill.addEventListener('pointerleave',()=>{
+  if(peek)leaveTimer=setTimeout(()=>{
+    if(peek&&!dialog.open&&!question.value&&!window.sophiaBusy){peek=false;mode('idle');}
+  },350);
+});
 
 const syncLevel=segmented(byId('level'));segmented(musicSetting);const syncProvider=segmented(provider);provider.addEventListener('restored',syncProvider);
 dialog.addEventListener('click',()=>setTimeout(syncLevel,150));new MutationObserver(syncLevel).observe(byId('switches'),{childList:true});

@@ -14,9 +14,9 @@
   --motion: 310ms var(--moon-expand);
 }
 
-@property --pill-width { syntax: '<length>'; inherits: false; initial-value: 104px; }
-@property --pill-height { syntax: '<length>'; inherits: false; initial-value: 36px; }
-@property --pill-radius { syntax: '<length>'; inherits: false; initial-value: 18px; }
+@property --pill-width { syntax: '<length>'; inherits: false; initial-value: 224px; }
+@property --pill-height { syntax: '<length>'; inherits: false; initial-value: 60px; }
+@property --pill-radius { syntax: '<length>'; inherits: false; initial-value: 28px; }
 
 #pill {
   --core-size: 15px;
@@ -91,7 +91,8 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
   position: absolute;
   inset: var(--frame-inset);
   border-radius: max(0px, calc(var(--shell-radius) - var(--frame-inset)));
-  overflow: hidden;
+  /* Hidden panels must never scroll the compact button out of reach. */
+  overflow: clip;
 }
 
 #pill[data-mode=open]:has(> dialog[open]) > :is(#pill-surface, #pill-content) {
@@ -115,8 +116,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 
 #pill[data-page=chess] { --frame-width: min(406px, 96vw); }
 #pill[data-page=wordle] { --frame-width: min(426px, 96vw); }
-#pill[data-mode=idle][data-listening]:not([data-job]),
-#pill[data-mode=idle][data-watching]:not([data-job]) { --pill-width: 154px; }
+#pill[data-mode=idle][data-watching]:not([data-job]) { --pill-width: 290px; }
 
 #pill[data-page=ask] { --frame-width: min(424px, calc(100vw - 12px)); }
 #pill[data-page=ask][data-gallery] { --frame-width: min(600px, calc(100vw - 12px)); }
@@ -149,7 +149,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
   height: 14px;
   color: #b6ceff;
 }
-#pill[data-job] #compact { padding-left: 42px; padding-right: 67px; }
+#pill[data-job] #compact { padding-left: 48px; padding-right: 78px; }
 #pill[data-job] #compact > .moon-mark { display: none; }
 #compact-cancel { display: none; }
 #pill[data-activity][data-mode=idle] #compact-cancel {
@@ -243,8 +243,9 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 }
 
 #pill[data-job][data-mode=idle] {
-  --core-size: 20px;
-  --core-y: 15px;
+  --core-size: 32px;
+  --core-x: 9px;
+  --core-y: 10px;
   --pill-width: 300px;
   --pill-height: 52px;
   --pill-radius: 26px;
@@ -257,14 +258,6 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 #work-detail { color: var(--muted); }
 
 #expanded > header { height: 28px; cursor: move; padding-inline: 3px 0; }
-#expanded .identity { gap: 7px; font-size: 14px; letter-spacing: .005em; }
-#expanded .identity > svg {
-  width: 17px;
-  height: 17px;
-  color: #c2d5ff;
-}
-#expanded .identity .status-dot { display: none; }
-#pill[data-job] .identity::after { content: none; }
 #expanded .window-actions { gap: 3px; }
 #expanded .window-actions button, #expanded #back-frame {
   width: 28px;
@@ -355,14 +348,6 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 #pill[data-mode=idle][data-job] #sophia-core { opacity: 1; }
 #pill:not([data-mode=idle][data-job]) #sophia-core i { animation-play-state: paused; }
 
-#sophia-core .core-body {
-  inset: 2%;
-  background: radial-gradient(ellipse at 33% 24%, #edf8ff 0, #b6d8ff 8%, transparent 36%),
-    radial-gradient(ellipse at 69% 76%, #648eff, transparent 58%),
-    linear-gradient(150deg, #88bbfb, #22437d 55%, #10213e);
-  box-shadow: inset 0 1px 2px #e6f4ff96, 0 0 14px var(--glow);
-  animation: moon-orb-breathe 5.4s ease-in-out infinite;
-}
 #sophia-core .core-halo {
   inset: -28%;
   opacity: .78;
@@ -377,20 +362,13 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 }
 #sophia-core .core-sweep { inset: -12%; }
 #sophia-core[data-state=idle] .core-orbit { animation: none; }
-#sophia-core[data-state=listening] .core-body {
-  animation: none;
-  transition: transform 110ms ease-out, opacity 110ms ease-out;
-  transform: scale(calc(1 + .19 * var(--voice-energy)));
-}
+
 #sophia-core[data-state=thinking] .core-orbit {
   border-color: transparent;
   border-top-color: var(--accent);
 }
-#sophia-core[data-state=working] .core-body { animation: none; }
 #sophia-core[data-state=working] .core-sweep { animation-duration: 3.2s; }
-@keyframes moon-orb-breathe {
-  50% { transform: scale(1.055); border-radius: 47% 53% 54% 46% / 53% 45% 55% 47%; }
-}
+
 @keyframes moon-orb-glow { 50% { opacity: .5; transform: scale(1.13); } }
 @keyframes moon-copy-in { from { opacity: 0; } to { opacity: 1; } }
 

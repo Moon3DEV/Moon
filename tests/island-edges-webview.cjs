@@ -205,6 +205,32 @@ async function main() {
       await call('Emulation.setDeviceMetricsOverride', {...viewport, deviceScaleFactor: scale, mobile: false});
       await evaluate("window.dispatchEvent(new Event('moon-scale')); edgeFixture.tick()");
       await capture(dpi + '-compact', await evaluate('edgeFixture.region()'), scale, true);
+      // Test a real pointer path before the animation fixture opens the panel by code.
+      const {x,y,target} = await evaluate(`(() => {
+        const r = pill.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        return {x, y, target:document.elementFromPoint(x,y)?.closest('button')?.id};
+      })()`);
+      assert.equal(target, 'compact', dpi + '% startup capsule must receive clicks');
+      const pointer = (type, options = {}) => call('Input.dispatchMouseEvent', {type,x,y,...options});
+      await pointer('mouseMoved');
+      await pointer('mousePressed', {button:'left', buttons:1, clickCount:1});
+      await pointer('mouseReleased', {button:'left', clickCount:1});
+      await pause(450);
+      assert.equal(await evaluate("pill.dataset.mode === 'open' && document.activeElement === byId('question')"),
+        true, dpi + '% clicking the capsule should focus the message field');
+      await call('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape'});
+      await call('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape'});
+      await pause(650);
+      assert.equal(await evaluate('pill.dataset.mode'), 'idle', 'Esc should stay collapsed under the pointer');
+      await pointer('mouseMoved', {x:5,y:5});
+      await pointer('mouseMoved');
+      await pause(700);
+      assert.equal(await evaluate('pill.dataset.preview'), 'ready', 'Hover should show the quiet preview');
+      await capture(dpi + '-preview', await evaluate('edgeFixture.region()'), scale, true);
+      await pointer('mouseMoved', {x:5,y:5});
+      await pause(850);
+      assert.equal(await evaluate('pill.dataset.mode'), 'idle', 'Leaving the preview should collapse it');
       for (let i = 0; i < cycles; i++) {
         // Sweep throughout the motion instead of always cropping at its midpoint.
         const fraction = .04 + .92 * i / (cycles - 1);

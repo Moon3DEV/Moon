@@ -10,23 +10,40 @@
   --moon-muted: #9eacc6;
 }
 
-/* A fine star field keeps the Moon identity present without crowding controls. */
+/* Match the Midnight capsule. Paint stays inside the native rounded region. */
+#pill-surface {
+  background:
+    radial-gradient(ellipse at 50% 125%, #21489788, transparent 37%) padding-box,
+    linear-gradient(175deg, #080e1c, #02040b 65%, #050a19) padding-box,
+    linear-gradient(165deg, #5c7eaf, var(--shell-rim) 55%, #619aff) border-box;
+  box-shadow: inset 0 -7px 18px -14px #5894ff;
+}
 #pill-surface::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 8% 27%, #d7e5ff78 0 1px, transparent 1.5px),
-    radial-gradient(circle at 21% 76%, #a9c5ff62 0 1px, transparent 1.5px),
-    radial-gradient(circle at 77% 18%, #d7e5ff69 0 1px, transparent 1.5px),
-    radial-gradient(circle at 91% 68%, #a9c5ff52 0 1px, transparent 1.5px),
-    radial-gradient(ellipse at 42% -50%, #4269ad2e, transparent 73%);
-  pointer-events: none;
+  inset: auto 8% 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #5499ff99, transparent);
 }
-
 #expanded > header { position: relative; z-index: 1; }
-#expanded > header .identity { color: #dce8ff; letter-spacing: .025em; }
-#expanded > header .identity .moon-mark { color: #b7ceff; }
+#expanded #tools-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-weight: 580;
+  color: #b7c8e3;
+  background: transparent;
+  border-radius: 9px;
+}
+#expanded #tools-toggle > svg { width: 15px; height: 15px; }
+#expanded #tools-toggle:is(:hover, [aria-expanded=true]) { color: #ecf4ff; background: #18243a; }
+#expanded:not(:has(#tools-toggle[aria-expanded=true])) > #tools-tabs { display: none !important; }
+#expanded .window-actions #close { border-radius: 50%; border: 1px solid #809ec440; background: #92beff0c; }
+#expanded .window-actions #close:hover { background: #92beff29; }
+#expanded #frame-title { margin-right: 6px; }
+svg.definitions { display: block !important; position: absolute; width: 0; height: 0; pointer-events: none; }
 #expanded > header .window-actions button { border-radius: 10px; }
 #settings[open], #memory-dialog[open], #games-dialog[open] {
   border-color: #536b9652;
@@ -37,7 +54,117 @@
 #expanded > header #games-shortcut { color: #a9c2ee; }
 #expanded > header #games-shortcut:hover { color: #edf4ff; background: #192945; }
 
-/* Compact, scrollable tabs show every built-in panel, including Wordle. */
+#pill[data-mode=idle]:not([data-job]) #compact {
+  justify-content: space-between;
+  padding: 0 17px 0 7px;
+  gap: 12px;
+}
+#compact-name {
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#compact #clock { color: #b3c5e1; letter-spacing: 0; flex: none; }
+#compact .mini-signal { width: 21px; height: 16px; flex: none; stroke: #7ab6ff; stroke-width: 2.4; }
+#pill:is([data-job], [data-listening]) .mini-signal,
+#pill[data-job] #compact-name { display: none; }
+#pill[data-activity]:not([data-job]) #compact { padding-right: 82px; }
+#pill #compact > .moon-mark {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 0 7px #3975ff45);
+  pointer-events: none;
+}
+#pill #sophia-core > .moon-mark { position: absolute; inset: 0; width: 100%; height: 100%; }
+#midnight-eyes { transform-origin: 68px 61px; filter: drop-shadow(0 0 4px #64b7ff); }
+#midnight-flare { transform-origin: 100px 18px; }
+body[data-motion-level=full]:not([data-page-hidden]) #midnight-eyes { animation: midnight-blink 4.4s ease-in-out infinite; }
+body[data-motion-level=full]:not([data-page-hidden]) #midnight-flare { animation: midnight-glint 2.5s ease-in-out infinite; }
+@keyframes midnight-blink {
+  0%, 90%, 94%, 100% { transform: scaleY(1); }
+  92% { transform: scaleY(.08); }
+}
+@keyframes midnight-glint { 50% { transform: scale(.65); opacity: .7; } }
+
+/* The hover and hands-free view has no toolbar or text input. */
+#midnight-shell, #midnight-preview { display: none; }
+#pill[data-preview] {
+  --pill-width: min(534px, calc(100vw - 12px));
+  --pill-height: 196px;
+  --pill-radius: 40px;
+}
+#pill[data-preview] #pill-surface {
+  border: none;
+  background: radial-gradient(ellipse at 50% 70%, #2762d529, transparent 56%);
+  box-shadow: none;
+}
+#pill[data-preview] #expanded, #pill[data-preview] #pill-surface::before, #pill[data-preview] #pill-surface::after { display: none; }
+#pill[data-preview] #midnight-shell {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+}
+#pill[data-preview] #midnight-preview {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: min(530px, calc(100vw - 18px));
+  height: 192px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 32px;
+  animation: moon-copy-in 155ms ease-out 68ms both;
+}
+#preview-main {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 6% 20px 5%;
+  gap: 4%;
+  background: none;
+}
+body:not([data-motion-level=full]) #pill[data-preview] #midnight-preview { animation: none; }
+#preview-main .moon-face { width: 33%; height: auto; aspect-ratio: 1; }
+#preview-main .moon-copy { flex: 1; }
+#preview-main .moon-greeting-name { font-size: 11px; }
+#preview-title {
+  display: block;
+  margin: 7px 0 5px;
+  font-size: clamp(20px, 5vw, 28px);
+  font-weight: 540;
+  line-height: 1.22;
+  letter-spacing: -.9px;
+  color: #f6f9ff;
+}
+#preview-signal { display: block; width: 100%; height: 35px; }
+#preview-close {
+  margin-bottom: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #aacfff25;
+  background: #95b9fd0e;
+  color: #aac2e4;
+}
+#preview-close:hover { background: #95b9fd25; color: white; }
+#preview-close svg { width: 19px; height: 19px; }
+body[data-motion-level=full]:not([data-page-hidden]) #pill[data-preview] .moon-face {
+  animation: midnight-float 3.2s ease-in-out infinite;
+}
+
+/* All tabs fit the grid without scrolling the shell. */
 #expanded > nav[role=tablist] {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -93,51 +220,85 @@
     linear-gradient(152deg, #101a2c, #080e1a 82%);
   box-shadow: inset 0 1px #dceaff0a;
 }
-#expanded > #p-ask { padding: 8px 10px 9px; }
 #expanded > #p-chess { align-items: center; }
 #expanded > #p-calculator { align-items: stretch; }
 
-/* The approved Sophie face: a clean blue-white moon, bright eyes, and stars. */
+/* The welcome panel shares the same moon and star artwork as the resting capsule. */
+#expanded > #p-ask {
+  padding: 0 4px 3px;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
 #pill:not([data-conversation]) #p-ask #transcript {
-  display: grid !important;
-  flex: 1 1 0;
-  min-height: 142px;
+  display: block !important;
+  flex: none;
   max-height: none;
-  place-items: center;
-  overflow: hidden;
+  padding: 0;
+  overflow: clip;
 }
 #pill:not([data-conversation]) #p-ask #greeting {
   display: flex !important;
-  width: 100%;
-  height: 100%;
-  min-height: 142px;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  text-align: center;
+  gap: 18px;
+  padding: 4px 12px 10px;
 }
 #pill[data-conversation] #p-ask #greeting { display: none !important; }
-.moon-greeting-art { position: relative; display: grid; width: 158px; height: 138px; place-items: center; flex: none; }
-.moon-face { width: 146px; height: 146px; overflow: visible; filter: drop-shadow(0 8px 15px #0206179c); }
-.moon-aura { animation: moon-aura 4.8s ease-in-out infinite; }
-.moon-disc { stroke: #d9e7ffb5; stroke-width: 1.2; }
-.moon-disc-shade { transform-origin: 50% 50%; }
-.moon-brow { fill: none; stroke: #283c63; stroke-width: 2.2; stroke-linecap: round; opacity: .8; }
-.moon-eyes, .moon-eye-shine { transform-box: fill-box; transform-origin: center; animation: moon-blink 7.2s ease-in-out infinite; }
-.moon-eyes { fill: #101a32; }
-.moon-eye-shine { fill: #f7faff; opacity: .9; }
-.moon-smile { fill: none; stroke: #405982; stroke-width: 2.5; stroke-linecap: round; }
-.moon-star { position: absolute; z-index: 1; color: #c8dcff; text-shadow: 0 0 11px #8db4ffb5; line-height: 1; }
-.star-one { top: 17px; left: 19px; font-size: 17px; animation: moon-twinkle 3s ease-in-out infinite; }
-.star-two { top: 4px; right: 20px; font-size: 20px; animation: moon-twinkle 3.8s ease-in-out -1s infinite; }
-.star-three { right: 9px; bottom: 23px; font-size: 12px; animation: moon-twinkle 3.3s ease-in-out -1.6s infinite; }
-.star-four { left: 22px; bottom: 31px; font-size: 25px; opacity: .7; }
-.moon-greeting-name { margin-top: 0; color: #e7efff; font-size: 15px; font-weight: 680; letter-spacing: .02em; }
-#greeting .intro { margin: 2px 0 0; color: #9cacc8; font-size: 12px; }
-@keyframes moon-blink { 0%, 42%, 46%, 100% { transform: scaleY(1); } 44% { transform: scaleY(.1); } }
-@keyframes moon-twinkle { 0%, 100% { opacity: .45; transform: scale(.82) rotate(-8deg); } 50% { opacity: 1; transform: scale(1.12) rotate(8deg); } }
-@keyframes moon-aura { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+.moon-face {
+  flex: none;
+  width: min(105px, 23vw);
+  height: min(102px, 23vw);
+  stroke: none;
+  filter: drop-shadow(0 0 14px #417aff40);
+}
+.moon-copy { width: 212px; min-width: 0; }
+.moon-greeting-name {
+  display: block;
+  font-size: 10px;
+  line-height: 16px;
+  letter-spacing: 2.1px;
+  font-weight: 650;
+  text-transform: uppercase;
+  color: #9cbeff;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.moon-greeting-name::before {
+  content: '';
+  display: inline-block;
+  margin: 0 8px 1px 3px;
+  width: 6px;
+  height: 6px;
+  background: #8acbff;
+  box-shadow: 0 0 9px #579aff;
+  border-radius: 50%;
+}
+#greeting .intro { margin: 4px 0 8px; color: #f6f9ff; font-size: clamp(17px, 5vw, 22px); line-height: 1.24; font-weight: 560; letter-spacing: -.5px; }
+.moon-signal { display: flex; align-items: center; height: 24px; gap: 3px; }
+.moon-signal i {
+  height: var(--amplitude);
+  flex: 1;
+  max-width: 3px;
+  background: #66a6ff;
+  border-radius: 4px;
+}
+.moon-signal i:nth-child(3n) { background: #9cd6ff; }
+#pill[data-mode=open][data-page=ask]:not([data-conversation]) .moon-face { transition: scale .28s, rotate .28s; }
+body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open][data-page=ask]:not([data-conversation]) .moon-face {
+  animation: midnight-float 4s ease-in-out infinite;
+}
+body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open][data-page=ask]:not([data-conversation]) .moon-signal i {
+  animation: midnight-pulse 1.7s ease-in-out var(--delay) infinite;
+}
+@keyframes midnight-float { 50% { transform: translateY(-2px) rotate(2deg); } }
+@keyframes midnight-pulse { 50% { transform: scaleY(.38); opacity: .72; } }
+#pill[data-listening] .moon-face { rotate: 4deg; }
+#pill:has(#sophia-core[data-state=thinking]) .moon-face { rotate: -10deg; }
+#pill:has(#sophia-core[data-state=working]) .moon-face { scale: .82; }
+#p-ask #chat-form { background: #0c1525c9; border-color: #37537999; }
+#p-ask #chat-form:has(#question:focus-visible) { border-color: #6289c5; }
 
 /* Music, timer, notes, calculator, and chat share the same blue accents. */
 #p-music .record { border-color: #6d8fca66; box-shadow: inset 0 1px #eff5ff2c, 0 0 18px #3c65ae20; }
@@ -224,24 +385,8 @@
   --frame-shell: radial-gradient(ellipse at 22% 0, #35548445, transparent 58%), linear-gradient(155deg, #111d33, #070c18 78%);
 }
 
-@media (max-height: 510px) {
-  .moon-greeting-art { width: 124px; height: 104px; }
-  .moon-face { width: 112px; height: 112px; }
-  .moon-star.star-one { top: 10px; left: 10px; }
-  .moon-star.star-two { top: 0; right: 11px; }
-  #pill:not([data-conversation]) #p-ask #transcript,
-  #pill:not([data-conversation]) #p-ask #greeting { min-height: 112px; }
-}
-
 @media (max-width: 390px) {
   #expanded > nav[role=tablist] { gap: 2px; padding: 3px; }
   #expanded > nav[role=tablist] > [role=tab] { gap: 4px; padding-inline: 3px; font-size: 9px; }
   #expanded > nav[role=tablist] > [role=tab] svg { width: 12px; height: 12px; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .moon-aura, .moon-eyes, .moon-eye-shine, .moon-star { animation: none !important; }
-}
-body[data-motion-level=reduced] :is(.moon-aura, .moon-eyes, .moon-eye-shine, .moon-star),
-body[data-motion-level=off] :is(.moon-aura, .moon-eyes, .moon-eye-shine, .moon-star) { animation: none !important; }
-body[data-page-hidden] :is(.moon-aura, .moon-eyes, .moon-eye-shine, .moon-star) { animation-play-state: paused; }

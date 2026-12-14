@@ -14,7 +14,20 @@
 <body>
   <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="crescent" viewBox="0 0 24 24"><path d="M20.8 13.3A8.7 8.7 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="moon-face-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><ellipse cx="8.5" cy="11" rx=".9" ry="1.35" fill="#0a1429" stroke="none"/><ellipse cx="15.5" cy="11" rx=".9" ry="1.35" fill="#0a1429" stroke="none"/><path d="M9.3 15q2.7 2.3 5.4 0" fill="none" stroke="#0a1429" stroke-width="1.2"/></symbol>
+    <defs>
+      <radialGradient id="midnight-orb" cx=".67" cy=".35" r=".7"><stop stop-color="#163469"/><stop offset=".54" stop-color="#081d43"/><stop offset=".9" stop-color="#020b21"/><stop offset="1" stop-color="#3166c2"/></radialGradient>
+      <linearGradient id="midnight-ice" x1=".2" y1=".14" x2=".84" y2="1"><stop stop-color="#a7cdff"/><stop offset=".26" stop-color="#f8fcff"/><stop offset=".59" stop-color="#cadfff"/><stop offset=".87" stop-color="#76aaff"/><stop offset="1" stop-color="#487ef2"/></linearGradient>
+      <linearGradient id="midnight-moonEdge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f1fbff"/><stop offset=".66" stop-color="#4075dc"/><stop offset="1" stop-color="#78a8ff"/></linearGradient>
+      <path id="midnight-star" d="M0 -9 Q.8 -1 7 0 Q.8 1 0 9 Q-.8 1 -7 0 Q-.8 -1 0 -9" fill="#cbeaff"/>
+    </defs>
+    <symbol id="moon-face-mark" viewBox="0 4 120 114" stroke="none">
+      <circle cx="59" cy="61" r="48.5" fill="url(#midnight-orb)" stroke="url(#midnight-moonEdge)" stroke-width="1.1"/>
+      <path d="M56 12.5C30 14 10 35 10 61A49 49 0 0 0 103 82.4Q104 80 101 82C93 89 83 92 72 92C48 92 29 74 29 50C29 33 40 20 56 13.8Q60 12.3 56 12.5Z" fill="url(#midnight-ice)" stroke="#d4e6ff" stroke-width=".6"/>
+      <g id="midnight-eyes" fill="#ddf5ff">
+        <rect x="51" y="51" width="8" height="19" rx="4"/><rect x="77" y="51" width="8" height="19" rx="4"/>
+      </g>
+      <use href="#midnight-star" x="100" y="18" id="midnight-flare"/><use href="#midnight-star" transform="translate(112 33) scale(.43)"/><use href="#midnight-star" transform="translate(9 96) scale(.52)"/>
+    </symbol>
     <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></symbol>
     <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.4"/><path d="M12 10v4l3 1.4M10 2.5h4M12 3v3"/></symbol>
     <symbol id="notes" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h5"/></symbol>
@@ -32,17 +45,57 @@
     <symbol id="wordle" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5"/><path d="M17 14v7m-3.5-3.5h7"/></symbol>
   </svg>
   <main id="pill" data-mode="idle" aria-label="{name} desktop companion">
-    <div id="pill-surface" aria-hidden="true"></div>
+    <div id="pill-surface" aria-hidden="true">
+      <svg id="midnight-shell" viewBox="0 0 532 194" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="midnight-glass" x2="0" y2="1">
+            <stop stop-color="#070d1b"/><stop offset=".34" stop-color="#02040a"/>
+            <stop offset=".72" stop-color="#030715"/><stop offset="1" stop-color="#0b2254"/>
+          </linearGradient>
+          <radialGradient id="midnight-water" cx=".49" cy="1.22" r=".59">
+            <stop stop-color="#387cff" stop-opacity=".85"/><stop offset=".43" stop-color="#1b4cbe" stop-opacity=".35"/>
+            <stop offset="1" stop-color="#060b17" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="midnight-edge" x2=".15" y2="1">
+            <stop stop-color="#87afff" stop-opacity=".6"/><stop offset=".29" stop-color="#53698c" stop-opacity=".28"/>
+            <stop offset=".73" stop-color="#7090d3" stop-opacity=".35"/><stop offset="1" stop-color="#719fff"/>
+          </linearGradient>
+        </defs>
+        <defs><path id="midnight-ripple"/></defs>
+        <use href="#midnight-ripple" fill="url(#midnight-glass)"/>
+        <use href="#midnight-ripple" fill="url(#midnight-water)" stroke="url(#midnight-edge)" stroke-width="1.1"/>
+      </svg>
+    </div>
     <div id="pill-content">
-    <div id="sophia-core" class="sophia-core" data-state="idle" aria-hidden="true"><i class="core-halo"></i><i class="core-body"></i><i class="core-orbit"></i><i class="core-sweep"></i></div>
-    <button id="compact" class="layer" aria-label="Open {name}"><svg class="moon-mark"><use href="#moon-face-mark"/></svg><span class="divider"></span><span id="voice-meter" role="img" aria-label="Microphone listening"><i></i><i></i><i></i><i></i><i></i></span><span id="clock"></span></button>
+    <div id="sophia-core" class="sophia-core" data-state="idle" aria-hidden="true"><i class="core-halo"></i><svg class="moon-mark"><use href="#moon-face-mark"/></svg><i class="core-orbit"></i><i class="core-sweep"></i></div>
+    <button id="compact" class="layer" aria-label="Open {name}">
+      <svg class="moon-mark" aria-hidden="true"><use href="#moon-face-mark"/></svg>
+      <span id="compact-name">{name}</span><span id="clock"></span>
+      <svg class="mini-signal" viewBox="0 0 22 16" aria-hidden="true"><path d="M2 5v6m4.5-5v4M11 4v8m4.5-7v6M20 6v4"/></svg>
+      <span id="voice-meter" role="img" aria-label="Microphone listening"><i></i><i></i><i></i><i></i><i></i></span>
+    </button>
     <button type="button" id="compact-cancel" aria-label="Stop current activity"><svg aria-hidden="true"><use href="#stop"/></svg><span>Stop</span></button>
     <div id="toast" class="layer" role="status" aria-live="polite" inert><span class="toast-badge"><svg><use href="#timer"/></svg></span><span class="toast-copy"><strong id="alert-title"></strong><small id="alert-detail"></small></span><span class="toast-actions"><button type="button" id="toast-open">Open</button><button type="button" id="toast-snooze">Snooze</button><button type="button" id="toast-mute">Turn off</button></span></div>
+    <div id="midnight-preview" inert>
+      <button id="preview-main" type="button">
+        <svg class="moon-face" aria-hidden="true"><use href="#moon-face-mark"/></svg>
+        <span class="moon-copy">
+          <strong class="moon-greeting-name">{name}</strong>
+          <span id="preview-title">Ready</span>
+          <canvas id="preview-signal" width="480" height="70" aria-hidden="true"></canvas>
+        </span>
+      </button>
+      <button id="preview-close" type="button" aria-label="Collapse"><svg aria-hidden="true"><use href="#down"/></svg></button>
+    </div>
     <div id="expanded" class="layer" inert>
-      <header><span class="identity"><svg class="moon-mark"><use href="#moon-face-mark"/></svg>{name}</span>
+      <header>
+        <button type="button" id="tools-toggle" aria-expanded="false" aria-controls="tools-tabs" title="Show or hide tools">
+          <svg aria-hidden="true" viewBox="0 0 20 20"><rect x="2" y="2" width="6" height="6" rx="1.5"/><rect x="12" y="2" width="6" height="6" rx="1.5"/><rect x="2" y="12" width="6" height="6" rx="1.5"/><rect x="12" y="12" width="6" height="6" rx="1.5"/></svg>
+          Tools
+        </button>
         <div class="window-actions"><button type="button" class="activity-shortcut" id="timer-shortcut" aria-label="Open running timer" hidden></button><button type="button" class="activity-shortcut" id="music-shortcut" aria-label="Open Music" title="Open Music" hidden><svg aria-hidden="true"><use href="#music"/></svg></button><button type="button" id="games-shortcut" aria-label="Open local games" title="Games"><svg aria-hidden="true"><use href="#games"/></svg></button><button id="close" title="Collapse {name} (Esc)" aria-label="Collapse {name}"><svg><use href="#down"/></svg></button><button id="quit" title="Quit {name}" aria-label="Quit {name}"><svg><use href="#power"/></svg></button></div>
       </header>
-      <nav role="tablist" aria-label="{name} tools">
+      <nav id="tools-tabs" role="tablist" aria-label="{name} tools">
         <button role="tab" id="t-music" aria-controls="p-music" aria-selected="true"><svg><use href="#music"/></svg>Music</button>
         <button role="tab" id="t-timer" aria-controls="p-timer" aria-selected="false" tabindex="-1"><svg><use href="#timer"/></svg>Timer</button>
         <button role="tab" id="t-notes" aria-controls="p-notes" aria-selected="false" tabindex="-1"><svg><use href="#notes"/></svg>Notes</button>
@@ -64,11 +117,20 @@
         <p id="notes-empty">Notes stay here until you quit {name}.</p><ul id="note-list" aria-label="Session notes"></ul>
       </section>
       <section role="tabpanel" id="p-ask" aria-labelledby="t-ask" hidden>
-        <div id="core-wrap" hidden><span id="presence-dot" aria-hidden="true"></span><small id="core-caption" role="status"></small></div><button type="button" id="avatar" aria-label="Turn {name}’s avatar" title="Turn {name}"><span></span></button><div id="transcript" aria-live="polite"><div id="greeting" class="moon-greeting"><div class="moon-greeting-art" aria-hidden="true"><span class="moon-star star-one">✦</span><span class="moon-star star-two">✧</span><span class="moon-star star-three">✦</span><span class="moon-star star-four">·</span><svg class="moon-face" viewBox="0 0 220 220" focusable="false"><defs><radialGradient id="moon-face-light" cx="33%" cy="26%" r="78%"><stop offset="0" stop-color="#f2f7ff"/><stop offset=".48" stop-color="#c9d9f6"/><stop offset="1" stop-color="#7894c6"/></radialGradient><linearGradient id="moon-face-shade" x1=".15" y1=".12" x2=".84" y2=".9"><stop stop-color="#dce8ff" stop-opacity=".04"/><stop offset="1" stop-color="#536f9f" stop-opacity=".46"/></linearGradient><radialGradient id="moon-face-halo"><stop stop-color="#79a9ff" stop-opacity=".2"/><stop offset="1" stop-color="#79a9ff" stop-opacity="0"/></radialGradient></defs><circle class="moon-aura" cx="110" cy="110" r="105" fill="url(#moon-face-halo)"/><circle class="moon-disc" cx="110" cy="108" r="73" fill="url(#moon-face-light)"/><path class="moon-disc-shade" d="M143 43c30 17 45 53 34 85-12 36-49 57-84 47 28-8 48-33 48-64 0-27-15-51-38-63 13-4 27-6 40-5Z" fill="url(#moon-face-shade)"/><path class="moon-brow" d="M77 91q8-5 16 0m35 0q8-5 16 0"/><g class="moon-eyes"><ellipse cx="85" cy="108" rx="5.4" ry="8.5"/><ellipse cx="139" cy="108" rx="5.4" ry="8.5"/></g><g class="moon-eye-shine"><circle cx="87" cy="105" r="1.7"/><circle cx="141" cy="105" r="1.7"/></g><path class="moon-smile" d="M101 132q9 8 18 0"/></svg></div><strong class="moon-greeting-name">Sophie</strong><p class="intro" id="personality"></p></div></div>
+        <div id="core-wrap" hidden><span id="presence-dot" aria-hidden="true"></span><small id="core-caption" role="status"></small></div><button type="button" id="avatar" aria-label="Turn {name}’s avatar" title="Turn {name}"><span></span></button><div id="transcript" aria-live="polite">
+          <div id="greeting" class="moon-greeting">
+            <svg class="moon-face" aria-hidden="true"><use href="#moon-face-mark"/></svg>
+            <div class="moon-copy">
+              <strong class="moon-greeting-name">{name}</strong>
+              <p class="intro" id="personality"></p>
+              <div class="moon-signal" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
         <form id="chat-form"><button type="button" id="capture" title="Attach a primary-screen snapshot" aria-label="Attach screen"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8"/></svg></button><textarea rows="1" id="question" placeholder="Message {name}…" maxlength="1800" aria-label="Message {name}"></textarea><button type="button" id="mic" aria-label="Start hands-free conversation" title="Start hands-free conversation"></button><button id="send" type="submit">Send</button></form>
         <button hidden id="screen-preview" title="Remove screen attachment"><img alt="Attached screen preview"> Remove</button><div class="chat-meta"><span id="status" role="status">On-device basics</span></div>
       </section>
-      <section role="tabpanel" id="p-chess" hidden><div class="chess-tools"><button id="chess-play" aria-pressed="true">Play</button><button id="chess-puzzles" aria-pressed="false">Puzzles</button><button id="chess-undo" title="Take back your last move">Undo</button><select id="mate-depth" aria-label="Puzzle difficulty" hidden><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div><div id="chessboard"></div><div id="chess-footer"><span id="chess-status"></span><button id="reset-chess">New game</button></div></section>
+      <section role="tabpanel" id="p-chess" aria-labelledby="t-chess" hidden><div class="chess-tools"><button id="chess-play" aria-pressed="true">Play</button><button id="chess-puzzles" aria-pressed="false">Puzzles</button><button id="chess-undo" title="Take back your last move">Undo</button><select id="mate-depth" aria-label="Puzzle difficulty" hidden><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div><div id="chessboard"></div><div id="chess-footer"><span id="chess-status"></span><button id="reset-chess">New game</button></div></section>
       <section role="tabpanel" id="p-calculator" aria-labelledby="t-calculator" hidden><form id="calc-form"><input id="expression" aria-label="Arithmetic expression" placeholder="(12 + 8) × 3" maxlength="160"><button>Calculate</button></form><output id="calc-result" aria-live="polite"></output><svg id="math-graph" role="img" style="display:none"></svg><div id="calc-keys" aria-label="Calculator keypad"></div></section>
     </div>
     </div>

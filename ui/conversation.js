@@ -5,9 +5,8 @@ const nickname=byId('display-name'),motion=byId('movement'),inputDevice=byId('in
 const preference=byId('remember-fact');
 function applyIdentity(){
   const name=assistantName();
-  const greetingName=document.querySelector('.moon-greeting-name');if(greetingName)greetingName.textContent=name;
-  const label=[...identity.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);
-  if(label)label.textContent=name;
+  for(const label of document.querySelectorAll('.moon-greeting-name'))label.textContent=name;
+  byId('compact-name').textContent=name;
   question.placeholder='Message '+name+'…';question.setAttribute('aria-label',question.placeholder);
   byId('quit').textContent='Quit '+name;nickname.value=name;
   pill.setAttribute('aria-label',name+' desktop companion');
@@ -32,7 +31,7 @@ async function loadInputs(){
 dropdown(inputDevice);inputDevice.onchange=()=>{localStorage.setItem('mic-name',inputDevice.selectedOptions[0].text);if(listening)stopListening();};
 dialog.addEventListener('toggle',()=>{if(dialog.open)loadInputs();});loadInputs();
 
-let listening=false,listenEpoch=0,starting=false;
+let listening=false,microphoneReady=false,listenEpoch=0,starting=false;
 const delayVoice=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const meterBars=[...byId('voice-meter').children];
 let meterHistory=[0,0,0,0,0];
@@ -44,7 +43,9 @@ function updateMeter(level){
 }
 function indicate(on){
   updateMeter(0);
+  microphoneReady=false;
   listening=on;pill.toggleAttribute('data-listening',on);
+  if(!on && pill.dataset.preview==='voice') mode('open');
   window.setSophiaCoreState?.(on?'listening':'idle',on?'Listening · speak naturally':'Ready when you are');
   micButton.setAttribute('aria-pressed',String(on));micButton.title=on?'Stop listening':'Start hands-free conversation';
   micButton.setAttribute('aria-label',micButton.title);
@@ -60,8 +61,17 @@ async function speechPacket(packet,epoch){
   if(epoch!==listenEpoch||!listening)return;
   if('level' in packet){updateMeter(packet.level);return;}
   if(packet.ended){indicate(false);statusText('Microphone disconnected. Check the selected Windows input.');return;}
-  if(packet.ready){statusText(packet.engine?'Listening · '+packet.engine:'Listening…');return;}
-  if(packet.unclear){statusText('That was unclear. Say it once more.');return;}
+  if(packet.ready){
+    microphoneReady=true;
+    statusText(packet.engine?'Listening · '+packet.engine:'Listening…');
+    if(pill.dataset.mode==='open' && selected==='ask' && !pill.hasAttribute('data-preview'))showMidnight(true);
+    return;
+  }
+  if(packet.unclear){
+    if(pill.dataset.preview==='voice')mode('open');
+    statusText('That was unclear. Say it once more.');
+    return;
+  }
   if('partial' in packet){statusText(packet.partial||'Listening…');return;}
   if(!packet.text)return;
   try{
