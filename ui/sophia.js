@@ -127,7 +127,7 @@ async function consent(kind,detail){
   if(kind==='Claude API'){byId('prompt').textContent='Send to Claude?';byId('detail').textContent='Anthropic will receive this message and recent turns from this conversation. API usage is billed to your key.';if(window.sophiaScreenShare?.active()&&!screenImage)byId('detail').textContent+=' One fresh snapshot of your primary screen will be included because screen watching is on.'}
   if(kind==='ChatGPT'){
     byId('prompt').textContent='Send to ChatGPT?';
-    byId('detail').textContent='OpenAI receives this request and relevant recent context. Uses your ChatGPT plan or credits.'+(screenImage?' Includes the captured screen image.':'');
+    byId('detail').textContent='OpenAI receives this request and relevant recent context. Uses your ChatGPT plan or credits.'+(screenImage||window.sophiaScreenShare?.active()?' Includes a screen image.':'');
   }
   if(fileAttachment && ['ChatGPT','Claude API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
   if(kind==='Claude API'&&screenImage)byId('detail').textContent+=' This request includes the attached screen image.';
@@ -170,7 +170,7 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   if(model&&(!await consent(permission)||my!==sequence))return;
   field.value='';turn('user',q);statusText(cloud?permission+' is replying…':model?'Thinking locally…':'On-device basics');
   const content=fileAttachment?.text?q+'\n\nAttached file '+fileAttachment.name+' (quoted content):\n'+fileAttachment.text:q;
-  const sharedSnapshot=cloud&&!chatgpt&&!screenImage&&window.sophiaScreenShare?.active()?await window.sophiaScreenShare.captureForQuestion():'';
+  const sharedSnapshot=cloud&&!screenImage&&window.sophiaScreenShare?.active()?await window.sophiaScreenShare.captureForQuestion(permission):'';
   if(my!==sequence)return;
   const messages=[{role:'user',content}];
   if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');

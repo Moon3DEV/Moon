@@ -1,6 +1,7 @@
 const {readFileSync}=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const els={},storage=new Map([['agent-dry','true'],['agent-dry-setting-version','1']]),box={byId:id=>els[id]??={},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},setTimeout,clearTimeout,document:{},window:{addEventListener(){}},console,URL};vm.createContext(box);
 vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/context.js'),'utf8'),box);
+vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/chatgpt.js'),'utf8'),box);
 vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/agent.js'),'utf8'),box);
 assert.equal(els['agent-dry'].checked,false,'A stale preview-only preference is cleared once on upgrade.');
 assert.equal(storage.get('agent-dry-setting-version'),'2');
@@ -16,7 +17,7 @@ async function playlistWindowFixture(staleWindow=false){
  box.rememberTarget(token,'YouTube Music',true,true);
  Object.assign(box,{
   working:{playbook:'youtube-music'},jobId:19,jobLabel:{},jobDetail:{},assistantName:()=>'Sophie',requestBody:s=>s,
-  itemIntent:()=>({verb:'play',phrase:'the Ferry playlist'}),isClaude:()=>true,claudeModel:{value:'fixture'},
+  itemIntent:()=>({verb:'play',phrase:'the Ferry playlist'}),isClaude:()=>true,provider:{value:'claude'},claudeModel:{value:'fixture'},
   showWork(){},statusText(){},observeMemory(){},screenResolverIO:(scope,binding)=>({scope,binding}),
   resolveScreenItem:async(req,io)=>{
    assert.equal(req.phrase,'the Ferry playlist');

@@ -30,7 +30,7 @@ async function fixture(scenario) {
     openFrame(name,focus){openedFrames.push({name,focus});box.pill.dataset.mode='open';box.pill.dataset.page=name;},
     busy(on){window.sophiaBusy = on; busy.push(on);}, statusText(text){statuses.push(text);},
     turn(role, text){replies.push({role,text});}, assistantName: () => 'Sophie', providerName: () => 'Fixture',
-    isClaude: () => true, claudeModel: {value:'fixture'}, consent: async () => true,
+    isClaude: () => true, provider:{value:'claude'},claudeModel: {value:'fixture'}, consent: async () => true,
     confirmBox: {open:false}, storeWorking(){}, observeMemory(){}, entity(){}, recordAction(){},
     checkpoint(goal, steps, next){working.plan={goal,steps,next,inFlight:false};},
     readMemory: (key, fallback) => JSON.parse(storage.get(key) ?? 'null') ?? fallback,
@@ -90,7 +90,7 @@ async function fixture(scenario) {
   }
   box.native = invoke;
   vm.createContext(box);
-  for (const file of ['jobs','context','screen-items','agent']) {
+  for (const file of ['chatgpt','jobs','context','screen-items','agent']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui',file+'.js'),'utf8'),box,{filename:file+'.js'});
   }
   box.rememberTarget(original,'YouTube',true,true);

@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const context=vm.createContext({requestBody:s=>s.replace(/^(?:can you |please )/i,'').replace(/[?.!]$/,''),console,URL,setTimeout,Date,Map,Set});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/chatgpt.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/screen-items.js'),'utf8'),context);
 const report=[];
 function media(name,type,pos,help='',extra={}){const box=[20+pos%3*270,100+Math.floor(pos/3)*145,244,118];return {key:'node-'+pos,name,role:'Hyperlink',help,automation:type,box,thumbnailBox:[box[0],box[1],box[2],86],...extra};}
@@ -20,7 +21,7 @@ function fixture(app,rows,options={}){
  context.localStorage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)};
  const memoryApi={markAliasUsed(){},saveAlias(entry){const rows=JSON.parse(memory.get('sophia-glossary.v1')||'[]');const old=rows.find(x=>x.app===entry.app&&x.phrase===entry.phrase);if(old)Object.assign(old,entry);else rows.push(entry);memory.set('sophia-glossary.v1',JSON.stringify(rows));return true;}};
  Object.assign(context,{working,readMemory:(k,f)=>memory.has(k)?JSON.parse(memory.get(k)):f,short:(s,n)=>String(s||'').slice(0,n),rankFacts:()=>options.facts||[],
-   saveStep(label,detail){record.notes.push([label,detail]);},storeWorking(){},recordAction(){},entity(){},showControlState(){},turn(){},agentDry:{checked:false},claudeModel:{value:'offline'},
+   saveStep(label,detail){record.notes.push([label,detail]);},storeWorking(){},recordAction(){},entity(){},showControlState(){},turn(){},agentDry:{checked:false},isClaude:()=>true,provider:{value:'claude'},claudeModel:{value:'offline'},
    window:{sophiaMemory:memoryApi,__TAURI__:{core:{Channel:class{}}}},modelCall:(args,invoke)=>invoke('chat',args),agentPermission:async()=>true,sameVisualTarget:async()=>true});
  if(options.glossary)memory.set('sophia-glossary.v1',JSON.stringify(options.glossary));
  const boundWindow='window:22:'+id;
@@ -63,7 +64,7 @@ function fixture(app,rows,options={}){
      if(hit.name==='Next')return playback('Next track '+(state.stamp+1));
      if(hit.name==='Play')return playback(state.track);
      const item=(context.buildItems(state.rows,app)||[]).find(i=>i.key===hit.key);
-     return playback(hit.name.replace(/ by .+$/,''),item);
+     return playback(hit.name.replace(/ by .+$/,''),item||hit);
    }
    throw Error('Unexpected tool '+op);
  };
@@ -242,6 +243,77 @@ function fixture(app,rows,options={}){
  assert(!playLaufey.working.visualChoice,'An unrelated Mix must not force a choice when the exact title is visible.');
  assert.equal(playLaufey.record.searches.length,0,'A clear title already visible on the current page is played directly.');
  assert.equal(playLaufey.record.actions[0][1],'Too Little, Too Late by Laufey');
+
+ // Similar titles can tie on word overlap. Keep the actual title ahead of the
+ // compact inventory cutoff and never leave the page to resolve this tie.
+ const crowded=Array.from({length:26},(_,i)=>media(i===0?'Too Late Too Little (Official Audio)':'Other song '+i,'song',i,'Official Audio'));
+ const songTitle='Laufey \u2014 Too Little, Too Late (Official Music Video)';
+ const targetSong=media(songTitle,'video',26,'3:54',{link:'https://www.youtube.com/watch?v=target'});
+ const onPage=fixture('YouTube',[...crowded,targetSong],{browser:true,height:1600});
+ assert.match(await onPage.say('play the music too little too late'),/Playing/);
+ assert.deepEqual(onPage.record.actions,[['invoke',songTitle]]);
+ assert.equal(onPage.record.searches.length+onPage.record.ocr.length+onPage.state.imageCalls+onPage.record.selections.length,0);
+ assert(onPage.record.traces[0].items.length<=25,'The compact inventory size stays bounded.');
+
+ const otherVersion=media('JoJo - Too Little Too Late (Lyrics)','song',27,'3:41',{link:'https://www.youtube.com/watch?v=other'});
+ const versions=fixture('YouTube',[...crowded,targetSong,otherVersion],{browser:true,height:1600});
+ assert.match(await versions.say('play the song called Too Little Too Late'),/Pick one/);
+ assert.equal(versions.record.searches.length+versions.record.actions.length,0);
+ assert.deepEqual(Array.from(versions.working.visualChoice.items,i=>i.key),[targetSong.key,otherVersion.key]);
+ versions.working.screenChoice=versions.working.visualChoice.items[1];
+ assert.match(await versions.say('play the song called Too Little Too Late (selected visible item: '+otherVersion.name+')'),/Playing/);
+ assert.deepEqual(versions.record.actions,[['invoke',otherVersion.name]]);
+ const duplicate=fixture('YouTube',[targetSong,{...targetSong,key:'copy',box:[5,5,170,70],link:targetSong.link+'&t=10'}]);
+ assert.match(await duplicate.say('play Too Little Too Late'),/Playing/);
+ assert.equal(duplicate.record.actions.length,1);
+ const checkOnly=fixture('YouTube',[...crowded,targetSong],{browser:true,height:1600});
+ assert.match(await checkOnly.say('do you see the song Too Little Too Late on my screen?'),/Found .*Laufey/);
+ assert.equal(checkOnly.record.actions.length+checkOnly.record.searches.length,0);
+ const missingTitle=fixture('YouTube',[media('Other music','song',0)],{browser:true});
+ await missingTitle.say('play the song Too Little Too Late on my screen');
+ assert.equal(missingTitle.record.searches.length+missingTitle.record.actions.length,0,'A screen-specific request must stay on the page.');
+ const fromText=fixture('YouTube',[{role:'Text',name:songTitle,key:'plain-text',box:[50,490,300,30]}],{browser:true});
+ assert.match(await fromText.say('play the music too little too late'),/title.*playable/i);
+ assert.equal(fromText.record.searches.length+fromText.record.actions.length,0,'Plain text alone cannot authorize clicking a location.');
+
+ const textWithCard=fixture('YouTube',fromText.state.rows,{browser:true,visualItems:[
+   {title:songTitle,type:'song',box:[100,100,380,360],musicCue:true}
+ ]});
+ assert.match(await textWithCard.say('play the music too little too late'),/Playing/);
+ assert.equal(textWithCard.record.searches.length,0);
+ assert.deepEqual(textWithCard.record.actions,[['click-point',songTitle]]);
+ assert.equal(textWithCard.state.imageCalls,2,'A visual card is checked again before the click.');
+ const cachedOldUrl=fixture('YouTube',[targetSong],{browser:true,height:1600});
+ cachedOldUrl.memory.set('sophia-music-query-cache.v1',JSON.stringify([{app:'youtube',phrase:'music too little too late',
+   url:otherVersion.link,title:otherVersion.name,type:'song',savedAt:Date.now()}]));
+ assert.match(await cachedOldUrl.say('play the music too little too late'),/Playing/);
+ assert.deepEqual(cachedOldUrl.record.actions,[['invoke',songTitle]]);
+ assert.equal(cachedOldUrl.record.searches.length,0,'A saved URL cannot preempt the requested title on screen.');
+
+ const stale=fixture('YouTube',[targetSong,otherVersion],{browser:true,height:1600});
+ await stale.say('play the music Too Little Too Late');
+ stale.working.screenChoice=stale.working.visualChoice.items[0];
+ stale.state.rows=[{...targetSong,link:'https://www.youtube.com/watch?v=changed'}];stale.state.stamp++;
+ assert.match(await stale.say('play the music Too Little Too Late (selected visible item: '+songTitle+')'),/no longer visible/);
+ assert.equal(stale.record.actions.length+stale.record.searches.length,0,'A reused control with a different video is not the selected result.');
+ const newPage=fixture('YouTube',[],{browser:true,pages:{'plain-search':[...crowded,targetSong]},height:1600});
+ assert.match(await newPage.say('play the music too little too late'),/Playing/);
+ assert.equal(newPage.record.searches.length,1);
+ assert.deepEqual(newPage.record.actions,[['invoke',songTitle]]);
+ const refreshed=fixture('YouTube',[...crowded,targetSong],{browser:true,height:1600});
+ await refreshed.say('do you see the song Other Song 1?');
+ assert.match(await refreshed.say('play too little too late'),/Playing/);
+ assert.deepEqual(refreshed.record.actions,[['invoke',songTitle]],'The same cached page can be queried for a different title.');
+ const sameName=fixture('YouTube',[targetSong,{...targetSong,key:'another',box:[targetSong.box[0],targetSong.box[1]-120,244,118],link:otherVersion.link}]);
+ assert.match(await sameName.say('play too little too late'),/Pick one/);
+ assert.equal(sameName.record.actions.length,0);
+ assert.equal(new Set(sameName.working.visualChoice.names).size,2,'Distinct videos with the same title need distinguishable labels.');
+ const blocked=fixture('YouTube',[media(songTitle,'video',0,'Sponsored'),media(songTitle,'short',1,'Shorts'),otherVersion]);
+ assert.match(await blocked.say('play Too Little Too Late'),/Playing/);
+ assert.deepEqual(blocked.record.actions,[['invoke',otherVersion.name]]);
+ const doNotGuess=fixture('YouTube',[crowded[0]],{browser:true});
+ await doNotGuess.say('play the music Too Little Too Late on this page');
+ assert.equal(doNotGuess.record.actions.length+doNotGuess.record.searches.length,0,'Word overlap alone is insufficient for a visible named song.');
 
  const search=fixture('YouTube',[media('Winter piano','video',0)],{pages:{'plain-search':[media('Fairy Sleep Mix Playlist','playlist',0,'Playlist',{link:'https://www.youtube.com/playlist?list=PLfairy123'})]}});
  assert.match(await search.say('play the fairy playlist'),/Playing/);

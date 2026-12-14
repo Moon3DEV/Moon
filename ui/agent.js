@@ -475,9 +475,11 @@ async function runDesktopAgent(target,task,id,invoke=native){
   target=destination.target;
   if(agentDry.checked&&appIsDiscordDry(displayName,task))return runDiscordDry(task,id);
   if(typeof providerReady!=='undefined'){await providerReady;check();}
-  if(!isClaude()||!claudeModel.value.trim())throw Error('Choose a vision-capable Claude API model in AI & usage.');
+  const {permission,request:ai}=selectedAI();
+  if(!ai.cloud)throw Error('Select ChatGPT plan or Claude API in AI & usage.');
+  if(!ai.model)throw Error('Connect '+permission+' and choose a model with vision in AI & usage.');
   const access=await invoke('controls');check();
-  for(const kind of ['Manage windows','Screen snapshot','Claude API']){
+  for(const kind of ['Manage windows','Screen snapshot',permission]){
     if(access.level==='Lockdown'||!access.enabled.includes(kind))throw Error('Enable '+kind+' in Permissions.');
   }
   const app=displayName.toLowerCase(),scope={goal:task,app,browser:browserTask,readOnly:app.includes('roblox'),game:app.includes('minecraft'),message:app==='discord'?messageContract(task):null};
@@ -493,10 +495,10 @@ async function runDesktopAgent(target,task,id,invoke=native){
   showControlState(displayName,'Preparing',plan);saveStep('Plan',plan,'');
   check();
   const confirmed=access.level==='Guarded' && await agentQuestion('Allow screen access for this task?',
-    displayName+' · '+task+'\n'+assistantName()+' will read this window and send its contents to Claude to carry out this request.');
+    displayName+' · '+task+'\n'+assistantName()+' will read this window and send its contents to '+permission+' to carry out this request.');
   if(access.level==='Guarded'&&!confirmed)throw Error('Screen access cancelled.');
   check();
-  const lease=await invoke('agent_begin',{target,dry,confirmed});
+  const lease=await invoke('agent_begin',{target,dry,confirmed,chatgpt:ai.chatgpt});
   if(id!==jobId||signal?.aborted){void invoke('agent_end',{id:lease}).catch(()=>{});check();}
   activeAgentLease=lease;agentRunning=true;
   let binding;
@@ -606,7 +608,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
     if(namedItem?.pick&&working.screenChoice){namedItem.selected=working.screenChoice;namedItem.pick=working.screenChoice.title;working.screenChoice=null;storeWorking();}
     if(namedItem&&!scope.message&&!scope.readOnly&&!scope.game){
       const resolved=await resolveScreenItem(namedItem,screenResolverIO(scope,binding,tool,invoke,check,{
-        browserContext,callObservedModel,
+        browserContext,callObservedModel,ai,
         youtubeSearchEnabled:()=>window.sophiaMusicSearch?.enabled?.()===true,
         youtubeSearch:(query,limit)=>window.sophiaMusicSearch?.search(query,limit),
         confirmLongMusic:(item,duration)=>agentQuestion('This result is unusually long',`“${item.title}” is ${duration} long. Play it?`)
@@ -643,7 +645,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
         working.counters=working.counters||{steps:0,images:0,tokens:0};if(sendImage)working.counters.images++;working.lastImageSent=sendImage;
         working.counters.estimatedTokens=(working.counters.estimatedTokens||0)+Math.ceil(content.length/4);
         saveStep('Model observation',(sendImage?'Image sent · '+imageReason:'No image · '+imageReason)+' · estimated prompt tokens '+Math.ceil(content.length/4),'',null,{method:sendImage?'vision':'UI Automation',imageSent:sendImage,imageReason,counters:{...working.counters}});
-        const request={model:claudeModel.value,agentBrain:true,cloud:true,confirmed:true,...(sendImage?{snapshot:obs.image}:{}),desktopTools:false,structuredAction:true,messages:[{role:'user',content}],stream:new window.__TAURI__.core.Channel()};
+        const request={...ai,agentBrain:true,confirmed:true,...(sendImage?{snapshot:obs.image}:{}),desktopTools:false,structuredAction:!ai.chatgpt,messages:[{role:'user',content}],stream:new window.__TAURI__.core.Channel()};
         const unwrap=parseStructuredActionReply;
         const traceReply=(label,result)=>saveStep(label,
           'format '+(result.format||'structured tool')+(result.repaired?' · repaired':'')+' · stop_reason '+result.stop+' · '+(result.error||'parsed')+' · raw: '+redactModelReply(result.raw),
@@ -651,7 +653,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
         let response=await callObservedModel(request),result=unwrap(response);
         const responseText=typeof response==='string'?response:JSON.stringify(response||'');working.counters.estimatedTokens+=Math.ceil(responseText.length/4);
         if(!result.action){traceReply('Model reply diagnostics',result);
-          const retry={...request,messages:[{role:'user',content:content+'\n\nThe previous structured action was incomplete or invalid ('+(result.error||'unknown parse issue')+'). Return the same next action using the required desktop_action tool only. Keep the action small and complete.'}],stream:new window.__TAURI__.core.Channel()};
+          const retry={...request,messages:[{role:'user',content:content+'\n\nThe previous structured action was incomplete or invalid ('+(result.error||'unknown parse issue')+'). Return the same next action as '+(ai.chatgpt?'one JSON object':'a desktop_action tool call')+'. Keep the action small and complete.'}],stream:new window.__TAURI__.core.Channel()};
           response=await callObservedModel(retry);result=unwrap(response);working.counters.estimatedTokens+=Math.ceil((typeof response==='string'?response:JSON.stringify(response||'')).length/4);
         }
         if(!result.action){traceReply('Model retry diagnostics',result);
@@ -688,7 +690,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
       }
     };
   let verified;
-  try{taskApiStart=apiUsageTokenTotal(await step('Read usage','system',()=>invoke('api_usage'),1500));}catch{}
+  if(!ai.chatgpt)try{taskApiStart=apiUsageTokenTotal(await step('Read usage','system',()=>invoke('api_usage'),1500));}catch{}
   try{verified=await agentLoop(scope,io);}
   catch(error){
     if(/\b(?:timeout|timed out|time limit)\b/i.test(String(error)))throw error;

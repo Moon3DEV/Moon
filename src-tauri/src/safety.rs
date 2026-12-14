@@ -242,8 +242,8 @@ fn desktop_worker()->Result<Command,String>{
 #[tauri::command]
 pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,chatgpt:Option<bool>,cloud:Option<bool>,bridge:Option<bool>,snapshot:Option<String>,attachment:Option<Value>,profile:Option<Value>,desktop_tools:Option<bool>,agent_brain:Option<bool>,item_stage:Option<String>,web_search:Option<bool>,report_summary:Option<bool>,word_result:Option<Value>,structured_action:Option<bool>,stream:tauri::ipc::Channel<String>)->Result<Value,String>{
     let gpt=chatgpt==Some(true);
-    if gpt&&(cloud!=Some(true)||bridge==Some(true)||agent_brain==Some(true)||item_stage.is_some()||web_search==Some(true)||word_result.is_some()||report_summary==Some(true)||structured_action==Some(true)){
-        return Err("ChatGPT currently supports conversation, planning and single screen questions.".into())
+    if gpt&&(cloud!=Some(true)||bridge==Some(true)||web_search==Some(true)||word_result.is_some()||report_summary==Some(true)||structured_action==Some(true)){
+        return Err("This request type is unavailable with ChatGPT.".into())
     }
     let bridge=bridge.unwrap_or(false);let cloud=cloud.unwrap_or(false)&&!bridge;let kind=if gpt{"ChatGPT"}else if bridge{"Coding assistant"}else if cloud{"Claude API"}else{"Local AI"};
     let structured_action=structured_action==Some(true);
@@ -315,7 +315,16 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
                 if let Some((epoch,bearer))=auth{
                     if epoch!=s.generation{return Err("Stopped".into())}
                     cmd.args(["--proto","=https","--config","-","https://api.openai.com/v1/responses"]);
-                    crate::chatgpt::config(&bearer,&model,turns,offer_tools)?
+                    let purpose=if agent_brain==Some(true) {
+                        crate::chatgpt::Purpose::Action
+                    } else if item_stage.is_some() {
+                        crate::chatgpt::Purpose::Items
+                    } else if offer_tools {
+                        crate::chatgpt::Purpose::Plan
+                    } else {
+                        crate::chatgpt::Purpose::Answer
+                    };
+                    crate::chatgpt::config(&bearer,&model,turns,purpose)?
                 }else{
                 let system=turns.remove(0);let key=crate::claude::read()?;
                 cmd.args(["--proto","=https","--config","-","-H","anthropic-version: 2023-06-01","https://api.anthropic.com/v1/messages"]);
@@ -570,10 +579,10 @@ fn clear_agent(){
     if let Some(run)=AGENT.lock().unwrap().take(){let _=fs::remove_file(run.file);}
 }
 #[tauri::command]
-pub fn agent_begin(app:AppHandle,target:String,dry:bool,confirmed:bool)->Result<String,String>{
+pub fn agent_begin(app:AppHandle,target:String,dry:bool,confirmed:bool,chatgpt:Option<bool>)->Result<String,String>{
     if target.trim().is_empty()||target.len()>160||target.chars().any(char::is_control){return Err("Name the target app.".into());}
     let state=STATE.lock().unwrap();
-    allow_agent_session(state.as_ref().unwrap(),confirmed)?;
+    allow_agent_session(state.as_ref().unwrap(),confirmed,chatgpt==Some(true))?;
     create_agent_lease(&app,target,dry,false,"task".into(),Vec::new(),180,0)
 }
 #[tauri::command]
@@ -605,8 +614,9 @@ fn create_agent_lease(app:&AppHandle,target:String,dry:bool,away:bool,away_mode:
     let file=dir.join(format!(".agent-{id}"));fs::write(&file,b"active").map_err(|e|e.to_string())?;
     *guard=Some(AgentLease{id:id.clone(),app:target,window:String::new(),process:String::new(),file,dry,away,away_mode,allowed_contacts,max_seconds,max_replies,replies:0,started:std::time::Instant::now(),actions:0,busy:false});Ok(id)
 }
-fn allow_agent_session(s:&State,confirmed:bool)->Result<(),String>{
-    for kind in ["Manage windows","Screen snapshot","Claude API"]{
+fn allow_agent_session(s:&State,confirmed:bool,chatgpt:bool)->Result<(),String>{
+    let provider=if chatgpt {"ChatGPT"} else {"Claude API"};
+    for kind in ["Manage windows","Screen snapshot",provider]{
         match s.rule(kind){
             "Blocked"=>return Err(format!("Enable {kind} in Permissions.")),
             "Confirm" if !confirmed=>return Err("Approve screen access for this task.".into()),
@@ -875,11 +885,11 @@ mod permission_tests{
             let saved=json!({"level":level,"enabled":["Manage windows","Screen snapshot","Claude API"],"history":[null,[1,"Saved"]]});
             let s=initial_state(Ok(saved.to_string().into_bytes()));
             assert_eq!(s.history,vec![json!([1,"Saved"])]);
-            assert_eq!(allow_agent_session(&s,false).is_ok(),level=="Trusted");
-            assert_eq!(allow_agent_session(&s,true).is_ok(),level!="Lockdown");
+            assert_eq!(allow_agent_session(&s,false,false).is_ok(),level=="Trusted");
+            assert_eq!(allow_agent_session(&s,true,false).is_ok(),level!="Lockdown");
         }
         let partial=initial_state(Ok(br#"{"level":"Trusted","enabled":["Manage windows"]}"#.to_vec()));
-        assert!(allow_agent_session(&partial,true).is_err());
+        assert!(allow_agent_session(&partial,true,false).is_err());
     }
 }
 #[cfg(test)]
