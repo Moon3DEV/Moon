@@ -1,7 +1,7 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const pill = byId('pill');
-localStorage.removeItem('session-timer');localStorage.removeItem('session-notes');
+localStorage.removeItem('session-timer');localStorage.removeItem('session-notes');localStorage.removeItem('session-timer-paused');
 const tabs = Array.from(document.querySelectorAll('[role=tab]'));
 const native = window.__TAURI__?.core.invoke;
 let selected = 'music', deadline = 0, toastTimeout, lastShape = '';
@@ -102,7 +102,7 @@ async function syncShape() {
     if (bridge) {
       // Leave antialiasing room on both sides of the SVG rim.
       const center=(left+right)/2,cap=top+bridge.cap,base=top+bridge.base;
-      return [[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-54,cap-2,center+54,base+3,3],
+      return [[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-62,cap-2,center+62,base+3,3],
         [left,base-2,right,bottom,Math.min(14,(bottom-base)/2)]];
     }
     return [[left,top,right,bottom,radius]];
@@ -221,24 +221,60 @@ function toast(title, detail, kind='info') {
   mode('toast');animateFrame(byId('toast'));
   toastTimeout = setTimeout(() => mode('idle'), 3200);
 }
+let pausedMillis=0;
+function changeTimer(action,duration=0){
+  const now=Date.now();
+  if(action==='start'&&Number.isFinite(duration)&&duration>0){
+    deadline=now+duration;pausedMillis=0;
+  }else if(action==='stop'){
+    deadline=pausedMillis=0;
+  }else if(action==='pause'&&deadline>now){
+    pausedMillis=deadline-now;deadline=0;
+  }else if(action==='resume'&&pausedMillis){
+    deadline=now+pausedMillis;pausedMillis=0;
+  }
+  if(deadline)localStorage.setItem('session-timer',String(deadline));
+  else localStorage.removeItem('session-timer');
+  if(pausedMillis)localStorage.setItem('session-timer-paused',String(pausedMillis));
+  else localStorage.removeItem('session-timer-paused');
+  renderTime();
+  const message=action==='stop'?'Timer stopped.':pausedMillis?'Timer paused.':deadline?'Timer running.':'There’s no active timer.';
+  byId('announce').textContent=message;
+  return message;
+}
+function timerCommand(command){
+  const match=/^(stop|cancel|pause|resume|unpause|continue) (?:(?:all|the|my|this|current|all my|all the) )?(?:timers?|countdowns?)$/i.exec(command);
+  if(!match)return false;
+  const action=/^(stop|cancel)$/i.test(match[1])?'stop':/^pause$/i.test(match[1])?'pause':'resume';
+  const message=changeTimer(action);
+  if(!window.sophiaBusy&&selected==='ask')turn('assistant',message);
+  else statusText(message);
+  return true;
+}
 function renderTime() {
-  const now = Date.now(), seconds = Math.max(0, Math.ceil((deadline-now)/1000));
+  const now = Date.now(), seconds = Math.max(0, Math.ceil((pausedMillis||deadline-now)/1000));
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
   if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
-  const clockValue = deadline ? countdown : time.format(now);
+  const active=!!(deadline||pausedMillis);
+  const clockValue = active ? countdown : time.format(now);
   if(byId('clock').textContent!==clockValue)byId('clock').textContent=clockValue;
-  byId('compact').setAttribute('aria-label','Open '+(byId('compact-name').textContent || ASSISTANT_NAME)+', ' + (deadline ? countdown + ' remaining' : clockValue));
-  byId('compact').classList.toggle('counting', !!deadline);
+  byId('compact').setAttribute('aria-label','Open '+(byId('compact-name').textContent || ASSISTANT_NAME)+', ' + (active ? countdown + ' remaining' : clockValue));
+  byId('compact').classList.toggle('counting', active);
   if(byId('count').textContent!==countdown)byId('count').textContent=countdown;
-  byId('stop').disabled = !deadline;
-  timerShortcut.hidden = !deadline;
+  byId('stop').disabled=!active;
+  const pause=byId('timer-pause');
+  pause.disabled=!active;
+  const label=pausedMillis?'Resume':'Pause';
+  if(pause.textContent!==label)pause.textContent=label;
+  timerShortcut.hidden=!active;
   if(timerShortcut.textContent!==countdown)timerShortcut.textContent=countdown;
 }
 document.querySelectorAll('[data-min]').forEach(button => button.onclick = () => {
   const mins = Number(button.dataset.min);
-  deadline = Date.now() + mins*60000; localStorage.setItem('session-timer',String(deadline));renderTime();openFrame('timer',false);
+  changeTimer('start',mins*60000);openFrame('timer',false);
 });
-byId('stop').onclick = () => { deadline=0;localStorage.removeItem('session-timer');renderTime(); byId('announce').textContent='Timer stopped'; };
+byId('stop').onclick=()=>changeTimer('stop');
+byId('timer-pause').onclick=()=>changeTimer(pausedMillis?'resume':'pause');
 byId('note-form').onsubmit = e => {
   e.preventDefault();
   const field = byId('note'), value = field.value.trim();
@@ -316,7 +352,7 @@ for (const handle of [byId('compact'), byId('preview-main')]) {
 const toolChannel=new BroadcastChannel('sophie-tools');
 toolChannel.onmessage=({data})=>{
   if([0,5,10,25].includes(data?.timer)){
-    deadline=data.timer?Date.now()+data.timer*60000:0;
-    localStorage.setItem('session-timer',String(deadline));renderTime();
-  }else if(typeof data?.note==='string'&&data.note.trim()&&data.note.length<=300)addSessionNote(data.note.trim());
+    changeTimer(data.timer?'start':'stop',data.timer*60000);
+  }else if(['pause','resume'].includes(data?.timerAction))changeTimer(data.timerAction);
+  else if(typeof data?.note==='string'&&data.note.trim()&&data.note.length<=300)addSessionNote(data.note.trim());
 };

@@ -60,15 +60,15 @@ async function stopListening(){
   ++listenEpoch;indicate(false);await native('mic_control',{action:'stop'});statusText('Microphone off');
 }
 function normalizeVoice(text){
-  return text.trim().replace(/[.!?]+$/,'').replace(/^(?:hey[, ]+)?(?:moon|sophia)[, ]+/i,'').replace(/^please\s+/i,'').replace(/\s+please[.!?]?$/i,'')
-    .replace(/\bnote pad\b/ig,'Notepad').replace(/\byou tube\b/ig,'YouTube').replace(/\bspot if i\b/ig,'Spotify');
+  return text.trim().replace(/[.!?]+$/,'').replace(/^(?:hey[, ]+)?(?:moon|sophia|sophie)[, ]+/i,'').replace(/^please\s+/i,'').replace(/\s+please[.!?]?$/i,'')
+    .replace(/^(open|launch) (?:your to|you too|you to) (?=(?:and then |then |and )?play\s)/i,'$1 YouTube ').replace(/\bnote pad\b/ig,'Notepad').replace(/\byou tube\b/ig,'YouTube').replace(/\bspot if i\b/ig,'Spotify');
 }
 async function speechPacket(packet,epoch){
   if(epoch!==listenEpoch||!listening)return;
   if('level' in packet){updateMeter(packet.level);return;}
-  if(packet.ended){indicate(false);statusText('Microphone disconnected. Check the selected Windows input.');return;}
+  if(packet.ended){++listenEpoch;indicate(false);statusText('Microphone disconnected. Check the selected Windows input.');return;}
   if(packet.ready){
-    microphoneReady=true;
+    microphoneReady=true;byId('personality').textContent='Listening…';
     statusText('');
     // Listening never replaces the composer or changes the current panel.
     window.moonSurface?.setLevel(0);
@@ -85,25 +85,32 @@ async function speechPacket(packet,epoch){
     const words=normalizeVoice(packet.text);
     if(/^(stop listening|microphone off|mute microphone)$/i.test(words)){await stopListening();return;}
     if(/^stop watching(?: my screen)?$/i.test(words)){endWatch('Screen watching stopped.');return;}
+    if(!words){statusText('Listening…');return;}
+    const command=requestBody(words);
+    if(timerCommand(command))return;
+    if(/^(?:stop|cancel) (?:what you['’]?re doing|what you are doing|the task|the current task)$/i.test(command)){
+      stopCurrentActivity();return;
+    }
     if(window.sophiaBusy||dialog.open||confirmBox.open||question.value.trim()||fileAttachment||screenImage){
       statusText('Finish the current draft or dialog to send by voice.');return;
     }
     openFrame('ask',false);question.value=words;question.oninput();
     byId('chat-form').requestSubmit();
-    await delayVoice(150);
+    await delayVoice(50);
     while(epoch===listenEpoch&&window.sophiaBusy)await delayVoice(120);
   }finally{
-    if(epoch===listenEpoch&&listening){await delayVoice(250);if(epoch===listenEpoch)await native('mic_control',{action:'resume'}).catch(()=>indicate(false));}
+    if(epoch===listenEpoch&&listening){await delayVoice(100);if(epoch===listenEpoch&&listening)await native('mic_control',{action:'resume'}).catch(()=>{indicate(false);statusText('Microphone could not resume. Reconnect your input and try again.');});}
   }
 }
 micButton.onclick=async()=>{
   if(listening){await stopListening();return;}
   if(starting||window.sophiaBusy)return;starting=true;
+  const requested=listenEpoch;
   try{
-    if(!await consent('Microphone'))return;
-    const epoch=++listenEpoch;indicate(true);peek=false;statusText('Opening microphone…');
+    if(!await consent('Microphone')||requested!==listenEpoch)return;
+    const epoch=++listenEpoch;indicate(true);peek=false;byId('personality').textContent='Starting microphone…';statusText('Opening microphone…');
     const updates=new window.__TAURI__.core.Channel();updates.onmessage=p=>speechPacket(p,epoch).catch(e=>statusText(String(e)));
-    await native('listen',{device:Number(inputDevice.value)||0,confirmed:true,updates});
+    await native('listen',{device:inputDevice.value===''?-1:Number(inputDevice.value),confirmed:true,updates});
   }catch(e){indicate(false);statusText(String(e));}finally{starting=false;}
 };
 window.addEventListener('sophia-stop',()=>{++listenEpoch;indicate(false);});
@@ -119,6 +126,5 @@ byId('chat-form').addEventListener('submit',e=>{
   if(window.sophiaBusy)return;
   e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();
   if(attach){attachments.onclick();return;}
-  deadline=Date.now()+count*1000*(match[2][0].toLowerCase()==='h'?3600:match[2][0].toLowerCase()==='m'?60:1);
-  localStorage.setItem('session-timer',String(deadline));renderTime();openFrame('timer',false);
+  changeTimer('start',count*1000*(match[2][0].toLowerCase()==='h'?3600:match[2][0].toLowerCase()==='m'?60:1));openFrame('timer',false);
 },true);

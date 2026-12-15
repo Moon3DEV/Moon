@@ -45,9 +45,44 @@ internal sealed class Guide:Form {
         if(kind==0){Bounds=area;var ring=new Region(ClientRectangle);ring.Exclude(Rectangle.Inflate(ClientRectangle,-Edge,-Edge));Region=ring;}
     }
     static GraphicsPath RoundRect(Rectangle r,int radius){var p=new GraphicsPath();int d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
+    int countdown=4;
+    internal static Point PointWithMoon(){
+        using(var moon=new Guide(-4))
+        using(var timer=new System.Windows.Forms.Timer{Interval=25}){
+            moon.Size=new Size(194,46);
+            var clock=Stopwatch.StartNew();
+            Point point=System.Windows.Forms.Cursor.Position;
+            Action follow=()=>{
+                point=System.Windows.Forms.Cursor.Position;
+                var area=Screen.FromPoint(point).Bounds;
+                int x=point.X+22,y=point.Y+20;
+                if(x+moon.Width>area.Right)x=point.X-moon.Width-16;
+                if(y+moon.Height>area.Bottom)y=point.Y-moon.Height-16;
+                moon.Location=new Point(Math.Max(area.Left,x),Math.Max(area.Top,y));
+                int seconds=4-(int)(clock.ElapsedMilliseconds/1000);
+                if(seconds!=moon.countdown){moon.countdown=seconds;moon.Invalidate();}
+            };
+            timer.Tick+=(o,e)=>{follow();if(moon.countdown<=0){timer.Stop();moon.Close();}};
+            follow();timer.Start();Application.Run(moon);
+            return point;
+        }
+    }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         if(kind==0){int w=ClientSize.Width,h=ClientSize.Height,perimeter=2*(w+h);using(var b=new SolidBrush(BorderBlue))g.FillRectangle(b,ClientRectangle);if(SystemInformation.IsMenuAnimationEnabled){float head=(float)(Motion.Elapsed.TotalSeconds*760%perimeter);using(var p=new Pen(Color.FromArgb(115,165,245),Edge)){g.DrawArc(p,0,0,Math.Min(w,h),Math.Min(w,h),head%360,30);}}return;}
+        if(kind==-4){
+            using(var path=RoundRect(new Rectangle(1,1,191,43),21))
+            using(var fill=new SolidBrush(Color.FromArgb(6,14,30)))
+            using(var rim=new Pen(Color.FromArgb(92,151,235))){
+                g.FillPath(fill,path);g.DrawPath(rim,path);
+                using(var face=new LinearGradientBrush(new Rectangle(8,7,32,32),Color.White,Color.CornflowerBlue,55f))
+                    g.FillEllipse(face,8,7,32,32);
+                g.FillEllipse(fill,17,19,4,9);g.FillEllipse(fill,27,19,4,9);
+                TextRenderer.DrawText(g,"I'm watching now",SystemFonts.MessageBoxFont,new Rectangle(43,3,121,22),Color.White,TextFormatFlags.VerticalCenter|TextFormatFlags.Left);
+                TextRenderer.DrawText(g,"Point now   "+countdown+"s",SystemFonts.MessageBoxFont,new Rectangle(43,22,140,19),Color.LightBlue,TextFormatFlags.Left);
+            }
+            return;
+        }
         if(kind==-3){PaintMarkers(g);return;}
         if(kind==-1){int style=0;bool glow=true;try{using(var m=MemoryMappedFile.OpenExisting(MarkName))using(var v=m.CreateViewAccessor()){style=v.ReadInt32(24);glow=v.ReadInt32(32)!=0;}}catch{}var r=new Rectangle(3,3,Math.Max(10,Width-6),Math.Max(10,Height-6));if(glow){using(var p=new Pen(Color.FromArgb(75,128,181,255),6))g.DrawEllipse(p,r);}using(var fill=new SolidBrush(Color.FromArgb(225,8,18,32)))using(var p=new Pen(Color.FromArgb(235,139,185,255),2)){if(style==1){g.FillEllipse(fill,r);g.DrawEllipse(p,r);}else if(style==2){g.DrawEllipse(p,r);g.DrawEllipse(p,new Rectangle(r.X+6,r.Y+6,r.Width-12,r.Height-12));}else{var a=new[]{new Point(2,2),new Point(r.Width-2,r.Height/2),new Point(r.Width/2,r.Height/2+2),new Point(r.Width/2+4,r.Height-2),new Point(r.Width/2-2,r.Height),new Point(r.Width/2-6,r.Height/2+4),new Point(2,r.Height-2)};g.FillPolygon(fill,a);g.DrawPolygon(p,a);}}return;}
         using(var ink=new Pen(Color.FromArgb(80,128,194),2))using(var shade=new SolidBrush(Color.FromArgb(10,23,44))){

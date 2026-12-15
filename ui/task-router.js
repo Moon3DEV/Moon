@@ -98,6 +98,7 @@ function decideRequest(text,raw,command){
   screenReview=null;
   if(review&&Date.now()-review.at<90000&&dialogue.messages.at(-1)===review.message){
     if(/^(?:check again|check (?:it|my screen) again|look again|is (?:it|the error) still there|is it fixed now)$/i.test(text)){
+      if(review.action==='screen-pointer')return {kind:'local',goal:'Check what I am pointing at',local:{screen:true},previousFinding:review.finding};
       const target=review.action==='screen'?'my screen':'monitor '+review.action.slice(7);
       return {kind:'local',goal:'Check '+target+' again for the previously reported issue.',local:{screen:true},
         previousFinding:review.finding};
@@ -113,6 +114,22 @@ function decideRequest(text,raw,command){
     if(consentToInspect){
       const inspect='The user reported: '+offer.symptom+'. Look for relevant evidence on '+(consentToInspect[1]||'my screen')+' and explain what may be wrong. Ask if you need more information.';
       return {kind:'local',goal:inspect,local:{screen:true}};
+    }
+  }
+  // A short title can correct a failed YouTube search, but only in the same window.
+  const lookup=working.mediaLookup;
+  working.mediaLookup=null;
+  if(lookup&&working.task?.phase==='failed'&&Date.now()-lookup.at<90000&&
+      recentTarget()?.target===lookup.window&&!working.visualChoice&&/^window:\d+:\d+$/.test(lookup.window)){
+    const title=text.replace(/^(?:no[, ]+)?(?:i meant |the title is |it's called |it’s called )/i,'').trim();
+    const explicitTitle=title!==text;
+    const terms=new Set(String(lookup.phrase).toLowerCase().split(/\s+/));
+    const overlap=title.toLowerCase().split(/\s+/).some(t=>t.length>=4&&terms.has(t)&&!['song','music','play','video','youtube','that','this','from','with'].includes(t));
+    if((explicitTitle||overlap&&/^(?:in |on |the |a )/i.test(title))&&/^[\p{L}\d '’.-]{1,90}$/u.test(title)&&
+       !/\b(?:then|open|close|send|delete|click|press|stop|cancel|pause|play|instead|search|switch|browser|window|screen)\b/i.test(title)){
+      awaitingTarget=null;
+      const corrected='play '+title+' on this page';
+      return {kind:'workflow',goal:corrected,playbook:'youtube',steps:[{...plannedStep('interact',lookup.window),goal:corrected}]};
     }
   }
   const local=localTaskFields(text);
@@ -183,12 +200,23 @@ function appSequence(text,goal){
       windowName=/^(open|focus|restore|minimize|maximize)$/.test(step.op)?step.target:'';
       continue;
     }
+    const prior=steps.at(-1);
+    const bound=prior?.useOpenedWindow||['open','focus'].includes(prior?.op);
+    const inherited=prior?.useOpenedWindow?prior.target:windowName;
     const control=/^(?:click|press) (.+?) in (.+)$/i.exec(part);
+    if(!control&&/^(?:click|press) /i.test(part)){
+      // Inherit only a verified window. Leave conditional or qualified commands intact.
+      if(!bound||!inherited||!/^(?:click|press) [\p{L}\d][\p{L}\d .+-]{0,55}$/iu.test(part)||
+         /\b(?:if|unless|and|or|after|before|on|in|from|when|without|then|except|until)\b/i.test(part))return null;
+      steps.push({...plannedStep('interact',inherited),goal:part,useOpenedWindow:true,label:(inherited==='active'?'Browser':inherited)+' · '+part});
+      app='';
+      continue;
+    }
     if(control){
       const target=/^(it|that app|that window)$/i.test(control[2])?windowName:control[2];
       if(!target)return clarify('Which window contains “'+control[1]+'”? Please name it in the request.');
-      const useOpenedWindow=target===windowName&&['open','focus'].includes(steps.at(-1)?.op);
-      steps.push({...plannedStep('interact',target),goal:part,useOpenedWindow});
+      const useOpenedWindow=target===windowName&&bound;
+      steps.push({...plannedStep('interact',target),goal:part,useOpenedWindow,label:target+' · '+part});
       app='';windowName=target;
       continue;
     }
@@ -196,6 +224,16 @@ function appSequence(text,goal){
     if(app==='roblox'||/\bon roblox$/i.test(part))return null;
     if(!/^(youtube|spotify)$/.test(app)&&/^play /i.test(part)&&!/(?: on | in )/i.test(part))return clarify('Which app should play this? Please include its name in the request.');
     if(!/^(youtube|spotify)$/.test(app)||/\b(?:on|in) (?:youtube|spotify|netflix|opera|chrome)\b/i.test(part))return null;
+    // For an explicit new YouTube visit, load named results in the first navigation.
+    // Keep references, aliases and relative choices on the ordinary resolver path.
+    const named=/^play (?:(?:the |a )?(?:song|video) (?:(?:called|named|titled) )?)?([\p{L}\d][\p{L}\d '’-]{2,79})$/iu.exec(part);
+    if(app==='youtube'&&prior.op==='navigate'&&prior.target==='https://www.youtube.com/'&&named&&
+       !/\b(?:my|this|that|it|here|there|first|second|last|next|other|previous|yesterday|earlier|again|some|anything|playlist|mix|random|from|then|if|unless|before|after|without|password|token|secret|email|address|account)\b/i.test(named[1])&&
+       !/^(?:a |the )?(?:music|song|video|track)s?$/i.test(named[1])&&
+       typeof hasSavedYoutubeTitle==='function'&&!hasSavedYoutubeTitle(named[1])){
+      const url=youtubeResultsUrl(named[1]);
+      steps[steps.length-1]={...plannedStep('navigate',url),label:'Search YouTube for '+named[1]};
+    }
     const target=steps.at(-1).op==='navigate'?'active':windowName;
     steps.push({...plannedStep('interact',target),goal:part,useOpenedWindow:true,label:app+' · '+part});
     app='';

@@ -98,16 +98,41 @@ internal static partial class InputControl {
         }catch(InvalidOperationException){}catch(UnauthorizedAccessException){}
         return "";
     }
+    internal static bool MatchesBrowserQuery(Uri current,Uri requested){
+        if(requested.Query.Length==0||current.Query==requested.Query)return true;
+        // Only YouTube result URLs use form encoding here. Split before decoding
+        // so an encoded ampersand or literal plus stays part of the song title.
+        if(requested.AbsolutePath!="/results"||
+           (requested.Host!="www.youtube.com"&&requested.Host!="youtube.com"))return false;
+        Func<string,string> decode=value=>Uri.UnescapeDataString(value.Replace("+"," "));
+        var wanted=requested.Query.Substring(1).Split('&');
+        var actual=current.Query.TrimStart('?').Split('&');
+        if(actual.Length!=wanted.Length)return false;
+        var seen=new HashSet<string>();
+        foreach(var pair in wanted){
+            int at=pair.IndexOf('=');
+            if(at<1)return false;
+            string key=pair.Substring(0,at);
+            if((key!="search_query"&&key!="sp")||!seen.Add(key))return false;
+            if(!actual.Any(p=>p.StartsWith(key+"=",StringComparison.Ordinal)&&
+                decode(p.Substring(at+1))==decode(pair.Substring(at+1))))return false;
+        }
+        return seen.Contains("search_query");
+    }
     internal static bool BrowserAt(IntPtr window,Uri requested){
         var saved=bound;bound=window;
         try{
-            var address=BrowserAddress(true);Uri current;
+            // Restrict YouTube address lookup to browser chrome, skipping the page and tab trees.
+            bool youtube=requested.Host=="www.youtube.com"||requested.Host=="youtube.com";
+            var address=youtube?ItemBrowserAddress(false,true):"";
+            if(String.IsNullOrEmpty(address))address=BrowserAddress(true);
+            Uri current;
             if(Uri.TryCreate(address,UriKind.Absolute,out current)){
                 var actual=current.Host.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?current.Host.Substring(4):current.Host;
                 var expected=requested.Host.StartsWith("www.",StringComparison.OrdinalIgnoreCase)?requested.Host.Substring(4):requested.Host;
                 if(!actual.Equals(expected,StringComparison.OrdinalIgnoreCase))return false;
                 if(requested.AbsolutePath!="/"&&!current.AbsolutePath.TrimEnd('/').Equals(requested.AbsolutePath.TrimEnd('/'),StringComparison.Ordinal))return false;
-                if(requested.Query.Length!=0&&current.Query!=requested.Query)return false;
+                if(!MatchesBrowserQuery(current,requested))return false;
                 if(requested.Fragment.Length!=0&&current.Fragment!=requested.Fragment)return false;
                 return true;
             }
@@ -279,6 +304,28 @@ internal static partial class InputControl {
         }
         if(away&&op=="away-send"){Check(false);Output(AwaySend(str("recipient"),str("text")));return;}
         if(away)throw new Exception("Away mode only allows passive observation and approved Discord replies.");
+        // A watch check must never bring the old tab forward over a new player.
+        if(op=="item-list"&&Flag(arg,"watchProbe")){
+            Check(false);
+            if(GetForegroundWindow()!=bound||!IsItemBrowser(ProcessName())){
+                Output(new{watchPending=true});return;
+            }
+            var caption=Destination.WindowCaption(bound);
+            var address=ItemBrowserAddress(false,true);
+            Uri page;
+            if(!Uri.TryCreate(address,UriKind.Absolute,out page)||page.Scheme!="https"||
+               (page.Host!="www.youtube.com"&&page.Host!="youtube.com"&&page.Host!="music.youtube.com")||
+               page.AbsolutePath!="/watch"){
+                Output(new{watchPending=true});return;
+            }
+            var media=PlaybackInfo();
+            Check(false);
+            if(GetForegroundWindow()!=bound||Destination.WindowCaption(bound)!=caption){
+                Output(new{watchPending=true});return;
+            }
+            Output(new{watchProbe=true,window=WindowToken(),title=caption,url=address,playback=media});
+            return;
+        }
         if(op!="resume"&&GetForegroundWindow()!=bound&&!DisplayControl.Front(bound))throw new Exception("Could not re-focus the bound target window.");
         if(op=="resume"){if(new[]{"cmd","powershell","pwsh","windowsterminal","regedit","mmc","wscript","cscript"}.Contains(ProcessName().ToLowerInvariant()))throw new Exception("Shell or system administration requires a manual handoff.");
             if(!DisplayControl.Front(bound))throw new Exception("Cannot resume this window.");Check();return;}

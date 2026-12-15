@@ -245,13 +245,18 @@ async function runJob(steps,start=0,invoke=native){
     working.counters={steps:0,images:0,tokens:0,estimatedTokens:0,tokenSource:'pending'};
     working.task={goal:task,app:steps[0]?.target||null,parameters:{},phase:'routed',lastResults:[]};storeWorking();
   }
-  // Bind only the immediately dependent action, including its resume checkpoint.
+  // Bind the consecutive dependent steps before a pause can save a partial plan.
   function bindNextWindow(token){
     const next=steps[completed+1];
     if(!next?.useOpenedWindow||next.op!=='interact')return;
     if(typeof token!=='string'||!/^window:\d+:\d+$/.test(token))throw Error('I could not identify the window for the next step.');
-    next.target=token;
-    working.plan.steps[completed+1].target=token;
+    const destination=next.target;
+    for(let i=completed+1;i<steps.length;i++){
+      const step=steps[i];
+      if(step.op!=='interact'||!step.useOpenedWindow||step.target!==destination)break;
+      step.target=token;
+      working.plan.steps[i].target=token;
+    }
   }
   const session={id,controller,startedAt,current:null};
   desktopJob=session;
@@ -329,10 +334,18 @@ async function runJob(steps,start=0,invoke=native){
         const result=await call('desktop',{action:step.target,confirmed:true});
         if(!result.ok)throw Error(result.error||'The player declined this step.');
       }else if(step.op==='navigate'){
-        const token=await waitForDesktopTask(invoke('launch',{target:step.target,operation:'browse',confirmed:true}),
-          controller.signal,25000,'Opening '+new URL(step.target).hostname);
-        if(id!==jobId)return;
-        if(!/^window:\d+:\d+$/.test(token))throw Error('The page was requested, but its window could not be verified.');
+        const started=Date.now(),host=new URL(step.target).hostname;
+        let token;
+        try{
+          token=await waitForDesktopTask(invoke('launch',{target:step.target,operation:'browse',confirmed:true}),
+            controller.signal,25000,'Opening '+host);
+          if(id!==jobId)return;
+          if(!/^window:\d+:\d+$/.test(token))throw Error('The page was requested, but its window could not be verified.');
+        }finally{
+          const verified=/^window:\d+:\d+$/.test(token);
+          traceDesktopTask(id,'Browser navigation',host+(verified?' verified':' unverified'),
+            {method:'browser',elapsedMs:Date.now()-started,verified});
+        }
         evidence='Browser window verified for '+new URL(step.target).hostname;
         bindNextWindow(token);
         routedWindow=token;lastWindow=token;newestSite=new URL(step.target).hostname.replace(/^www\./,'').split('.')[0];

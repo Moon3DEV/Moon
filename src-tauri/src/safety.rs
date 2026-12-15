@@ -195,7 +195,7 @@ pub fn start(app:AppHandle){
 #[tauri::command]
 pub async fn desktop(app:AppHandle,action:String,confirmed:bool)->Result<Value,String>{
     let display=action.strip_prefix("screen-").and_then(|value|value.parse::<u8>().ok()).filter(|value|(1..=16).contains(value));
-    let screen=action=="screen"||display.is_some();let dictate=action=="dictate";
+    let pointer=action=="screen-pointer";let screen=action=="screen"||pointer||display.is_some();let dictate=action=="dictate";
     let volume=matches!(action.as_str(),"volume-up"|"volume-down")||action.strip_prefix("volume-set-").and_then(|value|value.parse::<u8>().ok()).is_some_and(|value|value<=100);
     if !screen&&!dictate&&!volume&&!["refresh","toggle","previous","next","pause","resume","netflix-pause","netflix-resume"].contains(&action.as_str()){return Err("Unsupported media action".into())}
     let kind=if screen{"Screen snapshot"}else if dictate{"Microphone"}else{"Media"};
@@ -203,7 +203,7 @@ pub async fn desktop(app:AppHandle,action:String,confirmed:bool)->Result<Value,S
         let (epoch,mut stream)={let mut g=STATE.lock().unwrap();let s=g.as_mut().unwrap();
             match s.rule(kind){"Blocked"=>return Err(format!("Enable {kind} in Settings.")),"Confirm" if !confirmed=>return Err("Approval required.".into()),_=>()}
             if s.job.is_some(){return Err("Another task is running.".into())}s.log(&format!("{kind} · {action}"));save(&app,s)?;
-            let mut cmd=desktop_worker()?;if dictate{cmd.arg("--dictate");}else if screen{cmd.arg("--screen");if let Some(number)=display{cmd.args(["--display",&number.to_string()]);}}else{cmd.args(["--media",&action]);}
+            let mut cmd=desktop_worker()?;if dictate{cmd.arg("--dictate");}else if screen{cmd.arg("--screen");if pointer{cmd.arg("--pointer");}else if let Some(number)=display{cmd.args(["--display",&number.to_string()]);}}else{cmd.args(["--media",&action]);}
             let mut child=cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Desktop helper unavailable.")?;
             let stream=child.stdout.take().unwrap();s.job=Some(child);(s.generation,stream)};
         let mut bytes=Vec::new();let _=stream.read_to_end(&mut bytes);let mut g=STATE.lock().unwrap();let s=g.as_mut().unwrap();

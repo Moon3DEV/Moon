@@ -62,6 +62,7 @@ internal static class Desktop {
             if(args.Length==3 && args[0]=="--window"){Destination.Arrange(args[1],args[2]);return 0;}
             if(args.Length==2 && args[0]=="--open"){SetThreadDpiAwarenessContext(new IntPtr(-4));Destination.Open(args[1]);}
             else if(args.Length==1&&args[0]=="--screen")Screen(1);
+            else if(args.Length==2&&args[0]=="--screen"&&args[1]=="--pointer")Screen(0);
             else if(args.Length==3&&args[0]=="--screen"&&args[1]=="--display"){
                 int displayNumber;if(!Int32.TryParse(args[2],out displayNumber)||displayNumber<1||displayNumber>16)throw new Exception("Display number must be from 1 to 16.");
                 Screen(displayNumber);
@@ -79,6 +80,12 @@ internal static class Desktop {
     public static void Screen(int displayNumber){
         SetThreadDpiAwarenessContext(new IntPtr(-4));
         var displays=System.Windows.Forms.Screen.AllScreens.OrderBy(s=>s.Primary?0:1).ThenBy(s=>s.DeviceName,StringComparer.OrdinalIgnoreCase).ToArray();
+        Point? pointer=null;
+        if(displayNumber==0){
+            pointer=Guide.PointWithMoon();
+            displayNumber=Array.FindIndex(displays,d=>d.Bounds.Contains(pointer.Value))+1;
+            System.Threading.Thread.Sleep(80);
+        }
         if(displayNumber<1||displayNumber>displays.Length)throw new Exception("Display "+displayNumber+" is unavailable. Found "+displays.Length+" display(s).");
         var display=displays[displayNumber-1];
         var rect=display.Bounds;
@@ -87,7 +94,7 @@ internal static class Desktop {
             g.CopyFromScreen(rect.Location,Point.Empty,rect.Size);
             int w=Math.Min(1440,rect.Width);
             using(var scaled=new Bitmap(raw,w,Math.Max(1,rect.Height*w/rect.Width)))
-            using(var bytes=new MemoryStream()){scaled.Save(bytes,ImageFormat.Jpeg);Print(new { image=Convert.ToBase64String(bytes.ToArray()),displayName=display.DeviceName,displayNumber,width=rect.Width,height=rect.Height });}
+            using(var bytes=new MemoryStream()){scaled.Save(bytes,ImageFormat.Jpeg);Print(new { image=Convert.ToBase64String(bytes.ToArray()),displayName=display.DeviceName,displayNumber,pointer=pointer.HasValue?new {x=pointer.Value.X-rect.X,y=pointer.Value.Y-rect.Y}:null,width=rect.Width,height=rect.Height });}
         }
     }
     static GlobalSystemMediaTransportControlsSession ActiveSession(GlobalSystemMediaTransportControlsSessionManager manager){

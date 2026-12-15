@@ -59,7 +59,27 @@ function youtubeResultsUrl(query,playlist=false){
   if(playlist)url.searchParams.set('sp',youtubePlaylistFilter);
   return url.href;
 }
+function explicitVideoTitle(phrase){
+  const match=/^(?:(?:the|a) )?video (?:called|named|titled) (.+)$/i.exec(phrase.trim());
+  return match?match[1].replace(/^["“](.+)["”]$/,'$1').trim():'';
+}
+// A named title is a search string, not a bag of keywords. Keep short words,
+// punctuation and capitalization, including "in Blender" and "in the pool".
+function youtubeTitleQuery(request){
+  if(request.pick||request.selected||request.transport||request.visibleReference||!['play','find'].includes(request.verb))return '';
+  const phrase=String(request.phrase||'').trim();
+  const explicit=/^(?:(?:the|a) )?(?:video|song|track|music) (?:called|named|titled) (.+)$/i.exec(phrase);
+  const title=(explicit?explicit[1]:phrase.replace(/^(?:(?:the|a) )?(?:video|song|track|music) /i,'')).replace(/^["“](.+)["”]$/,'$1').trim();
+  if(!title||title.length>160||/[\r\n]/.test(title)||/^https?:/i.test(title))return '';
+  if(!explicit&&(/\b(?:screen|page|thumbnail|picture|first|second|third|last|next|other|yesterday|earlier|playlist|album|mix|channel|shorts?|livestream|row|column|with|random)\b/i.test(title)||
+    !requestedSongTitle(request)||cleanWords(title).split(' ').length<2))return '';
+  return title;
+}
 function musicSearchQuery(request){
+  const literal=youtubeTitleQuery(request);
+  if(literal)return literal;
+  const title=!request.pick&&explicitVideoTitle(request.phrase);
+  if(title)return title.slice(0,160);
   const phrase=cleanWords(request.pick||request.phrase),terms=keywords(phrase);
   const kind=typeMatch('playlist',phrase)?'playlist':typeMatch('mix',phrase)?'mix':/\b(?:music|song|track)\b/.test(phrase)?'music':'';
   return [...terms,kind].filter(Boolean).join(' ').slice(0,160);
@@ -86,6 +106,14 @@ function stableMusicLink(item){
   return '';
 }
 function readMusicQueryCache(){try{const rows=JSON.parse(localStorage.getItem(musicQueryCacheKey)||'[]');return Array.isArray(rows)?rows:[];}catch{return[];}}
+function hasSavedYoutubeTitle(phrase){
+  if(findMusicQueryCache('youtube',phrase))return true;
+  try{
+    const rows=JSON.parse(localStorage.getItem('sophia-glossary.v1')||'[]');
+    return rows.some(row=>row?.kind==='media-item'&&cleanWords(row.app||'')==='youtube'&&
+      cleanWords(aliasPhrase(row.phrase||''))===cleanWords(aliasPhrase(phrase)));
+  }catch{return true;}
+}
 function findMusicQueryCache(app,phrase){
   const key=cleanWords(aliasPhrase(phrase)),scope=cleanWords(app),cutoff=Date.now()-90*86400000;
   return readMusicQueryCache().find(row=>row&&row.url&&row.title&&cleanWords(row.app)===scope&&cleanWords(row.phrase)===key&&Number(row.savedAt)>cutoff&&validMusicUrl(row.url))||null;
@@ -197,6 +225,8 @@ function thumbnailAssociation(image,row){
 // Generic media and positional requests still use the ordinary item resolver.
 function requestedSongTitle(request){
   if(request.pick||request.selected||request.transport||!['play','find'].includes(request.verb)||categoryRequest(request))return '';
+  const explicit=explicitVideoTitle(request.phrase);
+  if(explicit)return cleanWords(explicit);
   const phrase=cleanWords(request.phrase);
   if(/\b(?:playlist|mix|album|shorts?|channel|livestream|row|column)\b/.test(phrase))return '';
   const title=phrase.replace(/^(?:(?:the|a|this|that) )?(?:music|song|track|video) (?:(?:called|named|titled) )?/,'');
@@ -570,6 +600,13 @@ function visibleMusicChoiceName(item,items){
   return items.filter(other=>[other.title,other.artist||other.channel,other.duration].filter(Boolean).join(' · ')===label).length>1
     ?label+' · row '+item.row+', column '+item.column:label;
 }
+function comparisonItem(i){
+  // Keep the full inventory in the local trace. Matching needs no URLs or pixel boxes.
+  const {id,title,type,artist,channel,duration,badge,row,column,thumbnailText,thumbnailVisionText,
+    thumbnailConfidence,description,cues,selected,musicCue}=i;
+  return {id,title,type,artist,channel,duration,badge,row,column,thumbnailText,thumbnailVisionText,
+    thumbnailConfidence,description,cues,selected,musicCue};
+}
 function itemView(i){const {key,name,alternate,...item}=i;return item;}
 function queryFor(req,history,facts){
   if(req.pick)return req.pick;
@@ -619,9 +656,13 @@ async function resolveScreenItem(request,io){
   const previous=screenCache.get(io.window);
   const userPhrase=request.phrase;
   const requestedTitle=requestedSongTitle(request);
-  async function observe(cache){
-    const result=await io.tool('item-list',{stamp:cache?.stamp||''});io.check();
-      if(result.accessibility==='empty')io.note('Opera accessibility tree empty','No named tile controls were exposed; trying one bounded screenshot to list the visible media instead.');
+  async function observe(cache,progressOnly=false){
+    const result=await io.tool('item-list',{stamp:cache?.stamp||'',...(progressOnly?{progressOnly:true}:{})});io.check();
+    if(result.progressOnly){
+      if(!progressOnly||result.window!==cache.window||result.url!==cache.url||result.title!==cache.title)return null;
+      return {...result,rows:[],items:[]};
+    }
+    if(result.accessibility==='empty')io.note('Opera accessibility tree empty','No named tile controls were exposed.');
     const same=result.cached&&cache?.stamp===result.stamp&&cache.window===result.window&&cache.url===result.url&&cache.title===result.title;
     const rows=same?cache.rows:result.rows||[];
     const app=mediaAppId(io.app,result.url);
@@ -633,6 +674,19 @@ async function resolveScreenItem(request,io){
     screenCache.clear();screenCache.set(view.window||io.window,view);return view;
   }
   let view=await observe(previous);
+  // A freshly opened results tab can have a URL before it exposes any cards.
+  // Recheck the same search once locally before paying for a screenshot.
+  if(io.browser&&requestedTitle&&!request.selected&&!request.visibleOnly&&
+     view.accessibility==='empty'&&!view.items.length){
+    const page=youtubePage(view.url);
+    if(page?.pathname==='/results'&&cleanWords(page.searchParams.get('search_query')||'')===requestedTitle){
+      await io.delay(180);io.check();
+      const ready=await observe(null);
+      if(ready.window!==view.window||!observedPage(view.url,ready.url))
+        return 'The YouTube search changed while loading. I stopped before clicking.';
+      view=ready;
+    }
+  }
   const originalPage={...view,rows:[...(view.rows||[])],items:(view.items||[]).map(item=>({...item}))};
   request={...request,app:mediaAppId(io.app,view.url)};
   if(request.transport||request.verb==='add')return io.follow(request,view);
@@ -725,6 +779,9 @@ async function resolveScreenItem(request,io){
       io.note('Local YouTube result OCR',local.length+' matching title'+(local.length===1?'':'s')+' read from the results pane.');
       if(ranksNow().some(rank=>rank.lexical>0&&rank.score>=.54))return;
     }
+    // A literal title can use local OCR and the optional metadata search.
+    // Keep visual requests and an unlinked title on the existing vision path.
+    if(namedTitle&&!titleLabel)return;
     if(pageVisionPhases.has(phase))return;
     pageVisionPhases.add(phase);
     let result;
@@ -744,13 +801,21 @@ async function resolveScreenItem(request,io){
     io.note('Visual media inspection','Read '+items.length+' media tile'+(items.length===1?'':'s')+' in the bound page.');
   }
   async function enrich(phase){
-    await readKnownThumbnails();
     let ranks=ranksNow();
+    if(namedTitle&&!request.alias&&!request.cachedMusic){
+      if(!view.items.length||!ranks.some(r=>r.score>=.75))await readVisualItems(phase);
+      return;
+    }
+    // Generic music choices can be built entirely from accessible titles and roles.
+    if(category?.name==='music'&&!positional&&visibleMusicChoices(request,view.items,ranks,searched).length>1)return;
     const isClear=()=>{
       const card=view.items.find(item=>item.id===ranks[0]?.id);
       return card&&ranks[0].score>=.75&&ranks[0].score-(ranks[1]?.score||0)>=.14&&
         thumbnailConfidenceFor(card,thumbnailOnlyTerms(card,phrase()))>=.8;
     };
+    if(isClear())return;
+    await readKnownThumbnails();
+    ranks=ranksNow();
     if(isClear())return;
     const media=view.items.filter(item=>mediaTypes.includes(item.type)&&!item.isAd&&!item.isShort);
     const missingGeometry=media.some(item=>!item.thumbnailBox);
@@ -805,12 +870,16 @@ async function resolveScreenItem(request,io){
   const firstOfCategory=category&&!/\b(first|second|third|last|top|bottom)\b/i.test(request.phrase);
   const youtubeApp=['youtube','youtube-music'].includes(request.app);
   const titleQuery=view.titleQuery;
+  const namedTitle=youtubeApp&&youtubeTitleQuery(request);
+  const resultsPage=youtubePage(view.url);
+  const alreadySearched=!!namedTitle&&resultsPage?.pathname==='/results'&&
+    cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(namedTitle);
   let direct=visibleTitleMatches(view.items,titleQuery);
   const titleLabel=titleQuery&&view.rows.find(row=>row.role==='Text'&&matchesSongTitle(row.name,titleQuery));
   const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel);
   // A text node can identify a song, but it is never a click target. Try the
   // existing bounded page reader for a matching tile before leaving this page.
-  if(!direct.length&&titleQuery&&(stayHere||view.accessibility==='empty'&&titleQuery.includes(' '))){
+  if(!direct.length&&titleQuery&&(stayHere||!namedTitle&&view.accessibility==='empty'&&titleQuery.includes(' '))){
     await readVisualItems('original');
     direct=visibleTitleMatches(view.items,titleQuery);
     if(titleLabel&&!direct.length){
@@ -831,7 +900,7 @@ async function resolveScreenItem(request,io){
   async function waitForPage(result){
     if(result?.verified===false&&!result.expectedUrl)return false;
     for(let poll=0;poll<3;poll++){
-      await io.delay([250,480,750][poll]);
+      await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
       view=await observe(null);
       if(!result?.expectedUrl)return true;
       if(observedPage(result.expectedUrl,view.url)&&(poll===2||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
@@ -848,7 +917,10 @@ async function resolveScreenItem(request,io){
   async function inspectResults(phase){
     // Re-evaluate only the newly observed controls on each new page.
     direct=visibleTitleMatches(view.items,request.pick||request.alias?'':view.titleQuery);
-    if(!direct.length)await enrich(phase);
+    if(!direct.length){
+      await enrich(phase);
+      if(namedTitle)direct=visibleTitleMatches(view.items,view.titleQuery);
+    }
     ranks=ranksNow();
   }
   async function searchOnce(){
@@ -872,7 +944,11 @@ async function resolveScreenItem(request,io){
   if(!item&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
     const stages=io.searchStages?.(request,query,view)||['current'];
     for(const stage of stages){
-      if(stage==='tile-reader'){
+      if(stage==='youtube-search'&&alreadySearched){
+        searched=true;
+        await inspectResults('search');
+      }else if(stage==='tile-reader'){
+        if(namedTitle)break;
         // A failed search may have changed the tab. Never use old coordinates
         // unless the original page has been observed again.
         if(originalPage.url&&view.url!==originalPage.url){
@@ -884,7 +960,7 @@ async function resolveScreenItem(request,io){
         io.feed('Searching YouTube metadata · yt dlp');
         const result=await io.search(query,view,stage);searched=true;
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
-        if(result?.items?.length){view={...view,title:'YouTube search metadata',items:layoutItems(result.items),rows:[]};ranks=ranksNow();}
+        if(result?.items?.length){view={...view,title:'YouTube search metadata',items:layoutItems(result.items),rows:[]};direct=visibleTitleMatches(view.items,titleQuery);ranks=ranksNow();}
         else continue;
       }else{
         io.feed('Looking for “'+query+'” · '+stage.replaceAll('-',' '));
@@ -929,16 +1005,17 @@ async function resolveScreenItem(request,io){
   let traced=false;
   if(!item&&(ranks.some(rank=>rank.score>=.54)||!youtubeApp||!['play','find'].includes(request.verb))){
     const asksAd=typeMatch('ad',request.phrase),asksShort=typeMatch('short',request.phrase);
-    let chosen={};
-    try{
-      chosen=await io.ask('choose',{phrase:request.pick||request.phrase,verb:request.verb,knownMix:request.alias?.type==='mix'?{artists:request.alias.artists,badge:request.alias.badge,thumbnailWords:request.alias.thumbnailWords}:null,items:view.items.filter(i=>(asksAd||!i.isAd)&&(asksShort||!i.isShort)).map(itemView),scores:ranks,subject:io.subject?.title})||{};
+    const eligible=view.items.filter(i=>(asksAd||!i.isAd)&&(asksShort||!i.isShort));
+    const candidates=ranks.filter(r=>r.score>=.54&&(ranks[0]?.score??0)-r.score<=.16&&eligible.some(i=>i.id===r.id));
+    let chosen={id:null,reason:'Multiple close matches need a choice'};
+    if(!namedTitle&&candidates.length<2)try{
+      chosen=await io.ask('choose',{phrase:request.pick||request.phrase,verb:request.verb,knownMix:request.alias?.type==='mix'?{artists:request.alias.artists,badge:request.alias.badge,thumbnailWords:request.alias.thumbnailWords}:null,items:eligible.map(comparisonItem),scores:ranks.filter(r=>eligible.some(i=>i.id===r.id)),subject:io.subject?.title})||{};
     }catch(error){
       io.check();
       io.note('Visible item comparison unavailable',String(error.message||error));
     }
     const valid=ranks.find(r=>r.id===chosen.id);
-    if(chosen.id!=null&&!view.items.some(i=>i.id===chosen.id))throw Error('The model selected an ID outside the visible list. No item was clicked.');
-    const candidates=ranks.filter(r=>r.score>=.54&&(ranks[0]?.score??0)-r.score<=.16&&view.items.some(i=>i.id===r.id&&(asksAd||!i.isAd)&&(asksShort||!i.isShort)));
+    if(chosen.id!=null&&!eligible.some(i=>i.id===chosen.id))throw Error('The model selected an ID outside the visible list. No item was clicked.');
     io.trace(view.items.map(itemView),chosen,ranks,{title:view.title,url:view.url,playback:view.playback||null});
     traced=true;
     if(candidates.length>1){
@@ -987,12 +1064,23 @@ async function resolveScreenItem(request,io){
   if(!traced)io.trace(view.items.map(itemView),{id:item.id,confidence:ranks.find(r=>r.id===item.id)?.score||1,reason:matchReason(item,userPhrase,request.alias)},ranks,{title:view.title,url:view.url,playback:view.playback||null});
   io.feed((request.verb==='play'?'Playing':request.verb==='open'?'Opening':'Selecting')+' “'+item.title+'”');io.check();
   const initial=view;
-  async function playbackView(before,previous){
+  async function playbackView(before,previous,progressOnly,tryWatch){
+    if(tryWatch){
+      const sample=await io.tool('item-list',{watchProbe:true});
+      io.check();
+      if(sample?.watchProbe&&sample.window===previous.window&&sample.playback?.playing===true&&
+         Number.isFinite(sample.playback.position)&&validYoutubeLink(sample.url)){
+        const fresh={...sample,rows:[],items:[]};
+        const proof=playbackEvidence(initial,fresh,item,request);
+        if(proof.ok&&proof.checks.urlMatch&&proof.checks.mediaSessionMatches&&proof.checks.tabTitleMatches)
+          return fresh;
+      }
+    }
     if(before){
       const placement=await io.afterChange(before);
       if(!placement?.verified||!placement.foreground&&!placement.rebound)return null;
     }
-    return observe(previous);
+    return observe(previous,progressOnly);
   }
   let observedOldTarget=false,lastEvidence=null;
   for(let attempt=0;attempt<2;attempt++){
@@ -1006,17 +1094,45 @@ async function resolveScreenItem(request,io){
       continue;
     }
     if(result?.dry)return 'Dry run · selected “'+item.title+'”.';
-    let resumedPlay=false;
+    let resumedPlay=false,progress=null,probeUsed=false;
     const started=Date.now();
-    for(let poll=0;poll<(before?6:14)&&Date.now()-started<12000;poll++){
-      await io.delay(poll<3?350:850);
-      const fresh=await playbackView(before,view);
-      if(!fresh)continue;
-      if(fresh.window!==view.window||fresh.url!==view.url||fresh.title!==view.title||poll>=2)before=null;
+    for(let poll=0;poll<(youtubeApp?8:before?6:14)&&Date.now()-started<(youtubeApp?5000:12000);poll++){
+      await io.delay(youtubeApp?[160,260,400,520,600,700,780,850][poll]:poll<3?350:850);
+      // Only probe after a full read identified the requested playing session.
+      // If the timeline stalls, the next poll restores full seek and error checks.
+      const probe=!before&&!probeUsed&&Number.isFinite(progress?.seconds)&&
+        lastEvidence?.checks?.mediaSessionPlaying&&lastEvidence.checks.urlMatch;
+      if(probe)probeUsed=true;
+      const tryWatch=!!before&&poll===0&&youtubeApp&&request.verb==='play'&&['video','song'].includes(item.type);
+      const fresh=await playbackView(before,view,probe,tryWatch);
+      if(!fresh){progress=null;continue;}
+      if(fresh.progressOnly&&(!fresh.playback?.playing||fresh.playback.title!==progress.title||
+         !Number.isFinite(fresh.playback.position)||fresh.playback.position<=progress.seconds)){
+        if(!fresh.playback?.playing||fresh.playback.title!==progress.title)progress=null;
+        continue;
+      }
+      if(fresh.watchProbe||fresh.window!==view.window||fresh.url!==view.url||fresh.title!==view.title||poll>=2)before=null;
       view=fresh;
+      if(youtubeApp){
+        const messages=view.rows.filter(row=>/^(?:Text|Heading)$/i.test(row.role)).map(row=>row.name.trim());
+        if(messages.some(t=>/^(?:video unavailable|this video is private|this video is no longer available)[.!]?$/i.test(t)))return 'YouTube reports this video is unavailable. I stopped before clicking again.';
+        if(messages.some(t=>/^sign in to (?:confirm your age|continue|verify your age)[.!]?$/i.test(t)))return 'YouTube requires sign-in for this video. Please sign in yourself before continuing.';
+      }
       observedOldTarget=view.window===initial.window&&view.url===initial.url&&view.title===initial.title;
       const evidence=playbackEvidence(initial,view,item,request);
       lastEvidence=evidence;
+      if(youtubeApp&&request.verb==='play'){
+        if(!evidence.ok)progress=null;
+        else{
+          const sample={window:view.window,url:view.url,title:evidence.label,seek:view.seek,
+            seconds:evidence.checks.mediaSessionMatches?view.playback?.position:null};
+          const same=progress&&progress.window===sample.window&&progress.url===sample.url&&progress.title===sample.title;
+          const advanced=same&&['seek','seconds'].some(key=>Number.isFinite(progress[key])&&Number.isFinite(sample[key])&&sample[key]>progress[key]);
+          progress=sample;
+          if(!advanced)continue;
+          evidence.checks.progressing=true;
+        }
+      }
       if(evidence.ok){
         io.verify?.(item,evidence,view);
         request.alternatives=ranks.filter(r=>r.id!==item.id&&view.items.some(i=>i.id===r.id&&!i.isAd&&!i.isShort)).slice(0,2).map(r=>{const candidate=view.items.find(i=>i.id===r.id);return {title:candidate.title,type:candidate.type,link:candidate.link};});
@@ -1028,6 +1144,7 @@ async function resolveScreenItem(request,io){
         if(c.tabTitleMatches)confirmed.push('tab title matches');
         if(c.mediaSessionMatches&&c.mediaSessionPlaying)confirmed.push('Windows media session reports “'+c.mediaSessionTitle+'” playing');
         if(c.playing&&!c.mediaSessionPlaying)confirmed.push('player control indicates playback; Windows media playback state is unavailable');
+        if(c.progressing)confirmed.push('playback position advanced');
         const unverified=[];
         if(!c.urlMatch)unverified.push('matching watch URL');
         if(!c.tabTitleMatches)unverified.push('tab title match');
@@ -1036,15 +1153,16 @@ async function resolveScreenItem(request,io){
       }
       // Playlist pages can open without autoplay. Start the unique Play control once.
       const play=view.items.filter(i=>/^(?:play all|play playlist|play)$/i.test(i.name||i.title));
-      if(!resumedPlay&&request.verb==='play'&&cleanWords(view.title).includes(cleanWords(item.title))&&play.length===1){
+      if(!resumedPlay&&(!youtubeApp||['playlist','mix'].includes(item.type))&&request.verb==='play'&&cleanWords(view.title).includes(cleanWords(item.title))&&play.length===1){
         before=await io.beforeChange?.();
         const r=await io.activate(play[0],view,'invoke');
         if(r?.dry)return 'Dry run · would start playback.';
         resumedPlay=true;
       }
     }
+    if(progress)return 'I found “'+item.title+'”, but I couldn’t verify playback progress. I stopped before clicking again.';
     if(io.browser&&request.verb==='play'){
-      if(!searched&&observedOldTarget&&!resumedPlay&&query.trim()){
+      if(!namedTitle&&!searched&&observedOldTarget&&!resumedPlay&&query.trim()){
         const searchResult=await searchOnce();
         if(searchResult==='dry')return 'Dry run · would search for “'+query+'”.';
         const matches=view.items.filter(candidate=>cleanWords(candidate.title)===cleanWords(item.title)&&candidate.type===item.type);
@@ -1155,10 +1273,8 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
       if(['yt-dlp','saved-music'].includes(item.source)&&validMusicUrl(item.link)){
         await agentPermission('Open apps');
         saveStep('Planned direct media link',(item.source==='yt-dlp'?'yt-dlp metadata result':'confirmed saved music choice')+' · '+item.title,'',null,{method:'browser',target:item.link,window:binding.window,actionCheck:'allowed · confirmed YouTube media URL'});
-        const result=await runSearch('navigate',{url:item.link});
-        const observed=await tool('item-list',{stamp:''});
-        if(observed.window===binding.window){binding.url=observed.url||binding.url;binding.title=observed.title||binding.title;}
-        return result;
+        // The outer activation already captured the Opera handoff baseline.
+        return tool('navigate',{url:item.link});
       }
       if(item.visual&&!mediaTypes.includes(item.type)&&!agentDry.checked){
         if(!await agentQuestion('Open this visible item?',item.title+' · '+binding.title))throw Error('Action cancelled.');

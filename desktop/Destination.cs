@@ -324,6 +324,13 @@ internal static class Destination {
         return text.ToString();
     }
     internal static void TestWindowResolution(){
+        const string resultsUrl="https://www.youtube.com/results?search_query=";
+        var song=new Uri(resultsUrl+"too+little+too+late");
+        if(!InputControl.MatchesBrowserQuery(new Uri(resultsUrl+"too%20little%20too%20late"),song)||
+            InputControl.MatchesBrowserQuery(new Uri(resultsUrl+"too%2Blittle+too+late"),song)||
+            InputControl.MatchesBrowserQuery(new Uri(resultsUrl+"other"),song)||
+            InputControl.MatchesBrowserQuery(new Uri(resultsUrl+"too+little+too+late&search_query=other"),song))
+            throw new Exception("YouTube search verification did not preserve the requested title.");
         if(!FocusAlreadySatisfied(new IntPtr(7),new IntPtr(7))||FocusAlreadySatisfied(new IntPtr(7),new IntPtr(8)))
             throw new Exception("Focus fixture: an already-foreground target was not treated as satisfied.");
         Func<long,string,int,int,WindowCandidate> row=(handle,title,z,area)=>new WindowCandidate{Handle=new IntPtr(handle),Title=title,Process="opera",Class="Chrome_WidgetWin_1",ZOrder=z,Area=area,Width=area/400,Height=400,Visible=true};

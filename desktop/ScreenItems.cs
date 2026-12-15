@@ -289,13 +289,31 @@ internal static partial class InputControl {
         using(var image=new Bitmap(path))
             Output(new{width=image.Width,height=image.Height,lines=ReadPageLines(image,new Rectangle(0,0,image.Width,image.Height),engine)});
     }
+    // Read just the unique seek slider. A volume change is not playback progress.
+    static double? SeekValue(List<VisibleNode> rows){
+        if(rows==null)return null;
+        var seek=rows.Where(n=>n.role=="Slider"&&System.Text.RegularExpressions.Regex.IsMatch(n.name??"",
+            @"\b(seek|progress|timeline|reproduction|lecture|progresso|reprodução|avance)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Take(2).ToArray();
+        if(seek.Length!=1)return null;
+        try{
+            object pattern;
+            if(seek[0].element.TryGetCurrentPattern(RangeValuePattern.Pattern,out pattern)){
+                var value=((RangeValuePattern)pattern).Current.Value;
+                if(!Double.IsNaN(value)&&!Double.IsInfinity(value))return value;
+            }
+        }catch(ElementNotAvailableException){}catch(InvalidOperationException){}catch(System.Runtime.InteropServices.COMException){}
+        return null;
+    }
     static object PlaybackInfo(){
+        double? position=null;
         string title=null,artist=null,process=ProcessName();bool? playing=null,muted=null;
         try{
             var manager=Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask().GetAwaiter().GetResult();
             var matches=manager.GetSessions().Where(s=>s.SourceAppUserModelId.IndexOf(process,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
             if(matches.Length==1){
                 var s=matches[0];var meta=s.TryGetMediaPropertiesAsync().AsTask().GetAwaiter().GetResult();title=meta.Title;artist=meta.Artist;
+                try{position=s.GetTimelineProperties().Position.TotalSeconds;}catch(Exception){}
                 playing=s.GetPlaybackInfo().PlaybackStatus==Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             }
         }catch(Exception){}
@@ -311,7 +329,7 @@ internal static partial class InputControl {
                 if(flags.Count==1)muted=flags[0];
             }
         }}catch(Exception){}
-        return new{title,artist,playing,muted};
+        return new{title,artist,playing,muted,position};
     }
     static void ScreenItems(string op,Dictionary<string,object> arg){
         Rectangle area;Point origin=new Point();
@@ -324,6 +342,14 @@ internal static partial class InputControl {
             bool limited=false;
             var title=Destination.WindowCaption(bound);
             var url=browser?ItemBrowserAddress(narrow,true):"";
+            // Once the watch page and session match, a second clock sample
+            // needs no tile geometry. Never return cached controls from this path.
+            if(browser&&!narrow&&Flag(arg,"progressOnly")){
+                var sample=PlaybackInfo();
+                Check();
+                Output(new{progressOnly=true,title,url,window=WindowToken(),playback=sample});
+                return;
+            }
             List<VisibleNode> rows=null;
             int[] pageBox=null;
             string stamp;
@@ -338,7 +364,7 @@ internal static partial class InputControl {
             // The retry must not wait on a second Windows media COM call.
             var playback=narrow&&browser?null:PlaybackInfo();
             Check();
-            Output(new{stamp,cached,rows=cached?null:rows,title,url,window=WindowToken(),width=area.Width,height=area.Height,pageBox,playback,limited,accessibility=browser?(cached?"cached":rows!=null&&rows.Count>0?"available":"empty"):"not-browser"});return;
+            Output(new{stamp,cached,rows=cached?null:rows,title,url,window=WindowToken(),width=area.Width,height=area.Height,pageBox,playback,seek=browser&&!narrow?SeekValue(rows):null,limited,accessibility=browser?(cached?"cached":rows!=null&&rows.Count>0?"available":"empty"):"not-browser"});return;
         }
         bool ignored;
         int[] ignoredPage;

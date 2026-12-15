@@ -13,7 +13,9 @@ function verifyObservation(before,after,action,scope={}){
     add('ui_changed',newControls!==oldControls,'UI Automation controls '+(newControls!==oldControls?'changed':'unchanged'));
     const oldText=String(before.pageText||''),newText=String(after.pageText||'');
     add('text_changed',newText!==oldText,'Visible page text '+(newText!==oldText?'changed':'unchanged'));
-    const oldVideo=JSON.stringify(before.video||before.playback||[]),newVideo=JSON.stringify(after.video||after.playback||[]);
+    // The playback clock advances even if an unrelated input did nothing.
+    const mediaState=view=>JSON.stringify(view.video||view.playback||[],(key,value)=>key==='position'?undefined:value);
+    const oldVideo=mediaState(before),newVideo=mediaState(after);
     add('media_changed',newVideo!==oldVideo,'Media state '+(newVideo!==oldVideo?'changed':'unchanged'));
     add('visual_changed',!!after.image&&after.image!==before.image,'Bound-window image '+(after.image&&after.image!==before.image?'changed':'unchanged'));
   }
@@ -25,6 +27,14 @@ function verifyObservation(before,after,action,scope={}){
   const changed=checks.some(c=>['url_changed','title_changed','ui_changed','text_changed','media_changed','visual_changed'].includes(c.name)&&c.ok);
   // A changing frame or advancing playback clock cannot confirm a pause.
   const expected=String(action?.expected||'');
+  // A blinking cursor elsewhere or a playing video cannot prove search focus.
+  if(/^(?:search(?: (?:field|box|bar))? focused|focus search(?: field)?)\.?$/i.test(expected)){
+    const focused=(after?.controls||[]).filter(c=>c.focused);
+    const ok=focused.length===1&&(!focused[0].role||/^(?:ControlType\.)?(Edit|SearchBox|ComboBox)$/i.test(focused[0].role))&&/^search(?: (?:field|box|bar))?$/i.test(focused[0].name)&&
+      after.foreground!==false&&before?.window===after.window;
+    add('search_focus',ok,'Expected focus on the search control');
+    return {verified:ok,checks};
+  }
   const wantsPause=/\b(?:paused|playback stopped)\b/i.test(expected)||/^pause(?:\s|$)/i.test(scope.goal||'');
   const wantsPlay=/\b(?:playing|playback (?:started|resumed))\b/i.test(expected)||/^(?:resume|unpause)(?:\s|$)/i.test(scope.goal||'');
   if((wantsPause||wantsPlay)&&videos.length){

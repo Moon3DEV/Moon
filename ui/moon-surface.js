@@ -22,7 +22,9 @@
       gradient.append(node('stop',{offset,'stop-color':color}));
     path.style.fill='url(#'+gradient.id+')';
     svg.append(gradient,path,line);el.prepend(svg);
-    const state={svg,path,line,x:.5,pull:0,start:performance.now()};surfaces.set(el,state);
+    const drops=Array.from({length:4},()=>node('circle',{fill:'#82b8ed',r:0}));
+    svg.append(...drops);
+    const state={svg,path,line,drops,x:.5,pull:0,start:performance.now()};surfaces.set(el,state);
     new ResizeObserver(()=>{refresh();}).observe(el);
   }
   function discover(){
@@ -54,7 +56,7 @@
     const animate=!reduced();
     const active=[...surfaces].filter(([el])=>visible(el));
     if(animate&&active.length)frame=requestAnimationFrame(paint);
-    if(now&&now-lastPaint<32)return;
+    if(now&&now-lastPaint<15)return;
     lastPaint=now;
     const t=animate?(now||performance.now())/1000:0;
     for(const [el,s] of active){
@@ -81,16 +83,34 @@
         const c=w/2,{cap,base,inset}=join;
         const mid=cap/2;
         const progress=animate?Math.min(1,Math.max(0,(age-.10)/.32)):1;
-        const spread=progress*progress*(3-2*progress);
+        // Damped opening, followed by a small stretch at the neck.
+        const spread=progress===1?1:Math.min(1,1-Math.exp(-6*progress)*(Math.cos(6*progress)+Math.sin(6*progress)));
+        const bounce=animate&&age<.7?Math.sin(20*age)*Math.exp(-5*age):0;
+        const waist=19+9*bounce;
+        const shoulder=56+5*bounce;
         const edge=pad+Math.max(0,c-48-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
         left=edge+curve;
-        const neck=Math.min(52,c-left);
+        const neck=Math.min(shoulder,c-left);
         d=`M${inset+r} ${pad} H${w-inset-r} Q${w-inset-pad} ${pad} ${w-inset-pad} ${mid} Q${w-inset-pad} ${cap} ${w-inset-r} ${cap}
-          H${c+52} C${c+10} ${cap} ${c+10} ${base} ${c+neck} ${base}
+          H${c+shoulder} C${c+waist} ${cap} ${c+waist} ${base} ${c+neck} ${base}
           H${w-left} Q${w-edge} ${base} ${w-edge} ${base+curve} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
         end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+curve} Q${edge} ${base} ${left} ${base}
-          H${c-neck} C${c-10} ${base} ${c-10} ${cap} ${c-52} ${cap} H${inset+r} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
+          H${c-neck} C${c-waist} ${base} ${c-waist} ${cap} ${c-shoulder} ${cap} H${inset+r} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
+      }
+      // Tiny beads remain inside the native bridge and disappear after settling.
+      const splash=join&&animate?(age-.19)/.34:-1;
+      if(splash>=0&&splash<1){
+        s.splash=true;
+        s.drops.forEach((dot,i)=>{
+          const outer=i>1;
+          dot.setAttribute('cx',w/2+(i%2?1:-1)*((outer?42:36)+splash*(outer?14:11)));
+          dot.setAttribute('cy',join.base-2-Math.sin(Math.PI*splash)*(join.base-join.cap)*(outer ? .72 : .46));
+          dot.setAttribute('r',(outer?1.4:1.9)*Math.sin(Math.PI*splash));
+        });
+      }else if(s.splash){
+        s.splash=false;
+        for(const dot of s.drops)dot.setAttribute('r',0);
       }
       // The envelope stays inside the native rounded region at every animation phase.
       const samples=Math.ceil(w/3);

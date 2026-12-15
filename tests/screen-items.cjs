@@ -10,7 +10,7 @@ function fixture(app,rows,options={}){
  const state={title:options.title||'Home · '+app,rows,stamp:1,playing:false,track:'',imageCalls:0,subject:null,url:options.url||(app==='Spotify'?'https://open.spotify.com/':'https://www.youtube.com/')};
  const initialPage={url:state.url,title:state.title,rows:[...rows]};
  const button=(name,n)=>({key:name,name,role:'Button',help:'',automation:'transport',box:[20+n*80,420,65,30]});
- const playback=(name,item)=>{state.playing=true;state.title=name+' · '+app;state.track=name;state.stamp++;state.rows=[button('Pause',0),button('Next',1),button('Mute',2)];
+ const playback=(name,item)=>{state.playing=true;state.title=name+' · '+app;state.track=name;state.stamp++;state.rows=options.blocker?[{...button(options.blocker,0),role:'Text'}]:[button('Pause',0),button('Next',1),button('Mute',2)];
    let list='',video='fixture-video';try{const u=new URL(item?.link||'');list=u.searchParams.get('list')||'';video=u.searchParams.get('v')||video;}catch{}state.url='https://www.youtube.com/watch?v='+encodeURIComponent(video)+(list?'&list='+encodeURIComponent(list):'');};
  const setPage=(url)=>{
    state.url=url;state.stamp++;
@@ -33,8 +33,15 @@ function fixture(app,rows,options={}){
  const tool=async(op,p={})=>{
    if(op==='item-list'){const cached=String(p.stamp||'')===String(state.stamp);
      const current=options.currentMedia||{};
+     if(p.progressOnly){
+       record.probes=(record.probes||0)+1;
+       return {window:boundWindow,title:state.title,url:options.probeUrl||state.url,progressOnly:true,
+         playback:{position:options.frozen?1:++record.samples,title:state.track,playing:state.playing,muted:false}};
+     }
+     record.fullReads=(record.fullReads||0)+1;
+     if(record.fullReads===2&&options.lateRows){state.rows=options.lateRows;state.stamp++;}
      return {window:boundWindow,title:state.title,url:state.url,...viewport(),stamp:String(state.stamp),cached,pageBox:pageRegion(),
-       rows:cached?null:state.rows,accessibility:options.accessibility||'available',playback:{title:state.track||current.title||'',artist:current.artist||'',playing:state.playing||!!current.playing,muted:options.muted??false}};
+       rows:cached?null:state.rows,accessibility:options.accessibility||'available',playback:{position:options.frozen?1:record.samples=(record.samples||0)+1,title:state.track||current.title||'',artist:current.artist||'',playing:state.playing||!!current.playing,muted:options.muted??false}};
    }
    if(op==='item-ocr'){
      const tiles=JSON.parse(p.tiles||'[]');record.ocr.push({language:p.language,images:p.images,ids:tiles.map(t=>t.id),tiles:tiles.map(t=>({id:t.id,title:t.label,box:t.box}))});
@@ -83,7 +90,7 @@ function fixture(app,rows,options={}){
      youtubeSearchEnabled:()=>!!options.ytdlpEnabled,
      youtubeSearch:async(query,limit)=>{record.ytdlpCalls++;if(options.ytDlpError)throw Error('fixture search unavailable');return {items:options.ytDlp||[],version:'fixture'};},
      confirmLongMusic:async(item,duration)=>{record.longConfirmations.push({title:item.title,duration});return typeof options.confirmLongMusic==='function'?options.confirmLongMusic(item,duration):options.confirmLongMusic!==false;}
-   });io.delay=async()=>{};
+   });io.delay=async ms=>{record.waited=(record.waited||0)+ms;};
    const trace=io.trace;io.trace=(items,decision,ranks,context)=>{record.traces.push({items,decision,ranks,context});trace(items,decision,ranks,context);};
    const start=record.actions.length,reply=await context.resolveScreenItem(request,io);record.replies.push(reply);
    const activated=record.actions.slice(start).filter(a=>!['navigate','search'].includes(a[0])).at(-1);
@@ -91,6 +98,48 @@ function fixture(app,rows,options={}){
  }};
 }
 (async()=>{
+ const pool=fixture('YouTube',[
+   media('The next generation of music','ad',0,'Sponsored'),
+   media('in the pool','video',1,'The Dreamer Piano'),
+   media('Samia - Pool (Stripped)','video',2)
+ ],{title:'pool music - YouTube',url:'https://www.youtube.com/results?search_query=pool+music'});
+ const loading=fixture('YouTube',[],{browser:true,accessibility:'empty',title:'Too Little Too Late - YouTube',
+   url:'https://www.youtube.com/results?search_query=too+little+too+late',lateRows:[media('Too Little Too Late','video',1)]});
+ assert.match(await loading.say('play too little too late'),/Playing/);
+ assert.equal(loading.state.imageCalls+loading.record.searches.length+loading.record.selections.length,0);
+ assert.equal(loading.record.actions.length,1);
+ const blenderTitle='Making a 3D Model in Blender';
+ const blender=fixture('YouTube',[],{browser:true,pages:{'plain-search':[media('Blender Basics','video',0),media(blenderTitle,'video',1)]}});
+ assert.match(await blender.say('play the video called '+blenderTitle+' on YouTube'),/Playing/);
+ assert.equal(new URL(blender.record.searches[0]).searchParams.get('search_query'),blenderTitle);
+ assert.equal(blender.record.actions[0][1],blenderTitle);
+ assert.equal(blender.record.vision.length+blender.record.selections.length+blender.state.imageCalls,0);
+ const poolReply=await pool.say('play in the pool on this page');
+ assert.match(poolReply,/Playing/);
+ assert.equal(pool.record.actions.length,1);
+ assert.equal(pool.record.actions[0][1],'in the pool');
+ assert.equal(pool.record.searches.length,0);
+ assert.match(poolReply,/playback position advanced/);
+ assert.equal(pool.record.probes,1);
+ assert.equal(pool.record.fullReads,2);
+ assert.equal(pool.record.vision.length,0);
+ assert.equal(pool.record.inventory,undefined);
+ const changed=fixture('YouTube',[media('in the pool','video',1)],{title:'pool music - YouTube',url:'https://www.youtube.com/results?search_query=pool+music',probeUrl:'https://www.youtube.com/watch?v=different'});
+ assert.match(await changed.say('play in the pool on this page'),/playback position advanced/);
+ assert.equal(changed.record.probes,1);
+ assert.ok(changed.record.fullReads>=4,'A changed page needs two fresh matching samples');
+ assert.equal(changed.record.actions.length,1);
+ for(const blocker of ['Video unavailable','Sign in to confirm your age']){
+   const blocked=fixture('YouTube',[media('in the pool','video',1)],{title:'pool music - YouTube',url:'https://www.youtube.com/results?search_query=pool+music',blocker});
+   assert.match(await blocked.say('play in the pool on this page'),/unavailable|sign-in/);
+   assert.equal(blocked.record.actions.length,1);
+   assert.equal(blocked.record.waited,160);
+ }
+ const stalled=fixture('YouTube',[media('in the pool','video',1)],{title:'pool music - YouTube',url:'https://www.youtube.com/results?search_query=pool+music',frozen:true});
+ assert.match(await stalled.say('play in the pool on this page'),/couldn’t verify playback progress/);
+ assert.equal(stalled.record.actions.length,1);
+ assert.ok(stalled.record.waited<5000);
+ assert.ok(pool.record.waited<=500);
  const fairyPage=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/screen-items/youtube-pt-fairy.json'),'utf8'));
  const fairy=fixture('YouTube',fairyPage.rows,{title:fairyPage.title,url:fairyPage.url,ocrByTitle:fairyPage.thumbnailOcr,tileVision:{2:{text:'FAIRY',confidence:.94}}});
  const fairyReply=await fairy.say('play the fairy playlist');
@@ -222,6 +271,7 @@ function fixture(app,rows,options={}){
  const chooserReply=await musicChooser.say('play some music');
  assert.match(chooserReply,/I can see these 5 music options/);assert.equal(musicChooser.record.actions.length,0,'Sophia waits for the user to choose before clicking.');
  assert.deepEqual(Array.from(musicChooser.working.visualChoice.names,name=>name.split(' · ')[0]),visibleTracks.slice(0,5).map(row=>row.name));
+ assert.equal(musicChooser.record.vision.length+musicChooser.record.ocr.length+musicChooser.record.selections.length,0,'Generic visible choices need no OCR or model selection');
  assert.equal(musicChooser.working.visualChoice.items.length,5,'The chooser is capped at five visible candidates.');
  assert(!musicChooser.working.visualChoice.items.some(item=>/Sponsored|Shorts/i.test(item.title)),'Ads and Shorts never appear in the music choices.');
  const chosenTrack=musicChooser.working.visualChoice.items[3];musicChooser.working.screenChoice=chosenTrack;musicChooser.working.visualChoice=null;

@@ -553,3 +553,7 @@ body[data-motion-level=full] #quick-links {animation:surface-arrive .22s ease-ou
 #pill #p-wordle #word-message:empty {min-height:0}
 #pill #games-dialog[data-game][open] {height:auto;max-height:min(484px,94vh)}
 #pill #games-dialog[data-game] #game-stage {flex:0 1 auto}
+
+:is(#pill,#tool-shell) #p-timer .presets {display:grid;grid-template-columns:repeat(3,1fr) 1.18fr 1fr;gap:4px}
+:is(#pill,#tool-shell) #p-timer .presets button {min-width:0;padding:7px 2px;font-size:12px}
+:is(#pill,#tool-shell) #p-timer #stop:enabled {background:#3e2030;color:#ffbecd}

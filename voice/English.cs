@@ -60,7 +60,11 @@ internal static class English {
                         if(ending)afterEndpoint+=samples;
                         if(precise!=null){
                             // Keep a short lead-in during silence and cap every inference at 25 seconds.
-                            if(voiced==0 && audio.Length>9600)audio.SetLength(0);
+                            if(voiced==0 && audio.Length>9600){
+                                // Retain the last 240 ms so speech starting near a buffer boundary keeps its onset.
+                                Buffer.BlockCopy(audio.GetBuffer(),(int)audio.Length-7680,audio.GetBuffer(),0,7680);
+                                audio.SetLength(7680);audio.Position=7680;
+                            }
                             audio.Write(e.Buffer,0,e.BytesRecorded);
                         }
                         bool final=vosk_recognizer_accept_waveform(rec,e.Buffer,e.BytesRecorded)>0;

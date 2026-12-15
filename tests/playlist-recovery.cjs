@@ -75,7 +75,7 @@ async function fixture(scenario) {
         const content = view === 'home' ? (scenario==='missing'?[]:[row('fairy',playlist)]) : view === 'results' ? [] :
           [row('play',playing?'Pause':'Play','Button','transport')];
         return {...state(),rows:content,cached:false,stamp:`${args.args.narrow?'page-n-':'page-'}${view}`,width:600,height:500,
-          playback:{playing,title:playing?playlist:'',muted:false}};
+          playback:{position:calls.length,playing,title:playing?playlist:'',muted:false}};
       }
       case 'observe': return {image:'fixture-bound-window',window:bound,title:title(),width:600,height:500};
       case 'item-activate':
@@ -126,8 +126,11 @@ async function fixture(scenario) {
     };
     const plan=[{op:'navigate',target:site,kind:'Open apps',label:'Visit YouTube'},
       {op:'interact',target:'active',useOpenedWindow:true,goal:'play the fairy playlist',kind:'Manage windows',label:'Play'},
+      {op:'interact',target:'active',useOpenedWindow:true,goal:'click Lyrics',kind:'Manage windows',label:'Lyrics'},
       {op:'focus',target:'Notepad',label:'Focus Notepad',kind:'Manage windows'}];
     await box.runJob(plan,0,launch);
+    const navigation=box.historyRows().find(row=>row.action==='Browser navigation');
+    assert.ok(navigation?.observation?.elapsedMs>=0,'Navigation time is recorded for both success and failure');
     if(scenario==='unverified-window'){
       assert.equal(working.task.phase,'failed');
       assert.deepEqual(executed,[['browse',site]]);
@@ -136,8 +139,10 @@ async function fixture(scenario) {
     }
     assert.equal(working.task.phase,'paused',JSON.stringify(replies));
     assert.equal(working.plan.steps[1].target,original);
+    assert.equal(working.plan.steps[2].target,original);
+    assert.equal(working.plan.steps[3].target,'Notepad');
     await box.runJob(working.plan.steps,working.plan.next,launch);
-    assert.deepEqual(executed,[['browse',site],[original,'play the fairy playlist'],['focus','Notepad']]);
+    assert.deepEqual(executed,[['browse',site],[original,'play the fairy playlist'],[original,'click Lyrics'],['focus','Notepad']]);
     assert.equal(working.task.phase,'complete');
     return {scenario,phase:working.task.phase};
   }

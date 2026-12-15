@@ -53,7 +53,11 @@ console.log('PASS understanding output enters one router for streaming, app acti
     const src=read(file);
     vm.runInContext(src.slice(src.indexOf(from),src.indexOf(to)),scope);
   }
+  scope.localStorage={getItem:()=>null};
+  vm.runInContext(read('screen-items'),scope);
   vm.runInContext(read('task-router'),scope);
+  assert.equal(scope.plannedStep('interact','opera | find the open YouTube tab').target,'Opera GX');
+  assert.throws(()=>scope.plannedStep('interact','unknown | extra instructions'),/one app/);
   const plan=text=>scope.routeTaskRequest(text);
   const summary=text=>Array.from(plan(text).steps,s=>[s.op,s.target,s.goal||'']);
   assert.deepEqual(summary('open YouTube, play "Wait and Close It" then focus Notepad'),[
@@ -68,6 +72,16 @@ console.log('PASS understanding output enters one router for streaming, app acti
     ['navigate','https://www.youtube.com/',''],['interact','active','search for acoustic covers'],['focus','Discord','']]);
   assert.deepEqual(summary(scope.normalizeTaskText('can u opne YouTube then play "Thje Song" then focus Notepad')),[
     ['navigate','https://www.youtube.com/',''],['interact','active','play "Thje Song"'],['focus','Notepad','']]);
+  assert.deepEqual(summary('visit YouTube then search for acoustic covers then click Filters'),[
+    ['navigate','https://www.youtube.com/',''],['interact','active','search for acoustic covers'],['interact','active','click Filters']]);
+  assert.deepEqual(summary('open YouTube and play too little too late'),[
+    ['navigate','https://www.youtube.com/results?search_query=too+little+too+late',''],['interact','active','play too little too late']]);
+  assert.equal(summary('open YouTube then play my playlist')[0][1],'https://www.youtube.com/');
+  assert.equal(summary('open YouTube and play the video called Making a 3D Model in Blender')[0][1],'https://www.youtube.com/results?search_query=Making+a+3D+Model+in+Blender');
+  const chain=plan('open Notepad then click File then click Settings in it then focus Spotify then press Search');
+  assert.deepEqual(Array.from(chain.steps,s=>[s.target,!!s.useOpenedWindow]),[
+    ['Notepad',false],['Notepad',true],['Notepad',true],['Spotify',false],['Spotify',true]]);
+  assert.notEqual(plan('open Notepad then click File if available').kind,'workflow');
   assert.match(plan('open Notepad then play Fairy').route.reply,/Which app/);
   assert.match(plan('open Notepad then visit YouTube then close it').route.reply,/Which app/);
   assert.match(plan(Array(17).fill('open Notepad').join(' then ')).route.reply,/16 steps/);

@@ -18,7 +18,13 @@ async function initTool(){
   if(frame==='timer'){
     document.querySelectorAll('[data-min]').forEach(button=>button.onclick=()=>channel.postMessage({timer:Number(button.dataset.min)}));
     byId('stop').onclick=()=>channel.postMessage({timer:0});
-    const tick=()=>{const secs=Math.max(0,Math.ceil((Number(localStorage.getItem('session-timer'))-Date.now())/1000));byId('stop').disabled=!secs;byId('count').textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');};
+    const paused=()=>Number(localStorage.getItem('session-timer-paused'));
+    byId('timer-pause').onclick=()=>channel.postMessage({timerAction:paused()?'resume':'pause'});
+    const tick=()=>{
+      const secs=Math.max(0,Math.ceil((paused()||Number(localStorage.getItem('session-timer'))-Date.now())/1000));
+      byId('timer-pause').disabled=!secs;
+      byId('timer-pause').textContent=paused()?'Resume':'Pause';
+      byId('stop').disabled=!secs;byId('count').textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');};
     tick();setInterval(tick,250);
   }else{
     function render(){const notes=JSON.parse(localStorage.getItem('session-notes')||'[]');byId('notes-empty').textContent='Notes stay here until you quit Sophie.';byId('notes-empty').hidden=!!notes.length;byId('note-list').replaceChildren(...notes.map(note=>{const li=document.createElement('li');li.textContent=note;return li;}));}

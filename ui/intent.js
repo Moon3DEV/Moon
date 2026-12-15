@@ -19,6 +19,13 @@ function plannedStep(operation,target){
   if(operation==='pictures')return step('pictures','Open apps','Find pictures');
   if(operation==='media'){if(!['next','previous','pause','resume'].includes(target))throw Error('Unknown player action.');return step('media','Media',target);}
   if(['type-field','press-control'].includes(operation))return step('interact','Manage windows','Inspect requested window',target.split('|')[0]);
+  // A model sometimes returns "opera | <description>" in the target field.
+  // Never run the appended prose. Execution keeps the original user goal.
+  if(operation==='interact'&&target.includes('|')){
+    const name=target.split('|',1)[0].trim();
+    if(!/^(?:opera(?: gx)?|spotify|discord|window:\d+:\d+)$/i.test(name))throw Error('Use one app name for this step.');
+    target=/^opera(?: gx)?$/i.test(name)?'Opera GX':name;
+  }
   if(operation==='interact'||operation==='move-display')return step(operation,'Manage windows',operation==='interact'?'Inspect '+target:'Move window');
   if(operation==='read-page')return step('read-page','Open apps','Read visible text on '+new URL(target).hostname);
   if(operation==='join')return step('join','Open apps','Request Roblox join · '+target);

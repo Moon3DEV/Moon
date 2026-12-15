@@ -149,6 +149,39 @@ async function playlistWindowFixture(staleWindow=false){
  const search=a('control',{name:'Search'},'Search focused');
  const ready=a('done',{},'Search is focused.');
  const searchField={name:'Search box',role:'Edit'};
+ const blocker=name=>view('Notes',[{role:'ControlType.Text',name}]);
+ assert.equal(box.visibleObstacle(blocker('Sign in to continue')),'approval');
+ assert.equal(box.visibleObstacle(blocker('Not now')),'popup');
+ assert.equal(box.visibleObstacle(blocker('Network error')),'error');
+ assert.equal(box.visibleObstacle({...view('Notes'),pageText:'Sign in to continue'}),'');
+ let loads=0,stepsTaken=0;
+ await box.agentLoop(searchGoal,{...io,observe:async()=>++loads<3?blocker('Loading…'):view('Notes',[{name:'Search',focused:!!stepsTaken}]),
+   decide:async()=>{assert.ok(loads>=3);return stepsTaken?ready:search;},act:async()=>{stepsTaken++;return 'executed';}});
+ assert.equal(stepsTaken,1);
+ const shortcut=a('key',{key:'Ctrl+K'},'Search focused');
+ const searchView=(name,focused=false)=>({...view(name,[{...searchField,role:'ControlType.Edit',focused}]),window:'window:1:2',foreground:true});
+ for(const app of ['Spotify','Notes']){
+   const actions=[];let calls=0,frames=0;
+   const result=await box.agentLoop({app,goal:'Find music using Search'},{...io,
+     observe:async()=>({...searchView(app,actions.length===2),image:'frame'+(++frames)}),
+     decide:async()=>++calls===1?shortcut:ready,
+     act:async action=>{actions.push(action.tool);return 'executed';}});
+   assert.equal(result,ready.expected);
+   assert.deepEqual(actions,['key','control']);assert.equal(calls,2);
+ }
+ const original=searchView('Notes');
+ assert.equal(box.verifyObservation(original,{...original,controls:[{name:'Search',focused:true,role:'ControlType.Button'}]},shortcut).verified,false);
+ for(const patch of [{foreground:false},{window:'window:1:3'},{url:'https://example.org'},
+   {controls:[searchField,searchField]},{controls:[{...searchField,enabled:false}]},
+   {controls:[searchField,{name:'Draft',role:'Edit',focused:true}]}]){
+   assert.equal(box.searchFieldFallback(searchGoal,original,{...original,...patch},shortcut),null);
+ }
+ let stopped=false,issued=0;
+ await assert.rejects(box.agentLoop(searchGoal,{...io,observe:async()=>original,decide:async()=>shortcut,
+   log:async title=>{if(title==='Recovery check')stopped=true;},check(){if(stopped)throw Error('Stopped');},
+   act:async()=>{issued++;return 'executed';}}),/Stopped/);
+ assert.equal(issued,1);
+ console.log('PASS cross-app search fallback, changing frames, ambiguity, focus, window and Stop guards.');
  const resolved=[];
  const searchIO={...io,observe:async()=>view('Spotify', [{...searchField,focused:!!resolved.length}]),
    decide:async()=>resolved.length?ready:search,act:async action=>{resolved.push(action.arguments.name);return 'executed';}};
@@ -179,6 +212,15 @@ async function playlistWindowFixture(staleWindow=false){
  await assert.rejects(box.agentLoop(searchGoal,{...io,observe:async()=>view('Spotify',[{name:'Search'}]),
    decide:async()=>search,act:async()=>{dispatches++;throw Error('Target moved.');}}),/Three unsuccessful/);
  assert.equal(dispatches,1,'A stale target must not be reused unchanged');
+ const cycle=[],options=[search,a('control',{name:'Search box'},'Search focused'),search];
+ const searchOptions=()=>view('Spotify',[{name:'Search',x:10},searchField,{name:'Clock '+cycle.length}]);
+ await assert.rejects(box.agentLoop(searchGoal,{...io,observe:async()=>searchOptions(),
+   decide:async()=>options.shift(),act:async action=>{cycle.push(action.arguments.name);throw Error('Target moved.');}}),/Three unsuccessful/);
+ assert.deepEqual(cycle,['Search','Search box'],'Do not cycle back to the first failed control when only a clock changed');
+ let moved=0;
+ await box.agentLoop(searchGoal,{...io,observe:async()=>view('Spotify',[{name:'Search',x:moved?100:10,focused:moved===2}]),
+   decide:async()=>moved===2?ready:search,act:async()=>{if(++moved===1)throw Error('Target moved.');return 'executed';}});
+ assert.equal(moved,2,'A fresh target position allows a newly validated attempt');
  console.log('PASS local control recovery, late controls, alternate shortcuts and stale target suppression.');
  await playlistWindowFixture();
  await playlistWindowFixture(true);

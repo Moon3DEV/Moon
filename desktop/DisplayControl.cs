@@ -78,7 +78,7 @@ internal static class DisplayControl {
         CheckBrowseStop();
         var elapsed=Stopwatch.StartNew();
         bool urlDispatched=false;
-        if(chosen!=IntPtr.Zero&&InputControl.BrowserAt(chosen,url)){
+        if(chosen!=IntPtr.Zero&&GetForegroundWindow()!=chosen&&InputControl.BrowserAt(chosen,url)){
             Console.WriteLine(WindowToken(chosen));return;
         }
         if(chosen!=IntPtr.Zero){
