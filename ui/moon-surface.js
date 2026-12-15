@@ -36,9 +36,17 @@
     refresh();
   }
   // Match the native hit region to the two lobes and their connecting neck.
-  function joined(el,h){
+  function bridge(el,h){
     const pill=el.parentElement;
-    return el.id==='pill-surface' && pill.dataset.mode==='open' && !pill.hasAttribute('data-preview') && h>=82;
+    const main=el.id==='pill-surface';
+    if(main&&(pill.dataset.mode!=='open'||pill.hasAttribute('data-preview')))return null;
+    const header=main?null:el.querySelector(':scope > header');
+    if(!main&&!header?.offsetHeight)return null;
+    const cap=main?46:header.offsetTop+header.offsetHeight+5;
+    const base=cap+(el.id==='remote'?16:24);
+    const handle=main?document.querySelector('#expanded > header'):null;
+    const inset=handle?Math.max(0,(el.clientWidth-handle.offsetWidth)/2-11):0;
+    return h>=base+20?{cap,base,inset}:null;
   }
   function paint(now){
     frame=0;
@@ -68,23 +76,26 @@
       const pulse=animate&&age<.46?Math.sin(Math.PI*age/.46):0;
       let d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} ${r} V${Math.max(r,bottom-r)} Q${w-pad} ${bottom} ${w-r} ${bottom}`;
       let left=r, end=` Q${pad} ${bottom} ${pad} ${Math.max(r,bottom-r)} V${r} Q${pad} ${pad} ${r} ${pad}Z`;
-      if(joined(el,h)){
-        const c=w/2, cap=46, base=62;
+      const join=bridge(el,h);
+      if(join){
+        const c=w/2,{cap,base,inset}=join;
+        const mid=cap/2;
         const progress=animate?Math.min(1,Math.max(0,(age-.10)/.32)):1;
         const spread=progress*progress*(3-2*progress);
-        const edge=pad+Math.max(0,c-33-pad)*(1-spread);
+        const edge=pad+Math.max(0,c-48-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
         left=edge+curve;
-        const neck=Math.min(32,c-left);
-        d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} 23 Q${w-pad} ${cap} ${w-r} ${cap}
-          H${c+32} C${c+5} 46 ${c+5} 62 ${c+neck} 62
-          H${w-left} Q${w-edge} 62 ${w-edge} ${base+curve} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
-        end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+curve} Q${edge} 62 ${left} 62
-          H${c-neck} C${c-5} 62 ${c-5} 46 ${c-32} 46 H${r} Q${pad} 46 ${pad} 23 Q${pad} ${pad} ${r} ${pad}Z`;
+        const neck=Math.min(52,c-left);
+        d=`M${inset+r} ${pad} H${w-inset-r} Q${w-inset-pad} ${pad} ${w-inset-pad} ${mid} Q${w-inset-pad} ${cap} ${w-inset-r} ${cap}
+          H${c+52} C${c+10} ${cap} ${c+10} ${base} ${c+neck} ${base}
+          H${w-left} Q${w-edge} ${base} ${w-edge} ${base+curve} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
+        end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+curve} Q${edge} ${base} ${left} ${base}
+          H${c-neck} C${c-10} ${base} ${c-10} ${cap} ${c-52} ${cap} H${inset+r} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
       }
       // The envelope stays inside the native rounded region at every animation phase.
-      for(let i=64;i>=0;i--){
-        const u=i/64,x=left+(w-2*left)*u,env=Math.sin(u*Math.PI)**1.4;
+      const samples=Math.ceil(w/3);
+      for(let i=samples;i>=0;i--){
+        const u=i/samples,x=left+(w-2*left)*u,env=Math.sin(u*Math.PI)**1.4;
         const wave=animate?(1.1+activity)*Math.sin(u*29-t*2.7)*Math.sin(u*13+t*.8):0;
         const pointer=s.pull*Math.exp(-(((x-w*s.x)/(w*.1))**2));
         // A single droplet spreads across the rim, inside the native click region.
@@ -94,9 +105,13 @@
       }
       d+=end;
       // Keep game boards and text inside the spreading drop during entry.
-      if(el.id==='pill-surface'){
-        const content=document.getElementById('pill-content');
-        if(content)content.style.clipPath=joined(el,h)&&animate&&age<.44 ? 'path("'+d.replace(/\s+/g,' ')+'")' : '';
+      const content=el.id==='pill-surface'?document.getElementById('pill-content'):el;
+      if(content&&join&&animate&&age<.44){
+        content.style.clipPath='path("'+d.replace(/\s+/g,' ')+'")';
+        s.clipped=true;
+      }else if(content&&s.clipped){
+        content.style.removeProperty('clip-path');
+        s.clipped=false;
       }
       s.path.setAttribute('d',d);s.line.setAttribute('d',d);
     }
@@ -110,7 +125,7 @@
     speed*=.8;
   }
   function refresh(){cancelAnimationFrame(frame);frame=0;lastPaint=0;paint(0);}
-  window.moonSurface={refresh,joined,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
+  window.moonSurface={refresh,bridge,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
   document.addEventListener('pointermove',e=>{speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));mouse=lastMouse={x:e.clientX,y:e.clientY};if(!frame&&!reduced())refresh();},{passive:true});
   document.documentElement.addEventListener('pointerleave',()=>{mouse={x:-1000,y:-1000};});
   document.addEventListener('visibilitychange',refresh);
@@ -118,11 +133,11 @@
     if(records.some(r=>r.type==='childList'&&[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('dialog')||n.querySelector('dialog')))))discover();
     for(const r of records){
       if(r.type!=='attributes'||r.oldValue===r.target.getAttribute(r.attributeName))continue;
-      const el=r.target.id==='pill'?document.getElementById('pill-surface'):r.target;
+      const el=r.target.id==='pill'||r.target.id==='tools-toggle'?document.getElementById('pill-surface'):r.target;
       const state=surfaces.get(el);
-      if(state&&!['data-page','data-motion-level'].includes(r.attributeName)&&r.target.dataset.mode!=='idle')state.start=performance.now();
+      if(state&&r.attributeName!=='data-motion-level'&&r.target.dataset.mode!=='idle')state.start=performance.now();
     }
     if(records.some(r=>r.type==='attributes'))refresh();
-  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','data-page','data-game','data-mode','data-preview','data-motion-level']});
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','data-page','data-game','data-mode','data-preview','data-motion-level']});
   discover();
 })();

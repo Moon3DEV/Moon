@@ -98,10 +98,12 @@ async function syncShape() {
     const {left,top,right,bottom,width,height} = element.getBoundingClientRect();
     if (!width || !height) return [];
     const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
-    if (window.moonSurface?.joined(element,height)) {
-      const center=(left+right)/2;
-      return [[left,top,right,top+47,16],[center-34,top+44,center+34,top+64,4],
-        [left,top+61,right,bottom,Math.min(radius, (height-61)/2)]];
+    const bridge=window.moonSurface?.bridge(element,height);
+    if (bridge) {
+      // Leave antialiasing room on both sides of the SVG rim.
+      const center=(left+right)/2,cap=top+bridge.cap,base=top+bridge.base;
+      return [[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-54,cap-2,center+54,base+3,3],
+        [left,base-2,right,bottom,Math.min(14,(bottom-base)/2)]];
     }
     return [[left,top,right,bottom,radius]];
   });
@@ -265,6 +267,7 @@ async function boot() {
 boot().catch(console.error);
 const shapeObserver = new ResizeObserver(followAnimation);
 shapeObserver.observe(pillSurface);
+shapeObserver.observe(expandedFrame.querySelector('header'));
 new ResizeObserver(measureFrame).observe(expandedFrame);
 pill.addEventListener('transitionend', event => {
   if (event.target !== pill) return;

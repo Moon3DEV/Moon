@@ -25,34 +25,27 @@ safetyButton.innerHTML=icon('settings');byId('close').innerHTML=icon('collapse')
 // Keep the original controls and permission handlers behind the shared navigation.
 const ondeNav=document.createElement('div');
 ondeNav.className='onde-nav';
-const musicLink=document.createElement('button');
-musicLink.textContent='Music';
-musicLink.onclick=()=>openFrame('music');
-back.textContent=localStorage.getItem('assistant-display')||ASSISTANT_NAME;
-back.title=back.textContent;
-byId('games-shortcut').textContent='Games';
-safetyButton.textContent='Settings';
+const gamesLink=byId('games-shortcut');
+for(const [button,key,title] of [[back,'ask',localStorage.getItem('assistant-display')||ASSISTANT_NAME],[gamesLink,'games','Games']]){
+  button.innerHTML='<svg aria-hidden="true"><use href="#'+key+'"/></svg>';
+  button.title=title;
+  button.setAttribute('aria-label',title);
+}
+const musicLink=iconButton('music','Music',()=>openFrame('music'));
+const timerLink=iconButton('timer','Timer',()=>openFrame('timer'));
+musicLink.id='quick-music';
+timerLink.id='quick-timer';
 toolsToggle.textContent='•••';
 toolsToggle.setAttribute('aria-label','More tools');
+ondeNav.append(back,musicLink,gamesLink,timerLink,safetyButton);
 toolsToggle.before(ondeNav);
-ondeNav.append(back,musicLink,byId('games-shortcut'),safetyButton);
-for(const id of ['games-dialog','settings']){
-  const box=byId(id),bar=ondeNav.cloneNode(true);
-  bar.querySelectorAll('button').forEach((button,index)=>{
-    button.removeAttribute('id');
-    button.className='';
-    button.setAttribute('aria-pressed',String(index===(id==='settings'?3:2)));
-    button.onclick=async()=>{
-      if(button.getAttribute('aria-pressed')==='true')return;
-      if(id==='settings'){
-        if(!await byId('done').onclick())return;
-        if(box.open)await new Promise(resolve=>box.addEventListener('close',resolve,{once:true}));
-      }else box.close();
-      ondeNav.children[index].click();
-    };
-  });
-  box.querySelector('header').prepend(bar);
-}
+ondeNav.id='quick-links';
+ondeNav.setAttribute('role','group');
+ondeNav.setAttribute('aria-label','Shortcuts');
+toolsToggle.setAttribute('aria-controls','tools-tabs');
+ondeNav.addEventListener('click',event=>{
+  if(event.target.closest('button')&&toolsToggle.getAttribute('aria-expanded')==='true')toolsToggle.click();
+});
 const micButton=byId('mic');
 micButton.removeAttribute('aria-disabled');micButton.title='Start hands-free conversation';micButton.setAttribute('aria-label',micButton.title);
 

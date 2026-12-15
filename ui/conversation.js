@@ -8,7 +8,7 @@ function applyIdentity(){
   for(const label of document.querySelectorAll('.moon-greeting-name'))label.textContent=name;
   byId('compact-name').textContent=name;
   for(const home of document.querySelectorAll('.onde-nav > button:first-child')){
-    home.textContent=home.title=name;
+    home.title=name;
     home.setAttribute('aria-label',name);
   }
   question.placeholder='Message '+name+'…';question.setAttribute('aria-label',question.placeholder);

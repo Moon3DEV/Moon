@@ -4,7 +4,7 @@ const musicSetting=byId('music-mode'),help=byId('music-help');
 function openFrame(name,focus=true){
   for(const d of document.querySelectorAll('dialog[open]'))d.close('cancel');
   delete pill.dataset.autoMusic;mode('open');selectTab(name,false,true);if(name==='music'&&focus)approveManualMusic();
-  if(focus){const field={ask:'question',calculator:'expression',notes:'note',music:'back-frame'}[name];if(field)byId(field).focus();}
+  if(focus){const field={ask:'question',calculator:'expression',notes:'note',music:'tools-toggle'}[name];if(field)byId(field).focus();}
 }
 function frameRequest(words){
   const key=words.toLowerCase().replace(/[.,!?]/g,'').trim().replace(/^(?:moon\s+)?(?:please\s+)?(?:(?:open|show|bring up)\s+(?:me\s+)?(?:the\s+)?)?/,'').replace(/\s+please$/,'').trim();

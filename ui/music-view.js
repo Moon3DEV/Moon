@@ -3,6 +3,7 @@
   const panel=document.querySelector('#p-music .track,#remote');
   const button=document.createElement('button'),box=document.createElement('aside');
   button.type='button';
+  button.disabled=true;
   button.className='lyrics-toggle';
   button.textContent='Lyrics';
   button.title='Look up song title, artist and duration on LRCLIB while enabled';
@@ -34,7 +35,11 @@
       }));
       index=i;
     }
-    const label=current.playing?(cues[i]?.text||current.title||''):'';
+    const cue=current.playing&&cues[i]?.text;
+    mini.toggleAttribute('data-cue',!!cue);
+    // Keep the original metadata for lookup and the expanded player.
+    const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
+    const label=current.playing?(cue||title):'';
     if(mini.textContent!==label)mini.textContent=label;
   }
   async function lookup(){
@@ -85,6 +90,11 @@
       cover.hidden=small.hidden=false;
     }else cover.hidden=small.hidden=true;
     current=track;stamp=timestamp;
+    button.disabled=!track?.title||!track.artist;
+    if(!track){
+      mini.textContent='';
+      mini.removeAttribute('data-cue');
+    }
     const next=JSON.stringify([track?.title,track?.artist,Math.round(track?.duration)]);
     if(key!==next){key=next;lookup();}
     else tick();
