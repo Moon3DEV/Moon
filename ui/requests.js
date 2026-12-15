@@ -98,7 +98,7 @@ function screenRequest(text){
     'what is (?:this|that) (?:'+issue+'|(?:(?:red|blue) )?box) telling me '+place,
     'check '+target+' for (?:a|an) '+issue,
     'look at '+target+' and tell me what went wrong',
-    '(?:im (?:having|getting|seeing)|i (?:have|see|keep getting)|there is) (?:a|an|this) '+issue+'(?: '+place+')?[,.!?]? (?:can|could|do) you (?:see|read|check|explain) (?:it|this|that)',
+    '(?:im (?:having|getting|seeing)|i (?:have|see|keep getting|got|just got)|ive got|there is|theres) (?:a|an|this) '+issue+'(?: '+place+')?[,.!?]? (?:can|could|do) you (?:see|read|check|explain) (?:it|this|that)',
     'my app crashed[,.!?]? (?:can|could) you read the dialog'
   ];
   return new RegExp('^(?:'+forms.join('|')+')$').test(value);

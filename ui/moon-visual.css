@@ -42,7 +42,7 @@ svg.definitions { display: block !important; position: absolute; width: 0; heigh
 
 #pill[data-mode=idle]:not([data-job]) #compact {
   justify-content: space-between;
-  padding: 0 11px 0 5px;
+  padding: 0 14px 0 11px;
   gap: 8px;
 }
 #compact-name {
@@ -77,8 +77,8 @@ body[data-motion-level=full]:not([data-page-hidden]) #midnight-eyes { animation:
 /* Hover is a small preview. Listening keeps the full composer available. */
 #midnight-shell, #midnight-preview { display: none; }
 #pill[data-preview] {
-  --pill-width: min(304px, calc(100vw - 12px));
-  --pill-height: 108px;
+  --pill-width: min(230px, calc(100vw - 12px));
+  --pill-height: 73px;
   --pill-radius: 24px;
 }
 
@@ -89,8 +89,8 @@ body[data-motion-level=full]:not([data-page-hidden]) #midnight-eyes { animation:
   top: 0;
   left: 50%;
   translate: -50% 0;
-  width: min(300px, calc(100vw - 18px));
-  height: 104px;
+  width: min(226px, calc(100vw - 18px));
+  height: 69px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -109,19 +109,19 @@ body[data-motion-level=full]:not([data-page-hidden]) #midnight-eyes { animation:
   background: none;
 }
 body:not([data-motion-level=full]) #pill[data-preview] #midnight-preview { animation: none; }
-#preview-main .moon-face { width: 33%; height: auto; aspect-ratio: 1; }
+#preview-main .moon-face { width: 46px; height: auto; aspect-ratio: 1; }
 #preview-main .moon-copy { flex: 1; }
 #preview-main .moon-greeting-name { font-size: 9px; }
 #preview-title {
   display: block;
-  margin: 7px 0 5px;
-  font-size: 19px;
+  margin: 1px 0;
+  font-size: 15px;
   font-weight: 540;
   line-height: 1.22;
-  letter-spacing: -.9px;
+  letter-spacing: -.4px;
   color: #f6f9ff;
 }
-#preview-signal { display: block; width: 100%; height: 24px; }
+#preview-signal { display: block; width: 100%; height: 15px; }
 #preview-close {
   margin-bottom: 10px;
   flex: none;
@@ -349,9 +349,9 @@ dialog.moon-surface[open], #tool-shell.moon-surface, #remote.moon-surface {
 #expanded > nav[role=tablist] > [role=tab] { min-height: 28px; padding: 4px 6px; font-size: 10px; }
 #expanded > nav[role=tablist] > [aria-selected=true] { background: var(--hover); box-shadow: none; border-color: transparent; }
 #clock { font-size: 12px; }
-#pill #compact .mini-signal { width: 17px; }
+#pill #compact .mini-signal { width: 19px; }
 #pill #compact > .moon-mark { width: 30px; height: 30px; }
-#pill[data-mode=idle]:not([data-job]) #compact { padding-bottom: 5px; }
+#pill[data-mode=idle]:not([data-job]) #compact { padding-bottom: 7px; }
 #p-ask #chat-form { background: var(--well); border: 1px solid var(--rim); border-radius: 12px; }
 #p-ask #chat-form:has(#question:focus-visible) { border-color: var(--accent); }
 #p-ask #question { min-height: 32px; padding: 7px 8px; font-size: 13px; }
@@ -442,8 +442,8 @@ body header > svg.little-moon {display:block!important; width:23px!important;hei
 #chatgpt-notice p {line-height:1.45;color:var(--dim)}
 #chatgpt-accept {background:var(--accent);color:var(--night)}
 #pill #greeting > .moon-face {display:none}
-#mini-track {display:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) {--pill-width:260px}
+#mini-track {display:none;flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) {--pill-width:278px}
 #pill:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) #compact :is(#compact-name,#compact:not(.counting) > #clock) {display:none}
 #pill:not([data-activity],[data-job],[data-listening]) #mini-track:not(:empty) {display:block}
 #pill #p-music .track {grid-template-columns:minmax(0,1fr);grid-template-areas:"metadata" "timeline" "transport";gap:6px}
@@ -467,7 +467,7 @@ body[data-motion-level=full] .lyrics strong {animation:surface-arrive .25s ease-
 .record {position:relative;overflow:hidden}
 .record img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #compact img {display:none;width:24px;height:24px;border-radius:6px}
-#pill:not([data-activity],[data-job],[data-listening]) #compact:has(#mini-track:not(:empty)) img:not([hidden]) {display:block}
+#pill:not([data-activity],[data-job],[data-listening]) #compact:has(#mini-track:not(:empty)) img:not([hidden]) {display:block;flex:none;object-fit:cover}
 
 /* Onde — shared navigation, rounded wells and compact tools. */
 #pill #expanded > header {height:32px;gap:3px;padding:0 2px}
@@ -518,3 +518,11 @@ body[data-motion-level=full] .lyrics strong {animation:surface-arrive .25s ease-
 #pill #expanded:has(.active-task:not([hidden])) .window-actions {flex:none}
 #pill #expanded:has(#timer-shortcut:not([hidden])) .onde-nav button {padding-inline:4px}
 #pill #expanded:has(#timer-shortcut:not([hidden])) .onde-nav button:first-child {max-width:51px}
+
+/* Paint keyboard focus on the same contour as the liquid edge. */
+#pill #compact:focus-visible {outline:none}
+#pill:has(#compact:focus-visible) #pill-surface .surface-rim {stroke:#76abef;stroke-opacity:.9;stroke-width:1.5}
+#pill #expanded > header {margin-bottom:20px;flex-shrink:0}
+@media (forced-colors:active) {
+  #pill #compact:focus-visible {outline:2px solid Highlight;outline-offset:-8px}
+}

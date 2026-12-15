@@ -98,6 +98,11 @@ async function syncShape() {
     const {left,top,right,bottom,width,height} = element.getBoundingClientRect();
     if (!width || !height) return [];
     const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
+    if (window.moonSurface?.joined(element,height)) {
+      const center=(left+right)/2;
+      return [[left,top,right,top+47,16],[center-34,top+44,center+34,top+64,4],
+        [left,top+61,right,bottom,Math.min(radius, (height-61)/2)]];
+    }
     return [[left,top,right,bottom,radius]];
   });
   const key = JSON.stringify(surfaces.map(surface => surface.map(value => Math.round(value * devicePixelRatio)))) + ':' + devicePixelRatio;

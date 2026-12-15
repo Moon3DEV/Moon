@@ -22,6 +22,10 @@ installFunction('ui/agent.js','function agentIntent(words){','async function age
 
 for(const phrase of ['Can you see my screen?','Can you see what is on my second screen?','Show me what is on my screen','What do you see on my desktop?','look at the other monitor'])
   assert.equal(context.screenRequest(phrase),true,'Screen read should route: '+phrase);
+for(const phrase of ["I've got an error on my PC, can you see it?", "There's a warning on my screen. Could you read it?", "I just got a popup, can you check it?"])
+  assert.equal(context.screenRequest(phrase),true,phrase);
+for(const phrase of ["I got an error yesterday", "There's a popup, can you dismiss it?", "I got an error in my code, can you fix it?"])
+  assert.equal(context.screenRequest(phrase),false,phrase);
 assert.equal(context.screenRequest('Can you open a screen recording?'),false);
 assert.equal(context.requestedDisplayHint('look at the other monitor'),'2');
 assert.equal(context.screenCaptureAction('can you see my second screen'),'screen-2');
