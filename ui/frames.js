@@ -76,6 +76,7 @@ window.addEventListener('player-closed',()=>{remoteMusic=false;void restartMusic
 function showTrack(track){
   if(buddyVisible)localStorage.setItem("buddy-playing",String(!!track?.playing));
   window.currentTrack=track;window.trackUpdated=Number.isFinite(track?.sampledAt)?track.sampledAt:Date.now();
+  window.musicView?.(track,window.trackUpdated);
   if(remoteMusic)publishTrack();
   const key=track?.playing?JSON.stringify([track.source,track.title,track.artist]):'';
   const changed=key!==lastTrack;lastTrack=key;
@@ -101,7 +102,7 @@ function showTrack(track){
   const visible=pill.dataset.mode==='open'&&selected==='music';
   if(visible && !dialog.open){pendingTrack=false;animateFrame(player);}
   if(remoteMusic||musicSetting.value!=='auto'||window.sophiaBusy||dialog.open||confirmBox.open)return;
-  if(pill.dataset.mode==='idle'){pendingTrack=false;openFrame('music',false);pill.dataset.autoMusic='';}
+  if(pill.dataset.mode==='idle'){pendingTrack=false;}
 }
 async function approveManualMusic(){
   if(musicApproved)return;
@@ -133,7 +134,7 @@ function restartMusic(){
       showTrack(t);
     };
     await native('monitor_music',{on:true,confirmed:true,updates:channel});
-    watching=true;help.textContent=musicSetting.value==='auto'?'Shows the player when playback starts or the track changes.':'Updates while the Music frame is open.';
+    watching=true;help.textContent=musicSetting.value==='auto'?'Shows the current track in the island. Hover to open the player.':'Updates while the Music frame is open.';
   }).catch(e=>{if(epoch===monitorEpoch){showTrack({error:String(e)});help.textContent=String(e);}});
   return monitorQueue;
 }

@@ -14,9 +14,9 @@
   --motion: 310ms var(--moon-expand);
 }
 
-@property --pill-width { syntax: '<length>'; inherits: false; initial-value: 224px; }
-@property --pill-height { syntax: '<length>'; inherits: false; initial-value: 60px; }
-@property --pill-radius { syntax: '<length>'; inherits: false; initial-value: 28px; }
+@property --pill-width { syntax: '<length>'; inherits: false; initial-value: 182px; }
+@property --pill-height { syntax: '<length>'; inherits: false; initial-value: 53px; }
+@property --pill-radius { syntax: '<length>'; inherits: false; initial-value: 22px; }
 
 #pill {
   --core-size: 15px;
@@ -24,7 +24,7 @@
   --core-y: 10px;
   --device-pixel: 1px;
   --raster-gutter: 0px;
-  --frame-width: min(440px, calc(100vw - 12px));
+  --frame-width: min(360px, calc(100vw - 12px));
   --frame-inset: calc(var(--raster-gutter) + var(--device-pixel));
   --shell-radius: var(--pill-radius);
   --shell-rim: var(--line);
@@ -36,7 +36,7 @@
   overflow: visible;
   background: transparent;
   box-shadow: none;
-  transition: --pill-width var(--motion), --pill-height var(--motion), --pill-radius var(--motion);
+  transition: --pill-width 340ms cubic-bezier(.22,.85,.23,1.04), --pill-height 440ms cubic-bezier(.32,.08,.15,1.05), --pill-radius var(--motion);
 }
 
 @supports (width: round(nearest, 1px, 1px)) {
@@ -114,11 +114,11 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
   --pill-radius: 28px;
 }
 
-#pill[data-page=chess] { --frame-width: min(406px, 96vw); }
-#pill[data-page=wordle] { --frame-width: min(426px, 96vw); }
+#pill[data-page=chess] { --frame-width: min(360px, 96vw); }
+#pill[data-page=wordle] { --frame-width: min(360px, 96vw); }
 #pill[data-mode=idle][data-watching]:not([data-job]) { --pill-width: 290px; }
 
-#pill[data-page=ask] { --frame-width: min(424px, calc(100vw - 12px)); }
+#pill[data-page=ask] { --frame-width: min(360px, calc(100vw - 12px)); }
 #pill[data-page=ask][data-gallery] { --frame-width: min(600px, calc(100vw - 12px)); }
 
 #pill #compact, #pill #expanded {
@@ -185,7 +185,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
   max-height: calc(100vh - 10px - 2 * var(--frame-inset));
   flex-direction: column;
   gap: 9px;
-  padding: 10px 12px 12px;
+  padding: 8px 10px 19px;
   contain: layout;
 }
 
@@ -196,7 +196,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
 }
 
 #pill[data-page=wordle] #expanded {
-  height: min(539px, calc(100vh - 10px - 2 * var(--frame-inset)));
+  height: min(454px, calc(100vh - 10px - 2 * var(--frame-inset)));
 }
 
 #expanded > #p-wordle { flex: 1; }

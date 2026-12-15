@@ -5,7 +5,7 @@ skillsPanel.id='skills-panel';
 skillsPanel.setAttribute('aria-labelledby','skills-title');
 skillsPanel.innerHTML=`
   <header>
-    <div class="skills-identity"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.4 15.2A8.8 8.8 0 0 1 8.8 3.6 8.8 8.8 0 1 0 20.4 15.2Z"/></svg><strong id="skills-title">Skills</strong></div>
+    <strong id="skills-title">Skills</strong>
     <button id="skills-close" type="button" aria-label="Close Skills" title="Close Skills"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10m0-10L7 17"/></svg></button>
   </header>
   <div class="skills-toolbar">

@@ -99,3 +99,7 @@ body[data-page-hidden] #buddy * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   #buddy * { animation: none !important; }
 }
+
+#midnight-eyes { transform-origin: 60px 60px; animation: buddy-blink 4.4s ease-in-out infinite; filter: drop-shadow(0 0 4px #64b7ff); }
+body[data-state=sleep] #midnight-eyes { animation: none; transform: scaleY(.1); }
+#buddy .moon-head { transform-box: fill-box; transform-origin: center; }

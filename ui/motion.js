@@ -50,8 +50,8 @@ function animateFrame(element){
   if(!element || document.body.dataset.motionLevel!=='full')return;
   frameAnimations.get(element)?.cancel();
   frameAnimations.set(element,element.animate(
-    [{opacity:.65},{opacity:1}],
-    {duration:210,easing:'cubic-bezier(.2,.7,.25,1)'}
+    [{opacity:.4,transform:'translateY(5px) scale(.985)'},{opacity:1,transform:'none'}],
+    {duration:240,easing:'cubic-bezier(.2,.85,.25,1)'}
   ));
 }
 

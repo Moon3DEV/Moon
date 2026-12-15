@@ -7,6 +7,10 @@ function applyIdentity(){
   const name=assistantName();
   for(const label of document.querySelectorAll('.moon-greeting-name'))label.textContent=name;
   byId('compact-name').textContent=name;
+  for(const home of document.querySelectorAll('.onde-nav > button:first-child')){
+    home.textContent=home.title=name;
+    home.setAttribute('aria-label',name);
+  }
   question.placeholder='Message '+name+'…';question.setAttribute('aria-label',question.placeholder);
   byId('quit').textContent='Quit '+name;nickname.value=name;
   pill.setAttribute('aria-label',name+' desktop companion');
@@ -39,13 +43,15 @@ function updateMeter(level){
   meterHistory=[...meterHistory.slice(1),Math.max(0,Math.min(12,Number(level)||0))];
   if(!level)meterHistory.fill(0);
   document.getElementById('sophia-core')?.style.setProperty('--voice-energy',String(Math.max(0,Math.min(12,Number(level)||0))/12));
+  window.moonSurface?.setLevel(Math.max(...meterHistory) / 12);
   meterBars.forEach((bar,i)=>bar.style.setProperty('--level',String((3+meterHistory[i]*1.1)/18)));
 }
 function indicate(on){
   updateMeter(0);
   microphoneReady=false;
   listening=on;pill.toggleAttribute('data-listening',on);
-  if(!on && pill.dataset.preview==='voice') mode('open');
+  if(pill.hasAttribute('data-preview'))byId('preview-title').textContent=on?'Listening…':'Ready';
+  byId('personality').textContent=on?'Listening…':window.moonPersonality.introduction;
   window.setSophiaCoreState?.(on?'listening':'idle',on?'Listening · speak naturally':'Ready when you are');
   micButton.setAttribute('aria-pressed',String(on));micButton.title=on?'Stop listening':'Start hands-free conversation';
   micButton.setAttribute('aria-label',micButton.title);
@@ -63,8 +69,9 @@ async function speechPacket(packet,epoch){
   if(packet.ended){indicate(false);statusText('Microphone disconnected. Check the selected Windows input.');return;}
   if(packet.ready){
     microphoneReady=true;
-    statusText(packet.engine?'Listening · '+packet.engine:'Listening…');
-    if(pill.dataset.mode==='open' && selected==='ask' && !pill.hasAttribute('data-preview'))showMidnight(true);
+    statusText('');
+    // Listening never replaces the composer or changes the current panel.
+    window.moonSurface?.setLevel(0);
     return;
   }
   if(packet.unclear){

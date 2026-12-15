@@ -11,20 +11,6 @@
 }
 
 /* Match the Midnight capsule. Paint stays inside the native rounded region. */
-#pill-surface {
-  background:
-    radial-gradient(ellipse at 50% 125%, #21489788, transparent 37%) padding-box,
-    linear-gradient(175deg, #080e1c, #02040b 65%, #050a19) padding-box,
-    linear-gradient(165deg, #5c7eaf, var(--shell-rim) 55%, #619aff) border-box;
-  box-shadow: inset 0 -7px 18px -14px #5894ff;
-}
-#pill-surface::before {
-  content: '';
-  position: absolute;
-  inset: auto 8% 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #5499ff99, transparent);
-}
 #expanded > header { position: relative; z-index: 1; }
 #expanded #tools-toggle {
   display: inline-flex;
@@ -56,11 +42,11 @@ svg.definitions { display: block !important; position: absolute; width: 0; heigh
 
 #pill[data-mode=idle]:not([data-job]) #compact {
   justify-content: space-between;
-  padding: 0 17px 0 7px;
-  gap: 12px;
+  padding: 0 11px 0 5px;
+  gap: 8px;
 }
 #compact-name {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
   overflow: hidden;
@@ -72,52 +58,43 @@ svg.definitions { display: block !important; position: absolute; width: 0; heigh
 #pill[data-job] #compact-name { display: none; }
 #pill[data-activity]:not([data-job]) #compact { padding-right: 82px; }
 #pill #compact > .moon-mark {
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   filter: drop-shadow(0 0 7px #3975ff45);
   pointer-events: none;
 }
 #pill #sophia-core > .moon-mark { position: absolute; inset: 0; width: 100%; height: 100%; }
-#midnight-eyes { transform-origin: 68px 61px; filter: drop-shadow(0 0 4px #64b7ff); }
-#midnight-flare { transform-origin: 100px 18px; }
+#midnight-eyes { transform-origin: 60px 60px; filter: drop-shadow(0 0 4px #64b7ff); }
+
 body[data-motion-level=full]:not([data-page-hidden]) #midnight-eyes { animation: midnight-blink 4.4s ease-in-out infinite; }
-body[data-motion-level=full]:not([data-page-hidden]) #midnight-flare { animation: midnight-glint 2.5s ease-in-out infinite; }
+
 @keyframes midnight-blink {
   0%, 90%, 94%, 100% { transform: scaleY(1); }
   92% { transform: scaleY(.08); }
 }
-@keyframes midnight-glint { 50% { transform: scale(.65); opacity: .7; } }
 
-/* The hover and hands-free view has no toolbar or text input. */
+
+/* Hover is a small preview. Listening keeps the full composer available. */
 #midnight-shell, #midnight-preview { display: none; }
 #pill[data-preview] {
-  --pill-width: min(534px, calc(100vw - 12px));
-  --pill-height: 196px;
-  --pill-radius: 40px;
+  --pill-width: min(304px, calc(100vw - 12px));
+  --pill-height: 108px;
+  --pill-radius: 24px;
 }
-#pill[data-preview] #pill-surface {
-  border: none;
-  background: radial-gradient(ellipse at 50% 70%, #2762d529, transparent 56%);
-  box-shadow: none;
-}
+
 #pill[data-preview] #expanded, #pill[data-preview] #pill-surface::before, #pill[data-preview] #pill-surface::after { display: none; }
-#pill[data-preview] #midnight-shell {
-  display: block;
-  width: 100%;
-  height: 100%;
-  stroke: none;
-}
+
 #pill[data-preview] #midnight-preview {
   position: absolute;
   top: 0;
   left: 50%;
   translate: -50% 0;
-  width: min(530px, calc(100vw - 18px));
-  height: 192px;
+  width: min(300px, calc(100vw - 18px));
+  height: 104px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-right: 32px;
+  padding-right: 12px;
   animation: moon-copy-in 155ms ease-out 68ms both;
 }
 #preview-main {
@@ -127,31 +104,31 @@ body[data-motion-level=full]:not([data-page-hidden]) #midnight-flare { animation
   min-width: 0;
   width: 100%;
   height: 100%;
-  padding: 0 6% 20px 5%;
+  padding: 0 4% 10px 5%;
   gap: 4%;
   background: none;
 }
 body:not([data-motion-level=full]) #pill[data-preview] #midnight-preview { animation: none; }
 #preview-main .moon-face { width: 33%; height: auto; aspect-ratio: 1; }
 #preview-main .moon-copy { flex: 1; }
-#preview-main .moon-greeting-name { font-size: 11px; }
+#preview-main .moon-greeting-name { font-size: 9px; }
 #preview-title {
   display: block;
   margin: 7px 0 5px;
-  font-size: clamp(20px, 5vw, 28px);
+  font-size: 19px;
   font-weight: 540;
   line-height: 1.22;
   letter-spacing: -.9px;
   color: #f6f9ff;
 }
-#preview-signal { display: block; width: 100%; height: 35px; }
+#preview-signal { display: block; width: 100%; height: 24px; }
 #preview-close {
-  margin-bottom: 20px;
+  margin-bottom: 10px;
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid #aacfff25;
@@ -223,7 +200,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-preview] .moon-f
 #expanded > #p-chess { align-items: center; }
 #expanded > #p-calculator { align-items: stretch; }
 
-/* The welcome panel shares the same moon and star artwork as the resting capsule. */
+/* The welcome panel shares the same moon artwork as the resting capsule. */
 #expanded > #p-ask {
   padding: 0 4px 3px;
   border: none;
@@ -241,14 +218,14 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-preview] .moon-f
   display: flex !important;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  padding: 4px 12px 10px;
+  gap: 12px;
+  padding: 2px 6px 6px;
 }
 #pill[data-conversation] #p-ask #greeting { display: none !important; }
 .moon-face {
   flex: none;
-  width: min(105px, 23vw);
-  height: min(102px, 23vw);
+  width: 54px;
+  height: 54px;
   stroke: none;
   filter: drop-shadow(0 0 14px #417aff40);
 }
@@ -257,7 +234,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-preview] .moon-f
   display: block;
   font-size: 10px;
   line-height: 16px;
-  letter-spacing: 2.1px;
+  letter-spacing: 1.5px;
   font-weight: 650;
   text-transform: uppercase;
   color: #9cbeff;
@@ -275,7 +252,7 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-preview] .moon-f
   box-shadow: 0 0 9px #579aff;
   border-radius: 50%;
 }
-#greeting .intro { margin: 4px 0 8px; color: #f6f9ff; font-size: clamp(17px, 5vw, 22px); line-height: 1.24; font-weight: 560; letter-spacing: -.5px; }
+#greeting .intro { margin: 4px 0 8px; color: #f6f9ff; font-size: 17px; line-height: 1.24; font-weight: 560; letter-spacing: -.5px; }
 .moon-signal { display: flex; align-items: center; height: 24px; gap: 3px; }
 .moon-signal i {
   height: var(--amplitude);
@@ -300,93 +277,244 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open][data-
 #p-ask #chat-form { background: #0c1525c9; border-color: #37537999; }
 #p-ask #chat-form:has(#question:focus-visible) { border-color: #6289c5; }
 
-/* Music, timer, notes, calculator, and chat share the same blue accents. */
-#p-music .record { border-color: #6d8fca66; box-shadow: inset 0 1px #eff5ff2c, 0 0 18px #3c65ae20; }
-#p-music .transport .play-disc { background: linear-gradient(145deg, #dceaff, #86aef1 76%); color: #101a30; }
-#p-music #song-progress::-webkit-progress-value { background: linear-gradient(90deg, #7ea8f4, #c0d8ff); }
-#p-timer .timer-row { min-height: 106px; border-radius: 14px; background: radial-gradient(circle at 50% 8%, #6f98dc1e, transparent 64%); }
-#p-timer #count { color: #e2ecff; text-shadow: 0 0 18px #8db4ff35; font-variant-numeric: tabular-nums; }
-#p-timer .presets button, #calc-keys button { border: 1px solid #6b83aa30; background: linear-gradient(155deg, #172641, #101a2b); }
-#p-timer .presets button:enabled:hover, #calc-keys button:enabled:hover { border-color: #82a7ed72; background: #1d3152; }
-#p-notes #note-form { padding: 5px; border: 1px solid #4e638833; border-radius: 13px; background: #0a1221; }
-#p-notes #note-form input { border-color: transparent; background: transparent; }
-#p-notes #note-form button { border-radius: 9px; background: #1b2b48; color: #dce9ff; }
-#p-notes #note-list { display: grid; gap: 5px; padding-left: 0; list-style: none; }
-#p-notes #note-list li { padding: 8px 10px; border: 1px solid #52678d30; border-radius: 10px; background: #0c1525; overflow-wrap: anywhere; }
-#p-calculator #expression { border-color: #52678d5c; background: #091222; }
-#p-calculator #calc-result { color: #e2edff; }
-#p-calculator #math-graph { border: 1px solid #52678d36; }
-#p-calculator #calc-keys button:last-child { background: linear-gradient(145deg, #b9d1ff, #729be8); color: #09142a; }
 
-/* Chess, Wordle, Snake, Minesweeper, and typing use one moon-game palette. */
-:is(#p-chess, #p-wordle, #games-dialog) {
-  --game-bg: #080f1d;
-  --game-raised: #14213a;
-  --game-hover: #203657;
-  --game-line: #405577;
-  --game-ink: #edf3ff;
-  --game-muted: #a1afc8;
-  --game-accent: var(--accent, #8fb4ff);
-  --game-glass: radial-gradient(ellipse at 22% 0, #35548445, transparent 62%), linear-gradient(155deg, #0d1729, #070c18 78%);
+/* One palette and edge treatment for every page, including native detached windows. */
+:root {
+  --night: #03060d;
+  --well: #0c111b;
+  --item: #121b2b;
+  --hover: #1b2940;
+  --rim: #263b5c;
+  --ink: #edf3ff;
+  --dim: #9daec6;
+  --accent: #8ab3ff;
+  --bg: var(--night);
+  --surface: var(--well);
+  --raised: var(--item);
+  --fg: var(--ink);
+  --muted: var(--dim);
+  --line: var(--rim);
 }
-#pill #games-dialog[open] { border-color: #7894c65c; background: var(--game-glass); box-shadow: inset 0 1px #dceaff17, 0 18px 50px #0008; }
-#games-dialog > header { padding-bottom: 8px; border-bottom: 1px solid var(--game-line); }
-.games-menu-grid { border-color: var(--game-line); }
-.games-menu-grid button { min-height: 52px; }
-.games-menu-grid button svg:first-child { color: var(--game-accent); }
-#game-stage .game-toolbar { border-color: #60779b55; }
-#game-stage .game-toolbar button, #game-stage .game-toolbar select,
-#p-chess .chess-tools button, #p-chess #reset-chess,
-#p-wordle .word-actions button, #p-wordle .word-controls summary,
-#p-wordle .word-controls select, #p-wordle .word-actions summary {
-  border-color: #718ab338;
-  box-shadow: inset 0 1px #dceaff0b;
+body { --accent: #8ab3ff; }
+:is(#pill, #tool-shell, #remote, dialog, #p-chess, #p-wordle, #games-dialog) {
+  --panel-well: var(--well); --panel-item: var(--item); --panel-hover: var(--hover);
+  --panel-ink: var(--ink); --panel-muted: var(--dim); --panel-line: var(--rim); --panel-accent: var(--accent);
+  --game-bg: var(--night); --game-raised: var(--item); --game-hover: var(--hover);
+  --game-line: var(--rim); --game-ink: var(--ink); --game-muted: var(--dim); --game-accent: var(--accent);
+  --report-fill: var(--well); --report-hover: var(--hover); --report-line: var(--rim);
+  --report-ink: var(--ink); --report-muted: var(--dim); --report-accent: var(--accent);
+  --frame-ink: var(--ink); --frame-dim: var(--dim); --frame-deep: var(--night);
+  --frame-fill: var(--item); --frame-edge: var(--rim); --frame-glass: var(--well); --frame-reflection: none;
+  --frame-shell: var(--night); --player-surface: var(--night); --player-edge: var(--rim);
+  --player-muted: var(--dim); --player-accent: var(--accent);
 }
-#snake-board { background: radial-gradient(circle at 50% 46%, #152947, #091323 75%); }
-#snake-board .snake-body { stroke: #668fdb; }
-#snake-board .snake-head { fill: #c1d8ff; }
-#snake-board .snake-eyes { fill: #10203c; }
-#snake-board .snake-food { fill: #a9c8ff; }
-#mine-board button { border-color: #344967; background: linear-gradient(150deg, #1a2a45, #111b2d); }
-#mine-board button:not([data-open]):hover { background: #29436b; }
-#mine-board button[data-open] { border-color: #344967; background: #101a2a; }
-#mine-board button[data-mine] { background: #512636; color: #ffe0e8; }
-#game-stage #typing-prompt { border-color: #43597c; background: linear-gradient(150deg, #111d31, #0a1220); }
-#game-stage #typing-entry { border-color: #536b92; background: #091222; }
-#game-stage .typed-current { background: #9dbdf4; color: #08142b; }
-#p-chess #chessboard { box-shadow: 0 8px 22px #0005, inset 0 0 0 1px #adc9f632; }
-#p-chess #chessboard .light { background: #8299ba; }
-#p-chess #chessboard .dark { background: #243856; }
-#p-chess #chessboard .last { box-shadow: inset 0 0 0 3px #8fb7f278; }
-#p-chess #chessboard .chosen { background: #40629a; box-shadow: inset 0 0 0 2px #d5e4ff; }
-#p-chess #chessboard .piece.w { fill: #f4f6fb; stroke: #31476e; }
-#p-chess #chessboard .piece.b { fill: #101a2d; stroke: #d9e7ff; }
-#p-wordle .word-tile { border-color: #394e70; background: #15213a; }
-#p-wordle :is(.word-tile, .word-key-row button)[data-mark="2"] { background: #365a91; border-color: #9fc2ff; }
-#p-wordle :is(.word-tile, .word-key-row button)[data-mark="1"] { background: #504632; border-color: #d5b67c; }
-#p-wordle :is(.word-tile, .word-key-row button)[data-mark="0"] { background: #111827; border-color: #354258; }
+/* The SVG paints the same rounded, elastic lower edge on all surfaces. */
+#pill-surface.moon-surface, #pill > dialog.moon-surface[open], #pill > :is(#settings,#games-dialog,#skills-panel,#memory-dialog,#confirm).moon-surface[open],
+dialog.moon-surface[open], #tool-shell.moon-surface, #remote.moon-surface {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  isolation: isolate;
+}
+#pill-surface::before, #pill-surface::after { display: none; }
+.moon-surface > .surface-wave {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  stroke: none;
+}
+.surface-fill { fill: var(--night); }
+.surface-rim { fill: none; stroke: #42638f; stroke-opacity: .65; stroke-width: 1; }
+#pill-surface > .surface-wave { z-index: 0; }
+#expanded > section[role=tabpanel] {
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 12px;
+}
+#expanded > header { height: 26px; }
+#pill[data-listening]:not([data-working]) #core-wrap { display: none; }
+#expanded #tools-toggle { font-size: 11px; padding: 4px 6px; }
+#expanded .window-actions button { width: 26px; height: 26px; }
+#expanded .window-actions .active-task { width: auto; min-width: 70px; padding-inline: 5px; font-size: 11px; }
+#expanded #frame-title { font-size: 12px; }
+#expanded > nav[role=tablist] { background: var(--well); border: none; gap: 2px; padding: 3px; border-radius: 12px; }
+#expanded > nav[role=tablist] > [role=tab] { min-height: 28px; padding: 4px 6px; font-size: 10px; }
+#expanded > nav[role=tablist] > [aria-selected=true] { background: var(--hover); box-shadow: none; border-color: transparent; }
+#clock { font-size: 12px; }
+#pill #compact .mini-signal { width: 17px; }
+#pill #compact > .moon-mark { width: 30px; height: 30px; }
+#pill[data-mode=idle]:not([data-job]) #compact { padding-bottom: 5px; }
+#p-ask #chat-form { background: var(--well); border: 1px solid var(--rim); border-radius: 12px; }
+#p-ask #chat-form:has(#question:focus-visible) { border-color: var(--accent); }
+#p-ask #question { min-height: 32px; padding: 7px 8px; font-size: 13px; }
+#p-ask #chat-form button { width: 28px; height: 28px; }
+#pill:not([data-conversation]) #p-ask #greeting { min-height: 60px; }
+#p-ask .moon-copy { width: auto; flex: 1; }
+#p-ask .moon-greeting-name { font-size: 9px; }
+#p-ask .moon-signal { height: 16px; }
+#p-ask .moon-signal i { height: calc(var(--amplitude) * .55); }
+#p-ask #core-wrap { min-height: 16px; padding: 0 5px; }
+#p-ask #core-caption, #p-ask .chat-meta { font-size: 11px; }
+#p-ask .utterance.user { background: var(--item); }
+#pill :is(input:not([type=checkbox]),textarea,select), #tool-shell :is(input,textarea,select) { background: var(--well); border-color: var(--rim); }
+#pill :is(.record,.track), #remote .record { background: var(--well); border-color: var(--rim); box-shadow: none; }
+#p-timer .timer-row { min-height: 74px; background: var(--well); border-radius: 12px; }
+#p-timer #count { font-size: 30px; text-shadow: none; }
+#pill :is(.presets button,#calc-keys button,#note-form button), #tool-shell :is(.presets button,#calc-keys button) { background: var(--item); border: none; border-radius: 8px; }
+#pill :is(.presets button,#calc-keys button,#note-form button):enabled:hover { background: var(--hover); }
+#pill #calc-keys button:last-child, #tool-shell #calc-keys button:last-child { background: var(--accent); color: var(--night); }
+#p-notes #note-form { padding: 3px; background: var(--well); border-color: var(--rim); border-radius: 10px; }
+#p-notes #note-list { list-style: none; padding: 0; margin-bottom: 0; }
+#p-notes #note-list li { padding: 8px; background: var(--well); border-radius: 8px; margin-block: 4px; }
+#p-notes #notes-empty { font-size: 12px; margin-block: 8px; }
+#pill #p-chess #chessboard { --board-limit: 280px; }
+#p-chess #chessboard { box-shadow: none; }
+#p-chess #chessboard .light { background: #647893; }
+#p-chess #chessboard .dark { background: #19253a; }
+#p-chess #chessboard .chosen { background: #385b86; box-shadow: inset 0 0 0 2px #c6ddff; }
+#p-chess #chessboard .last { box-shadow: inset 0 0 0 3px #8ab3ff55; }
+#p-chess #chessboard .piece.w { fill: #edf3ff; stroke: #26354d; }
+#p-chess #chessboard .piece.b { fill: #0a101d; stroke: #c4d6ef; }
+#p-chess :is(.chess-tools,#chess-footer) { width: min(100%,280px); }
+#pill[data-page=wordle] #expanded { height: min(448px, calc(100vh - 16px)); padding-bottom: 20px; }
+#p-wordle .word-tile { background: var(--item); border-color: var(--rim); }
+#p-wordle .word-key-row button { background: var(--item); border-color: var(--rim); font-size: 11px; }
+#pill #games-dialog[open] { width: min(420px,calc(100vw - 20px)); height: min(440px,calc(100vh - 20px)); padding: 12px 14px 22px; gap: 8px; border-radius: 22px; }
+#pill #games-dialog[open]:not([data-game]) { height: auto; }
+#games-dialog > header { padding-bottom: 6px; border-bottom: 1px solid var(--rim); }
+.games-menu-grid { border: none; gap: 4px; }
+.games-menu-grid button { min-height: 38px; padding-block: 5px; border: 0; border-radius: 9px; background: var(--well); }
+.games-menu-grid button:hover { background: var(--hover); }
+#snake-board { width: min(100%,264px,55vh); background: var(--well); }
+#snake-board .snake-body { stroke: #6094e0; }
+#snake-board .snake-head { fill: #bdd9ff; }
+#mine-board button { background: var(--item); border-color: var(--rim); }
+#mine-board button:not([data-open]):hover { background: var(--hover); }
+#mine-board button[data-open] { background: var(--well); }
+#game-stage { min-height: 0; overflow: auto; }
+#mine-board { --mine-cell: 26px; }
+#game-stage #typing-prompt { min-height: 80px; max-height: 130px; background: var(--well); border-color: var(--rim); font-size: 14px; }
+#game-stage #typing-entry { background: var(--well); min-height: 60px; }
+#pill > #settings[open] {
+  --panel-well: var(--well); --panel-item: var(--item); --panel-hover: var(--hover); --panel-line: var(--rim);
+  width: min(506px,calc(100vw - 20px)); height: min(440px,calc(100vh - 20px));
+  grid-template: auto minmax(0,1fr) auto / 100px minmax(0,1fr);
+  gap: 0 12px; padding: 12px 14px 22px; border-radius: 22px;
+}
+#settings > header { padding-bottom: 7px; margin-bottom: 8px; min-height: 28px; font-size: 13px; }
+#settings .settings-nav { padding-right: 8px; }
+#settings .settings-nav button { padding: 7px 6px; font-size: 11px; border-radius: 8px; }
+#settings .settings-nav [aria-pressed=true] { background: var(--item); }
+#settings .settings-nav [aria-pressed=true]::before { display: none; }
+#settings > footer { min-height: 34px; padding-top: 5px; margin-top: 5px; }
+#settings .settings-body { padding-right: 5px; }
+#pill > :is(#memory-dialog,#skills-panel)[open] { width: min(506px,calc(100vw - 20px)); max-height: calc(100vh - 20px); padding: 12px 14px 24px; border-radius: 22px; }
+#pill dialog[open] { padding-bottom: 22px; }
+#pill :is(#memory-dialog,#skills-panel) { --report-fill: var(--well); --report-hover: var(--hover); --report-line: var(--rim); }
+#pill :is(.task-progress,.desktop-report,.usage-card,.skill-card,.memory-row,.agent-history,.agent-replay) { background: var(--well); border-color: var(--rim); border-radius: 10px; box-shadow: none; }
+#tool-shell, #remote { padding-bottom: 20px; }
+#tool-shell #chessboard { --board-limit: 280px; }
+#remote .transport .play-disc { background: var(--accent); color: var(--night); }
+#pill dialog[open]:not([data-departing]) { animation: surface-arrive 230ms cubic-bezier(.2,.85,.25,1) both; }
+@keyframes surface-arrive { from {opacity:0; transform:translateY(-5px) scale(.97)} to {opacity:1; transform:none} }
+@media (max-width:530px) {
+  #pill > #settings[open] { grid-template: auto auto minmax(0,1fr) auto / minmax(0,1fr); gap: 7px; }
+  #settings .settings-nav { flex-direction: row; padding: 0; }
+}
+@media (prefers-reduced-motion:reduce) { .moon-face, #midnight-eyes, .moon-signal i {animation:none!important;} }
 
-/* Detached music and tool windows inherit the same indigo glass. */
-#remote {
-  --player-surface: #080f1d;
-  --player-edge: #344b70;
-  --player-muted: #a1afc8;
-  --player-accent: var(--accent, #8fb4ff);
-  background: radial-gradient(ellipse at 22% 0, #35548445, transparent 58%), linear-gradient(155deg, #111d33, #070c18 78%);
-}
-#tool-shell {
-  --frame-ink: #edf3ff;
-  --frame-dim: #a1afc8;
-  --frame-deep: #080f1d;
-  --frame-fill: #14213a;
-  --frame-edge: #344b70;
-  --frame-glass: linear-gradient(155deg, #1a2b48, #101a2c 75%);
-  --frame-reflection: inset 0 1px #dceaff16;
-  --frame-shell: radial-gradient(ellipse at 22% 0, #35548445, transparent 58%), linear-gradient(155deg, #111d33, #070c18 78%);
-}
+#settings .settings-body label:has(> .segments) { grid-template-columns: minmax(0,1fr); gap: 5px; }
+#settings .settings-body label > .segments { width: 100%; margin: 0; }
+#settings .segments button { white-space: normal; }
+#pill[data-listening] #core-wrap[hidden] { display: none; }
 
-@media (max-width: 390px) {
-  #expanded > nav[role=tablist] { gap: 2px; padding: 3px; }
-  #expanded > nav[role=tablist] > [role=tab] { gap: 4px; padding-inline: 3px; font-size: 9px; }
-  #expanded > nav[role=tablist] > [role=tab] svg { width: 12px; height: 12px; }
+body header > svg.little-moon {display:block!important; width:23px!important;height:23px!important;flex:none;pointer-events:none;stroke:none;order:-5}
+:is(#remote,#tool-shell,dialog) > header > strong {margin-right:auto}
+#chatgpt-notice {width:min(360px,95vw);padding:16px 18px 24px}
+#chatgpt-notice p {line-height:1.45;color:var(--dim)}
+#chatgpt-accept {background:var(--accent);color:var(--night)}
+#pill #greeting > .moon-face {display:none}
+#mini-track {display:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) {--pill-width:260px}
+#pill:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) #compact :is(#compact-name,#compact:not(.counting) > #clock) {display:none}
+#pill:not([data-activity],[data-job],[data-listening]) #mini-track:not(:empty) {display:block}
+#pill #p-music .track {grid-template-columns:minmax(0,1fr);grid-template-areas:"metadata" "timeline" "transport";gap:6px}
+#pill #p-music .track[data-lyrics] {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"metadata lyrics" "timeline lyrics" "transport lyrics"}
+#pill[data-page=music][data-mode=open]:has(.track[data-lyrics]) {--frame-width:min(448px,95vw)}
+#remote[data-lyrics] {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+#remote header {grid-column:1/-1}
+#remote .lyrics {grid-area:2/2/5/3}
+#p-music .lyrics {grid-area:lyrics}
+#p-music .transport {justify-self:center}
+#p-music .transport :is(:first-child,:last-child):is(button) {display:none}
+.track-head .lyrics-toggle {flex:none;padding:5px;font-size:10px;border-radius:8px;color:var(--dim);background:var(--item)}
+.track-head .lyrics-toggle[aria-pressed=true] {color:var(--accent);background:var(--hover)}
+.lyrics:not([hidden]) {display:grid;align-content:center;text-align:center;padding-left:6px;border-left:1px solid var(--rim);font:11px/1.35 "Segoe UI";color:var(--dim);min-width:0}
+.lyrics div {max-height:90px;white-space:pre-line;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+.lyrics :is(span,strong) {display:block;margin:4px 0}
+.lyrics strong {color:white;font-size:12px}
+.lyrics small {margin-top:5px;color:var(--accent)}
+body[data-motion-level=full] .lyrics strong {animation:surface-arrive .25s ease-out}
+
+.record {position:relative;overflow:hidden}
+.record img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#compact img {display:none;width:24px;height:24px;border-radius:6px}
+#pill:not([data-activity],[data-job],[data-listening]) #compact:has(#mini-track:not(:empty)) img:not([hidden]) {display:block}
+
+/* Onde — shared navigation, rounded wells and compact tools. */
+#pill #expanded > header {height:32px;gap:3px;padding:0 2px}
+#pill #frame-title {display:none}
+#pill .onde-nav {display:flex;flex:1;align-items:center;justify-content:center;min-width:0;gap:1px}
+#pill .onde-nav > button, #pill .onde-nav #back-frame, #pill .onde-nav #games-shortcut {
+  display:block;width:auto;min-width:0;height:27px;padding:5px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font:500 11.5px Figtree,"Segoe UI",sans-serif;border-radius:20px;color:#b8c5d6;background:transparent;
 }
+#pill .onde-nav > button:first-child {max-width:76px}
+#pill .onde-nav > button:hover,#pill .onde-nav #back-frame:hover,#pill .onde-nav #games-shortcut:hover {background:#ffffff16;color:white}
+#pill[data-page=ask] .onde-nav #back-frame,#pill[data-page=music] #expanded .onde-nav button:nth-child(2),
+#pill:is([data-page=chess],[data-page=wordle]) .onde-nav #games-shortcut,#pill .onde-nav button[aria-pressed=true] {background:#172338;color:#d4e6ff}
+#pill #expanded #tools-toggle {padding:3px;width:25px;justify-content:center;letter-spacing:1px}
+#pill #expanded #close {border:0;background:transparent}
+#pill #expanded #music-shortcut {display:none}
+#pill #expanded #timer-shortcut {width:auto;padding-inline:3px}
+#pill #expanded:has(.active-task:not([hidden])) :is(#timer-shortcut,.onde-nav button:nth-child(2)) {display:none}
+#pill #expanded:has(.active-task:not([hidden])) .onde-nav > button {padding-inline:4px}
+#pill #greeting :is(.moon-greeting-name,.moon-signal) {display:none}
+#pill:not([data-conversation]) #p-ask #greeting {min-height:37px;padding:3px 4px}
+#pill #greeting .intro {font-size:16px;letter-spacing:-.3px;margin:3px 0 8px}
+#pill #p-ask #chat-form {background:#101929;border:1px solid #24344c;border-radius:16px;padding:5px 7px}
+#pill #p-ask #send {border-radius:50%;background:#b4d7ff;color:#051021}
+#pill #p-ask #send:disabled {opacity:.55}
+#pill #p-music .track {background:none}
+#pill #p-music .play-disc {background:#b4d7ff}
+#pill #games-dialog[open]:not([data-game]) {width:min(340px,96vw)}
+#pill #games-dialog .games-menu-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#pill .games-menu-grid button {grid-template-columns:19px 1fr;gap:6px;border:1px solid #192639;border-radius:13px;background:#0e1726;font-size:13px;min-height:42px}
+#pill .games-menu-grid button:hover {background:#203659}
+#pill .games-menu-grid button:last-child {grid-column:1/-1}
+#pill .games-menu-grid button svg:last-child {display:none}
+#pill #games-dialog:not([data-game]) #games-title,#pill #settings-title {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#pill #games-dialog[data-game] .onde-nav {display:none}
+#pill #games-dialog > header {gap:3px;border:0;padding:0}
+#pill #games-dialog #games-close {width:24px;padding:3px}
+#pill #p-chess #chessboard .light,#tool-shell #chessboard .light {background:#91accb}
+#pill #p-chess #chessboard .dark,#tool-shell #chessboard .dark {background:#344e70}
+#pill #p-chess #chessboard .chosen,#tool-shell #chessboard .chosen {background:#385b86}
+#pill #settings .settings-nav [aria-pressed=true],#pill .segments [aria-pressed=true] {background:#172338;color:#d4e6ff}
+.surface-rim {stroke:#5888c0;stroke-opacity:.35}
+
+#pill #p-ask #chat-form #question {background:transparent;border:none}
+#pill #p-ask #chat-form:focus-within {border-color:#648ccc}
+#pill #expanded:has(.active-task:not([hidden])) .onde-nav button:first-child {max-width:54px}
+#pill #expanded:has(.active-task:not([hidden])) .onde-nav button:nth-child(3) {display:none}
+#pill #expanded:has(.active-task:not([hidden])) .window-actions {flex:none}
+#pill #expanded:has(#timer-shortcut:not([hidden])) .onde-nav button {padding-inline:4px}
+#pill #expanded:has(#timer-shortcut:not([hidden])) .onde-nav button:first-child {max-width:51px}

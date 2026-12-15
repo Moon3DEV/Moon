@@ -6,27 +6,12 @@
   <link rel="stylesheet" href="buddy.css">
 </head>
 <body>
+  <script src="moon-face.js"></script>
   <button id="buddy" aria-label="Sophie. Drag to perch, double click to dock.">
-    <svg viewBox="0 0 160 204" aria-hidden="true" focusable="false">
-      <defs>
-        <radialGradient id="buddy-moon-light" cx="33%" cy="24%" r="78%"><stop stop-color="#f3f7ff"/><stop offset=".52" stop-color="#bdcff0"/><stop offset="1" stop-color="#6c85b1"/></radialGradient>
-        <radialGradient id="buddy-moon-glow"><stop stop-color="#709eff" stop-opacity=".32"/><stop offset="1" stop-color="#709eff" stop-opacity="0"/></radialGradient>
-      </defs>
-      <g class="moon-stars" fill="#cfddff">
-        <path class="star star-left" d="m28 66 2.4 6.2 6.2 2.4-6.2 2.4-2.4 6.2-2.4-6.2-6.2-2.4 6.2-2.4z"/>
-        <path class="star star-top" d="m122 24 1.8 4.7 4.7 1.8-4.7 1.8-1.8 4.7-1.8-4.7-4.7-1.8 4.7-1.8z"/>
-        <path class="star star-right" d="m139 104 1.6 4.1 4.1 1.6-4.1 1.6-1.6 4.1-1.6-4.1-4.1-1.6 4.1-1.6z"/>
-        <circle cx="39" cy="123" r="1.7"/><circle cx="119" cy="150" r="1.4"/>
-      </g>
-      <g class="moon-head">
-        <circle class="moon-halo" cx="80" cy="94" r="69" fill="url(#buddy-moon-glow)"/>
-        <ellipse class="moon-orbit" cx="80" cy="94" rx="60" ry="43" fill="none" stroke="#7699db" stroke-opacity=".7" stroke-width="1.2" transform="rotate(-22 80 94)"/>
-        <circle class="moon-body" cx="80" cy="94" r="53" fill="url(#buddy-moon-light)"/>
-        <path class="moon-shade" d="M102 43c22 12 34 37 29 62-6 28-29 47-56 46 20-10 32-29 32-51 0-20-10-38-27-48 7-6 14-9 22-9z"/>
-        <path class="moon-brow" d="M58 84q6-4 12 0m20 0q6-4 12 0"/>
-        <g class="eyes"><ellipse cx="65" cy="96" rx="3.8" ry="5.6"/><ellipse cx="95" cy="96" rx="3.8" ry="5.6"/><circle cx="66" cy="94" r="1.1"/><circle cx="96" cy="94" r="1.1"/></g>
-        <path class="moon-smile" d="M72 111q8 6 16 0"/>
-      </g>
+    <svg viewBox="0 0 160 204" aria-hidden="true">
+
+
+      <g class="moon-head"><use href="#moon-face-mark" x="8" y="26" width="144" height="144"/></g>
     </svg>
     <span class="mark" aria-hidden="true">
       <svg class="rest-mark" viewBox="0 0 16 16"><path d="M4.5 4.5h7l-7 7h7"/></svg>

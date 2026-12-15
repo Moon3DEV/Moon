@@ -179,7 +179,7 @@ if(typeof document!=='undefined'){
     function sizeBoard(){
       const [columns]=dims(),scale=window.devicePixelRatio||1;
       const room=stage.clientWidth||Math.min(window.innerWidth-60,516);
-      const size=Math.max(15,Math.min(30,(room-6-2*(columns-1))/columns));
+      const size=Math.max(15,Math.min(26,(room-6-2*(columns-1))/columns));
       boardEl.style.setProperty('--mine-cell',Math.floor(size*scale)/scale+'px');
       boardEl.style.gridTemplateColumns=`repeat(${columns},var(--mine-cell))`;
     }

@@ -54,7 +54,7 @@ async function run() {
   await show(sample);
   await until(() => remote.js("document.querySelector('h1').title.includes('OFFICIAL')"));
   for (const scale of [1, 1.25, 1.5]) {
-    await remote.call('Emulation.setDeviceMetricsOverride',{width:440,height:202,deviceScaleFactor:scale,mobile:false});
+    await remote.call('Emulation.setDeviceMetricsOverride',{width:360,height:202,deviceScaleFactor:scale,mobile:false});
     await remote.js('document.fonts.ready.then(()=>true)');
     const layout = await remote.js(`(()=>{
       const el=s=>document.querySelector(s),rect=s=>el(s).getBoundingClientRect(),shell=rect('#remote');

@@ -22,6 +22,37 @@ const back=iconButton('back','Back to '+ASSISTANT_NAME,()=>openFrame('ask'));bac
 const frameTitle=document.createElement('strong');frameTitle.id='frame-title';back.after(frameTitle);
 new MutationObserver(()=>frameTitle.textContent=selected[0].toUpperCase()+selected.slice(1)).observe(pill,{attributes:true,attributeFilter:['data-page']});
 safetyButton.innerHTML=icon('settings');byId('close').innerHTML=icon('collapse');byId('mic').innerHTML=icon('mic');byId('send').innerHTML=icon('send');byId('send').setAttribute('aria-label','Send message');
+// Keep the original controls and permission handlers behind the shared navigation.
+const ondeNav=document.createElement('div');
+ondeNav.className='onde-nav';
+const musicLink=document.createElement('button');
+musicLink.textContent='Music';
+musicLink.onclick=()=>openFrame('music');
+back.textContent=localStorage.getItem('assistant-display')||ASSISTANT_NAME;
+back.title=back.textContent;
+byId('games-shortcut').textContent='Games';
+safetyButton.textContent='Settings';
+toolsToggle.textContent='•••';
+toolsToggle.setAttribute('aria-label','More tools');
+toolsToggle.before(ondeNav);
+ondeNav.append(back,musicLink,byId('games-shortcut'),safetyButton);
+for(const id of ['games-dialog','settings']){
+  const box=byId(id),bar=ondeNav.cloneNode(true);
+  bar.querySelectorAll('button').forEach((button,index)=>{
+    button.removeAttribute('id');
+    button.className='';
+    button.setAttribute('aria-pressed',String(index===(id==='settings'?3:2)));
+    button.onclick=async()=>{
+      if(button.getAttribute('aria-pressed')==='true')return;
+      if(id==='settings'){
+        if(!await byId('done').onclick())return;
+        if(box.open)await new Promise(resolve=>box.addEventListener('close',resolve,{once:true}));
+      }else box.close();
+      ondeNav.children[index].click();
+    };
+  });
+  box.querySelector('header').prepend(bar);
+}
 const micButton=byId('mic');
 micButton.removeAttribute('aria-disabled');micButton.title='Start hands-free conversation';micButton.setAttribute('aria-label',micButton.title);
 
@@ -29,56 +60,6 @@ const question=byId('question');question.oninput=()=>byId('send').classList.togg
 question.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();byId('chat-form').requestSubmit();}});
 byId('chat-form').addEventListener('submit',()=>setTimeout(question.oninput,0));
 let hoverTimer,leaveTimer,peek=false;
-const previewSignal = byId('preview-signal').getContext('2d');
-const signalColor = previewSignal.createLinearGradient(0,0,480,0);
-signalColor.addColorStop(0,'#4686fd');
-signalColor.addColorStop(.48,'#bfebff');
-signalColor.addColorStop(1,'#346dfa');
-
-// The wave and the liquid rim share one clock. Only the visible preview repaints.
-let previewFrame = 0, lastPreviewPaint = 0;
-function paintMidnight(now) {
-  previewFrame = 0;
-  if (!pill.hasAttribute('data-preview') || document.hidden) return;
-  const animate = document.body.dataset.motionLevel === 'full';
-  if (animate) previewFrame = requestAnimationFrame(paintMidnight);
-  if (now && now - lastPreviewPaint < 32) return;
-  lastPreviewPaint = now;
-  const t = animate ? now / 1000 : 1.2;
-  const {sin, cos, PI} = Math;
-  const live = pill.dataset.preview === 'voice';
-  const power = live ? .8 + .2 * Math.max(...meterHistory) / 12 : .4;
-  const c = previewSignal;
-  c.clearRect(0,0,480,70);
-  c.strokeStyle = signalColor;
-  c.lineCap = 'round';
-  c.lineWidth = 5.8;
-  c.beginPath();
-  for (let i=0; i<48; i++) {
-    const u = i/47;
-    const pulse = Math.abs(sin(12*u-t*3.1)+.65*cos(29*u+t*4)+.48*cos(47*u-t*6.8)+.22*sin(i*25.8+t*4.6))/2.35;
-    const size = 3 + 31 * power * pulse * sin(u*PI)**.62;
-    c.moveTo(4+10*i,35-size);
-    c.lineTo(4+10*i,35+size);
-  }
-  c.stroke();
-
-  let rim = 'M41 .6 H491 A40.4 40.4 0 0 1 531.4 41 V132 Q531.4 173 491 173';
-  for (let i=130; i>=0; i--) {
-    const u = i/130;
-    const wave = (.5+.5*sin(u*67-t*4.2+sin(u*18+t*2.7)*1.8))**1.5;
-    const y = 173 + power * sin(u*PI)**1.4 * (4+3*sin(u*21+t*3.9)+wave*(10+5*cos(u*18-t*4.7)));
-    rim += ' L'+(41+450*u).toFixed(2)+' '+y.toFixed(2);
-  }
-  byId('midnight-ripple').setAttribute('d',rim+' Q.6 173 .6 132 V41 A40.4 40.4 0 0 1 41 .6Z');
-}
-function refreshMidnight() {
-  cancelAnimationFrame(previewFrame);
-  paintMidnight(0);
-}
-document.addEventListener('visibilitychange',refreshMidnight);
-new MutationObserver(refreshMidnight).observe(document.body,{attributes:true,attributeFilter:['data-motion-level']});
-
 function showMidnight(voice) {
   if (window.sophiaBusy || pill.matches('[data-activity], [data-working], [data-watching]') ||
       question.value || fileAttachment || screenImage || document.querySelector('dialog[open]')) return false;
@@ -87,9 +68,9 @@ function showMidnight(voice) {
   expandedFrame.inert = true;
   byId('midnight-preview').inert = false;
   byId('preview-title').textContent = voice ? 'Listening…' : 'Ready';
-  byId('preview-main').title = voice ? 'Stop listening · Esc' : 'Click to write · drag to move';
-  byId('preview-main').setAttribute('aria-label', voice ? 'Stop listening' : 'Open ' + assistantName());
-  refreshMidnight();
+  byId('preview-main').title = 'Click to write · drag to move';
+  byId('preview-main').setAttribute('aria-label', 'Open ' + assistantName());
+  window.moonSurface?.refresh();
   return true;
 }
 // An incoming task takes precedence over the decorative preview and exposes Stop.
@@ -100,13 +81,7 @@ new MutationObserver(() => {
   }
 }).observe(pill,{attributes:true,attributeFilter:['data-activity','data-working','data-watching']});
 
-byId('preview-main').onclick = () => {
-  if (pill.dataset.preview === 'voice' && listening) {
-    void stopListening();
-  } else {
-    openFrame('ask');
-  }
-};
+byId('preview-main').onclick = () => openFrame('ask');
 byId('preview-close').onclick = () => mode('idle',true);
 // Replacing the expanded controls under a stationary pointer must not reopen on Esc.
 pill.addEventListener('pointerenter',e=>{
@@ -116,6 +91,7 @@ pill.addEventListener('pointerenter',e=>{
   hoverTimer=setTimeout(()=>{
     if(pull || pill.dataset.mode!=='idle' || !byId('compact').matches(':hover'))return;
     peek=true;
+    if(window.currentTrack?.playing&&!listening&&!question.value&&!window.sophiaBusy&&!pill.hasAttribute('data-activity'))return openFrame('music',false);
     if((listening&&!microphoneReady)||!showMidnight(microphoneReady))openFrame('ask',false);
   },220);
 });

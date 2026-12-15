@@ -114,7 +114,7 @@ dialog.addEventListener('close',()=>{
 byId('done').onclick=async()=>{
   try{
     if(isClaude()&&keyField.value.trim())await storeKey();
-    await pendingPreferences;closeSettingsSurface();statusText(providerName());
+    await pendingPreferences;closeSettingsSurface();statusText(providerName());return true;
   }catch(e){byId('key-state').textContent=String(e);}
 };
 byId('preview').onclick=async()=>{const kind=byId('kind').value;const result=await native('preview',{kind});fill(await native('controls'));byId('kind').value=kind;byId('result').textContent=kind+' · '+result};

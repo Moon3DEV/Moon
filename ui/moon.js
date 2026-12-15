@@ -267,6 +267,13 @@ pill.addEventListener('transitionend', event => {
   followAnimation();
 });
 for (const box of pill.querySelectorAll('dialog')) shapeObserver.observe(box);
+// ResizeObserver doesn't see the transform of a dialog opening. Reconcile
+// the native hit region once it settles, including a change to reduced motion.
+for (const name of ['animationend', 'animationcancel']) {
+  pill.addEventListener(name, event => {
+    if (event.target.matches('dialog[open]')) followAnimation();
+  });
+}
 new MutationObserver(records => {
   const dialogs = records.map(record => record.target).filter(element => element.matches('dialog'));
   if (!dialogs.length) return;

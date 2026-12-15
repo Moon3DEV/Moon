@@ -228,9 +228,41 @@ async function main() {
       await pause(700);
       assert.equal(await evaluate('pill.dataset.preview'), 'ready', 'Hover should show the quiet preview');
       await capture(dpi + '-preview', await evaluate('edgeFixture.region()'), scale, true);
+      assert.ok(await evaluate('pill.getBoundingClientRect().width <= 305'), 'Hover must stay compact');
       await pointer('mouseMoved', {x:5,y:5});
       await pause(850);
       assert.equal(await evaluate('pill.dataset.mode'), 'idle', 'Leaving the preview should collapse it');
+      // Synthetic ready notification, without starting the real microphone.
+      await evaluate(`(() => {
+        openFrame('ask');
+        question.value = 'Keep this typed draft';
+        indicate(true);
+        return speechPacket({ready:true}, listenEpoch);
+      })()`);
+      assert.equal(await evaluate(`question.value === 'Keep this typed draft' &&
+        !expandedFrame.inert && !pill.hasAttribute('data-preview') &&
+        question.getClientRects().length > 0`), true, 'Mic readiness must preserve the composer and draft');
+      await evaluate("indicate(false);question.value='';statusText('')");
+      // Start from a settled frame with the pointer outside. A resize or hover
+      // during entry would otherwise mask a missing background or stale region.
+      await pause(450);
+      await evaluate("byId('chatgpt-notice').showModal()");
+      await pause(450);
+      const notice = await evaluate(`(() => {
+        const el = byId('chatgpt-notice'), r = el.getBoundingClientRect();
+        const button = byId('chatgpt-accept'), b = button.getBoundingClientRect();
+        const bounds = [r.left,r.top,r.right,r.bottom].map(v=>Math.round(v*devicePixelRatio));
+        return {
+          painted: Boolean(el.querySelector('.surface-fill')?.getAttribute('d')),
+          aligned: JSON.parse(lastShape.slice(0,lastShape.lastIndexOf(':'))).some(
+            row => bounds.every((value,i) => Math.abs(row[i]-value)<=1)),
+          clickable: document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===button
+        };
+      })()`);
+      assert.deepEqual(notice, {painted:true, aligned:true, clickable:true}, dpi + '% account notice');
+      await evaluate("byId('chatgpt-notice').close();mode('idle')");
+      await pause(450);
+
       for (let i = 0; i < cycles; i++) {
         // Sweep throughout the motion instead of always cropping at its midpoint.
         const fraction = .04 + .92 * i / (cycles - 1);

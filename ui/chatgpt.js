@@ -28,7 +28,11 @@ async function chatGPTAccount(action){
     status.textContent='Connected · Uses your ChatGPT plan or credits. Manage usage in ChatGPT settings.';
     if(action==='login'&&!localStorage.getItem('moon-plan-notice')){
       const notice=byId('chatgpt-notice');
-      if(!notice.open)notice.showModal();
+      // Browser sign-in may have collapsed the island while we were waiting.
+      if(!notice.open){
+        if(pill.dataset.mode!=='open'||pill.hasAttribute('data-preview'))mode('open');
+        notice.showModal();
+      }
     }
   }catch(error){
     models.replaceChildren();

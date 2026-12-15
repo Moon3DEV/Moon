@@ -17,6 +17,7 @@ function tick() {
 }
 
 function render(track, timestamp = Date.now()) {
+  window.musicView?.(track,timestamp);
   current = track;
   sampledAt = timestamp;
   title.title = title.textContent = track?.title || (track?.error ? 'Player unavailable' : track?.playing ? 'Playing' : 'No track playing');

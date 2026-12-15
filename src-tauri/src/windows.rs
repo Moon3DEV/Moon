@@ -90,10 +90,10 @@ pub fn logical_size(label:&str)->tauri::LogicalSize<f64>{
     match label{
         "buddy"=>tauri::LogicalSize::new(152.,198.),
         "main"=>tauri::LogicalSize::new(720.,560.),
-        "tool-music"=>tauri::LogicalSize::new(440.,202.),
-        "tool-chess"=>tauri::LogicalSize::new(420.,530.),
-        "tool-calculator"=>tauri::LogicalSize::new(440.,480.),
-        _=>tauri::LogicalSize::new(440.,242.),
+        "tool-music"=>tauri::LogicalSize::new(360.,202.),
+        "tool-chess"=>tauri::LogicalSize::new(360.,432.),
+        "tool-calculator"=>tauri::LogicalSize::new(360.,360.),
+        _=>tauri::LogicalSize::new(360.,222.),
     }
 }
 #[tauri::command]

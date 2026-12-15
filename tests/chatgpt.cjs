@@ -10,6 +10,8 @@ const byId=id=>{
 };
 let connected=false,unavailable=false;
 const context=vm.createContext({
+  pill:{dataset:{mode:'idle'},hasAttribute:()=>false},
+  mode(name){context.pill.dataset.mode=name;},
   byId,provider:{value:'chatgpt'},isClaude:()=>context.provider.value==='claude',claudeModel:{value:'claude-example'},localModel:{value:'local-example'},
   Option:class{constructor(name,value){this.name=name;this.value=value;}},
   localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
@@ -27,6 +29,7 @@ vm.runInContext(ui('chatgpt.js'),context);
   await context.chatGPTAccount('status');
   assert.equal(context.selectedAI().request.model,'');
   await byId('chatgpt-login').onclick();
+  assert.equal(context.pill.dataset.mode,'open','The notice must be visible after browser sign-in collapses the island');
   assert.ok(byId('chatgpt-notice').open);
   byId('chatgpt-accept').onclick();
   assert.equal(context.selectedAI().permission,'ChatGPT');

@@ -12,22 +12,10 @@
   <link rel="stylesheet" href="moon-visual.css">
 </head>
 <body>
+  <script src="moon-face.js"></script>
   <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="crescent" viewBox="0 0 24 24"><path d="M20.8 13.3A8.7 8.7 0 0 1 10.7 3.2 9 9 0 1 0 20.8 13.3Z" fill="currentColor" stroke="none"/></symbol>
-    <defs>
-      <radialGradient id="midnight-orb" cx=".67" cy=".35" r=".7"><stop stop-color="#163469"/><stop offset=".54" stop-color="#081d43"/><stop offset=".9" stop-color="#020b21"/><stop offset="1" stop-color="#3166c2"/></radialGradient>
-      <linearGradient id="midnight-ice" x1=".2" y1=".14" x2=".84" y2="1"><stop stop-color="#a7cdff"/><stop offset=".26" stop-color="#f8fcff"/><stop offset=".59" stop-color="#cadfff"/><stop offset=".87" stop-color="#76aaff"/><stop offset="1" stop-color="#487ef2"/></linearGradient>
-      <linearGradient id="midnight-moonEdge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f1fbff"/><stop offset=".66" stop-color="#4075dc"/><stop offset="1" stop-color="#78a8ff"/></linearGradient>
-      <path id="midnight-star" d="M0 -9 Q.8 -1 7 0 Q.8 1 0 9 Q-.8 1 -7 0 Q-.8 -1 0 -9" fill="#cbeaff"/>
-    </defs>
-    <symbol id="moon-face-mark" viewBox="0 4 120 114" stroke="none">
-      <circle cx="59" cy="61" r="48.5" fill="url(#midnight-orb)" stroke="url(#midnight-moonEdge)" stroke-width="1.1"/>
-      <path d="M56 12.5C30 14 10 35 10 61A49 49 0 0 0 103 82.4Q104 80 101 82C93 89 83 92 72 92C48 92 29 74 29 50C29 33 40 20 56 13.8Q60 12.3 56 12.5Z" fill="url(#midnight-ice)" stroke="#d4e6ff" stroke-width=".6"/>
-      <g id="midnight-eyes" fill="#ddf5ff">
-        <rect x="51" y="51" width="8" height="19" rx="4"/><rect x="77" y="51" width="8" height="19" rx="4"/>
-      </g>
-      <use href="#midnight-star" x="100" y="18" id="midnight-flare"/><use href="#midnight-star" transform="translate(112 33) scale(.43)"/><use href="#midnight-star" transform="translate(9 96) scale(.52)"/>
-    </symbol>
+
     <symbol id="music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></symbol>
     <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.4"/><path d="M12 10v4l3 1.4M10 2.5h4M12 3v3"/></symbol>
     <symbol id="notes" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h5"/></symbol>
@@ -45,27 +33,7 @@
     <symbol id="wordle" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="7" rx="1.5"/><path d="M17 14v7m-3.5-3.5h7"/></symbol>
   </svg>
   <main id="pill" data-mode="idle" aria-label="{name} desktop companion">
-    <div id="pill-surface" aria-hidden="true">
-      <svg id="midnight-shell" viewBox="0 0 532 194" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="midnight-glass" x2="0" y2="1">
-            <stop stop-color="#070d1b"/><stop offset=".34" stop-color="#02040a"/>
-            <stop offset=".72" stop-color="#030715"/><stop offset="1" stop-color="#0b2254"/>
-          </linearGradient>
-          <radialGradient id="midnight-water" cx=".49" cy="1.22" r=".59">
-            <stop stop-color="#387cff" stop-opacity=".85"/><stop offset=".43" stop-color="#1b4cbe" stop-opacity=".35"/>
-            <stop offset="1" stop-color="#060b17" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="midnight-edge" x2=".15" y2="1">
-            <stop stop-color="#87afff" stop-opacity=".6"/><stop offset=".29" stop-color="#53698c" stop-opacity=".28"/>
-            <stop offset=".73" stop-color="#7090d3" stop-opacity=".35"/><stop offset="1" stop-color="#719fff"/>
-          </linearGradient>
-        </defs>
-        <defs><path id="midnight-ripple"/></defs>
-        <use href="#midnight-ripple" fill="url(#midnight-glass)"/>
-        <use href="#midnight-ripple" fill="url(#midnight-water)" stroke="url(#midnight-edge)" stroke-width="1.1"/>
-      </svg>
-    </div>
+    <div id="pill-surface" aria-hidden="true"></div>
     <div id="pill-content">
     <div id="sophia-core" class="sophia-core" data-state="idle" aria-hidden="true"><i class="core-halo"></i><svg class="moon-mark"><use href="#moon-face-mark"/></svg><i class="core-orbit"></i><i class="core-sweep"></i></div>
     <button id="compact" class="layer" aria-label="Open {name}">
@@ -171,12 +139,17 @@
         <details><summary>Action history &amp; policy preview</summary><select id="kind"></select><button id="preview">Test policy</button><p id="result"></p><ol id="history"></ol></details></div></div>
         <footer><span id="quit-slot"></span><button id="done">Done</button></footer>
       </dialog>
-      <dialog id="confirm"><strong id="prompt"></strong><p id="detail"></p><button id="deny">Cancel</button><button id="allow">Allow once</button></dialog>
+      <dialog id="confirm" aria-labelledby="prompt"><header><strong id="prompt"></strong></header><p id="detail"></p><button id="deny">Cancel</button><button id="allow">Allow once</button></dialog>
+      <dialog id="chatgpt-notice" aria-labelledby="plan-title">
+        <header><strong id="plan-title">You’re using your ChatGPT plan</strong></header>
+        <p>Eligible requests use your ChatGPT plan or credits. Manage usage in ChatGPT settings.</p>
+        <button type="button" id="chatgpt-accept">Got it</button>
+      </dialog>
       <dialog id="teach-dialog" aria-labelledby="teach-title"><header><strong id="teach-title">Teach a task</strong><button type="button" id="teach-close" aria-label="Close Teach mode">Close</button></header><p>Recording is limited to the selected app while it is in front. Visible control names and text you type stay local; password and secret fields are excluded. Press Esc or Stop to finish.</p><label>App or window <input id="teach-target" maxlength="240" placeholder="For example, Notepad or Discord"></label><label>Draft name <input id="teach-name" maxlength="80" value="Taught task"></label><div class="teach-actions"><button type="button" id="teach-start">Start recording</button><button type="button" id="teach-stop" disabled>Stop and review</button></div><p id="teach-status" role="status" aria-live="polite">Recording is off.</p><ol id="teach-events" aria-label="Recorded actions"></ol><label>Draft preview · edit before saving<textarea id="teach-draft" rows="8" spellcheck="false" placeholder="Recorded steps appear here after you stop."></textarea></label><div class="teach-actions"><button type="button" id="teach-save" disabled>Approve and save draft</button></div></dialog>
       <dialog id="memory-dialog" aria-labelledby="memory-title"><header><strong id="memory-title">Memory and glossary</strong><button type="button" id="memory-close">Close</button></header><label class="memory-search">Search memory<input id="memory-search" type="search" placeholder="Search phrases, facts or apps"></label><nav class="memory-tabs" aria-label="Memory sections"><button type="button" data-memory-tab="glossary" aria-pressed="true">Glossary</button><button type="button" data-memory-tab="facts" aria-pressed="false">Facts</button><button type="button" data-memory-tab="preferences" aria-pressed="false">Preferences</button><button type="button" data-memory-tab="conversation" aria-pressed="false">Conversation</button><button type="button" data-memory-tab="working" aria-pressed="false">Working state</button></nav><section id="memory-content" aria-live="polite"></section><p id="memory-status" role="status" aria-live="polite"></p><div id="memory-import-preview" hidden><strong>Import preview</strong><p id="memory-import-summary"></p><div id="memory-conflicts"></div><button type="button" id="memory-import-apply">Apply selected changes</button><button type="button" id="memory-import-cancel">Cancel import</button></div><footer><button type="button" id="memory-forget-all">Forget everything</button><span><button type="button" id="memory-export">Export</button><button type="button" id="memory-import">Import</button><input id="memory-import-file" type="file" accept=".json,.sophia-memory,application/json" hidden></span><button type="button" id="memory-done">Done</button></footer></dialog>
       <dialog id="games-dialog" aria-labelledby="games-title"><header><strong id="games-title">Games</strong><button type="button" id="games-close">Close</button></header><div id="games-menu"><p>Choose an offline mini game.</p><div class="games-menu-grid"><button type="button" data-local-game="snake">Snake</button><button type="button" data-local-game="minesweeper">Minesweeper</button><button type="button" data-local-game="typing">Typing speed</button></div></div><div id="game-stage" hidden></div></dialog>
   </main>
   <div class="sr" role="status" id="announce"></div>
-<script src="motion.js"></script><script src="brand.js"></script><script src="personality.js"></script><script src="moon.js"></script><script src="playback.js"></script><dialog id="chatgpt-notice"><h2>You’re using your ChatGPT plan</h2><p>Eligible requests use your ChatGPT plan or credits. Manage usage in ChatGPT settings.</p><button type="button" id="chatgpt-accept">Got it</button></dialog>
+<script src="motion.js"></script><script src="brand.js"></script><script src="personality.js"></script><script src="moon.js"></script><script src="playback.js"></script><script src="music-view.js"></script>
 <script src="chatgpt.js"></script><script src="sophia.js"></script><script src="buddy-control.js"></script><script src="frames.js"></script><script src="media-choices.js"></script>
-<script src="segments.js"></script><script src="island.js"></script><script src="conversation.js"></script><script src="jobs.js"></script><script type="module" src="chess.js"></script><script src="extras.js"></script><script src="calculator.js"></script><script src="pictures.js"></script><script src="intent.js"></script><script src="desktop-assist.js"></script><script src="context.js"></script><script src="memory.js"></script><script src="screen-items.js"></script><script src="playbooks.js"></script><script src="playbooks/streaming.js"></script><script src="verifiers.js"></script><script src="agent.js"></script><script src="reliability.js"></script><script src="agent-demo.js"></script><script src="skills.js"></script><script src="word-engine.js"></script><script src="wordle.js"></script><script src="streaming.js"></script><script src="task-router.js"></script><script src="version-answer.js"></script><script src="music-search.js"></script><script src="requests.js"></script><script src="away.js"></script><script src="updates.js"></script><script src="memory-center.js"></script><script src="alerts.js"></script><script src="games-local.js"></script></body></html>
+<script src="segments.js"></script><script src="island.js"></script><script src="conversation.js"></script><script src="jobs.js"></script><script type="module" src="chess.js"></script><script src="extras.js"></script><script src="calculator.js"></script><script src="pictures.js"></script><script src="intent.js"></script><script src="desktop-assist.js"></script><script src="context.js"></script><script src="memory.js"></script><script src="screen-items.js"></script><script src="playbooks.js"></script><script src="playbooks/streaming.js"></script><script src="verifiers.js"></script><script src="agent.js"></script><script src="reliability.js"></script><script src="agent-demo.js"></script><script src="skills.js"></script><script src="word-engine.js"></script><script src="wordle.js"></script><script src="streaming.js"></script><script src="task-router.js"></script><script src="version-answer.js"></script><script src="music-search.js"></script><script src="requests.js"></script><script src="away.js"></script><script src="updates.js"></script><script src="memory-center.js"></script><script src="alerts.js"></script><script src="games-local.js"></script><script src="moon-surface.js"></script></body></html>

@@ -10,6 +10,29 @@ using NAudio.CoreAudioApi;
 using Windows.Media.Control;
 internal static class Desktop {
     [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    static string coverKey;
+    static System.Threading.Tasks.Task<string> coverTask;
+    static string Cover(string key, Windows.Storage.Streams.IRandomAccessStreamReference thumbnail) {
+        if (thumbnail == null) return null;
+        if (key != coverKey && (coverTask == null || coverTask.IsCompleted)) {
+            coverKey = key;
+            coverTask = System.Threading.Tasks.Task.Run(async () => {
+                try {
+                    using (var stream = await thumbnail.OpenReadAsync().AsTask()) {
+                        if (stream.Size > 4000000) return null;
+                        using (var input = stream.AsStreamForRead())
+                        using (var image = System.Drawing.Image.FromStream(input))
+                        using (var preview = new System.Drawing.Bitmap(image,96,96))
+                        using (var output = new MemoryStream()) {
+                            preview.Save(output,System.Drawing.Imaging.ImageFormat.Jpeg);
+                            return "data:image/jpeg;base64," + Convert.ToBase64String(output.ToArray());
+                        }
+                    }
+                } catch { return null; }
+            });
+        }
+        return key == coverKey && coverTask.IsCompleted ? coverTask.Result : null;
+    }
     static void Print(object value){Console.WriteLine(new JavaScriptSerializer { MaxJsonLength=4000000 }.Serialize(value));Console.Out.Flush();}
     [STAThread] static int Main(string[] args) {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -116,7 +139,7 @@ internal static class Desktop {
                         else{
                             var state=session.GetPlaybackInfo();var controls=state.Controls;var t=session.GetTimelineProperties();
                             var info=session.TryGetMediaPropertiesAsync().AsTask().GetAwaiter().GetResult();
-                            Print(new {title=info.Title,artist=info.Artist,source=session.SourceAppUserModelId,playing=state.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+                            Print(new {cover=Cover(session.SourceAppUserModelId+"|"+info.Artist+"|"+info.Title,info.Thumbnail),title=info.Title,artist=info.Artist,source=session.SourceAppUserModelId,playing=state.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
                                 duration=(t.EndTime-t.StartTime).TotalSeconds,position=(t.Position-t.StartTime).TotalSeconds,sampledAt=TimelineSampleTime(t),rate=state.PlaybackRate??1.0,toggle=controls.IsPlayPauseToggleEnabled||(state.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing?controls.IsPauseEnabled:controls.IsPlayEnabled),next=controls.IsNextEnabled,previous=controls.IsPreviousEnabled});
                         }
                     }catch{Print(new{playing=false});}
