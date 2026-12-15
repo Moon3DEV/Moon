@@ -38,6 +38,13 @@ function followupTarget(words){
 function resumeTarget(text){
   const pending=awaitingTarget;
   if(!pending)return null;
+  if(pending.at&&Date.now()-pending.at>=90000){awaitingTarget=null;return null;}
+  if(/^(?:no|no thanks|nope|not now|leave it)$/i.test(text)){
+    awaitingTarget=null;
+    return {error:'Okay, I won’t use an app for that request.'};
+  }
+  if(/^(?:yes|sure|ok(?:ay)?|go ahead|do it|it|that one|this one)$/i.test(text))
+    return {error:'Which app should I use? Please give me its name.'};
   // “Continue” belongs to the task-resume path, never to an app-name answer.
   if(/^(?:continue|go on|resume(?: the task)?)$/i.test(text))return null;
   const opened=/^(?:(?:use|in|on) )?(?:the|that) (?:one|window|app|page|tab|browser) (?:that )?you (?:just )?(?:opened|launched)$/i.test(text);
@@ -46,7 +53,7 @@ function resumeTarget(text){
     const item=opened?lastOpenedTarget:recentTarget();
     if(!item)return {error:'I don’t have a window from that action. What was its name?'};
     text=item.target;
-  }else if(!/^[\p{L}\d ._-]{1,50}$/u.test(text)||/^(?:open|close|send|play|cancel|stop|show|create|move|put|all|what|how|can|could|tell)\b/i.test(text)){
+  }else if(!/^[\p{L}\d ._-]{1,50}$/u.test(text)||/^(?:open|close|send|play|cancel|stop|show|create|move|put|all|what|how|can|could|tell|pause|resume|skip|check|read|inspect|look|focus|search|find|type|click|press|delete|launch|switch|help|fix|why|where|when)\b/i.test(text)){
     awaitingTarget=null;return null;
   }
   // The remembered “my web browser” is the user's default browser, Opera GX.

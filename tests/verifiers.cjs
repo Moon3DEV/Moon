@@ -10,3 +10,11 @@ assert.equal(box.verifyNamedState('ui_present','Play',{controls:[]}),false);asse
 assert.equal(box.verifyNamedState('text_visible','Sign in',{pageText:'Please sign in'}),true);assert.equal(box.verifyNamedState('file_exists','a.txt',{files:['a.txt']}),true);
 const unchanged=box.verifyObservation(after,{...after},{expected:'Done'});assert.equal(unchanged.verified,false);
 console.log('PASS shared observation checks for window, URL/title, media, UI/text, files and no-change outcomes.');
+
+const playing={title:'Player',playback:{playing:true,position:1}};
+const advancing={title:'Player',playback:{playing:true,position:2},image:'another frame'};
+const paused={title:'Player',playback:{playing:false,position:2}};
+assert.equal(box.verifyObservation(playing,advancing,{expected:'Paused'},{goal:'Pause the music'}).verified,false);
+assert.equal(box.verifyObservation(playing,paused,{expected:'Paused'}).verified,true);
+assert.equal(box.verifyObservation(playing,paused,{expected:'Playing'}).verified,false);
+assert.equal(box.verifyObservation(paused,playing,{expected:'Playing'}).verified,true);

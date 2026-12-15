@@ -21,7 +21,7 @@ const box=vm.createContext({
   busy:on=>box.window.sophiaBusy=on,stopCurrentActivity(){calls.push('stop');box.window.sophiaBusy=false;return true;},
   turn(who,text){if(who==='assistant'){box.rememberMessage(who,text);calls.push(text);}},
   clearScreen(){box.screenImage='';},newReplyStream:()=>null,finishReplyStream:()=>false,
-  openFrame:n=>calls.push(n),runJob:async steps=>calls.push(steps[0].target),
+  saveStep(){},openFrame:n=>calls.push(n),runJob:async steps=>calls.push(steps[0].target),
   plannedStep:(op,target)=>({op,target}),routeDesktopRequest:()=>null,conversationalIntent:()=>null,
   frameNames:['Calculator','Notes','Timer'],numbers:{two:2,three:3}
 });
@@ -30,6 +30,7 @@ run("const historyKey='sophie-agent-history';");
 {
   const agent=source('agent'),from=agent.indexOf('function saveRequestDiagnostic('),to=agent.indexOf('function attachLatestMarker(',from);
   run(agent.slice(from,to));
+  run(agent.slice(agent.indexOf('function requestedDisplayHint('),agent.indexOf('function agentDestination(')));
 }
 const jobs=source('jobs');
 run(jobs.slice(jobs.indexOf('function requestBody('),jobs.indexOf('function desktopStep(')));
@@ -43,6 +44,27 @@ async function say(text){
 (async()=>{
   assert.equal(box.normalizeTaskText('put some music on'),'play some music');
   assert.equal(box.normalizeTaskText('message Ana thje file'),'message Ana thje file');
+  assert.match((await say('can you open it?'))[0],/Which app or website/);
+  assert.match((await say('yes'))[0],/Which app/);
+  assert.deepEqual(await say('Notepad'),['Notepad']);
+  assert.match((await say('open that'))[0],/Which app/);
+  assert.deepEqual(await say('the calculator'),['calculator']);
+  await say('open it');
+  assert.deepEqual(await say('pause it'),['Media','pause','Paused playback.']);
+  assert.equal(run('requestQuestion'),null);
+  await say('open it');
+  run('requestQuestion.at-=91000');
+  assert.equal(run("decideRequest('Notepad','Notepad','Notepad').kind"),'general');
+  assert.match((await say('delete it'))[0],/What exactly/);
+  assert.match((await say('click that'))[0],/Which button/);
+  assert.match((await say('send it'))[0],/to whom/);
+  assert.match((await say('it isn’t working'))[0],/What went wrong/);
+  assert.match((await say('an error'))[0],/look at your screen/);
+  assert.deepEqual(await say('yes on monitor two'),['Screen snapshot','screen-2','ChatGPT','vision','The disk is full.']);
+  assert.deepEqual(await say('fix it'),['ChatGPT','explanation','The disk is full.']);
+  assert.deepEqual(await say('check again'),['Screen snapshot','screen-2','ChatGPT','vision','The disk is full.']);
+  assert.match((await say('Discord is frozen'))[0],/look at your screen/);
+  assert.match((await say('no thanks'))[0],/paste/);
   assert.deepEqual(await say('Sophie, can u open thje calc?'),['calculator']);
   assert.deepEqual(await say('puase it'),['Media','pause','Paused playback.']);
   assert.deepEqual(await say('go back one track'),['Media','previous','Switched to playback.']);
@@ -58,9 +80,49 @@ async function say(text){
   assert.match((await say('no thanks'))[0],/paste/);
   assert.deepEqual(await say('Can you see this?'),['Screen snapshot','screen','ChatGPT','vision','The disk is full.']);
   assert.deepEqual(await say('What does that mean?'),['ChatGPT','explanation','The disk is full.']);
+  assert.match((await say("I'm getting an error on my PC, can you help?"))[0],/look at your screen/);
+  const prompts=[],originalCall=box.modelCall;
+  box.modelCall=args=>{prompts.push(args.messages[0].content);return originalCall(args);};
+  assert.deepEqual(await say('yes, monitor two'),['Screen snapshot','screen-2','ChatGPT','vision','The disk is full.']);
+  assert.match(prompts[0],/getting an error on my PC/i);
+  assert.deepEqual(await say('How do I fix it?'),['ChatGPT','explanation','The disk is full.']);
+  assert.match(prompts[1],/troubleshooting step/);
+  assert.deepEqual(await say('is it still there?'),['Screen snapshot','screen-2','ChatGPT','vision','The disk is full.']);
+  assert.match(prompts[2],/Previous observation.*disk is full/);
+  deniedConsent='Screen snapshot';
+  assert.deepEqual(await say('check again'),['Screen snapshot']);
+  deniedConsent='';
+  assert.equal(run('screenReview'),null);
+  const capture=box.native;
+  box.native=async()=>({ok:false,image:'stale'});
+  const failed=await say('check my screen');
+  assert.equal(failed.length,2);
+  assert.match(failed[1],/capture the screen/);
+  assert.equal(box.screenImage,'');
+  assert.equal(prompts.length,3);
+  box.native=capture;
+  box.modelCall=originalCall;
   assert.match((await say('Make it smaller'))[0],/zoom/);
   run("working.screenSubject={window:'window:12:34',type:'song'}");
   assert.deepEqual(await say('actually, pause it'),['window:12:34']);
+  run(`working.visualChoice={kind:'media',names:['Fairy','Jane'],items:[{key:'tile-1',title:'Fairy'},{key:'tile-2',title:'Jane'}],target:'window:12:34',goal:'play music'};
+    working.task={goal:'open YouTube then play music then focus Notepad',phase:'paused'};
+    working.plan={awaitingChoice:true,next:1,goal:working.task.goal,steps:[{op:'navigate'},{op:'interact',goal:'play music'},{op:'focus',target:'Notepad'}]};`);
+  let resumed;
+  box.runJob=async(steps,start)=>{resumed={steps,start};};
+  await say('the second one');
+  assert.equal(resumed.start,1);
+  assert.match(resumed.steps[1].goal,/selected visible item: Jane/);
+  assert.equal(resumed.steps[2].target,'Notepad');
+  run('working.plan=null;working.task=null');
+  resumed=null;
+  assert.deepEqual(await say('no, the other one'),[]);
+  assert.equal(resumed.steps[0].target,'window:12:34');
+  assert.match(resumed.steps[0].goal,/selected visible item: Fairy/);
+  assert.equal(resumed.steps.length,1,'A correction must not replay the rest of the completed workflow');
+  const recall=await say('what was my last request?');
+  assert.equal(recall.length,1);
+  assert.match(recall[0],/no, the other one/);
   box.window.sophiaBusy=true;
   box.desktopJob={pauseAfterStep:false};run('working.plan={goal:"open Notes",steps:[{op:"open",target:"Notes",label:"Open Notes"}],next:0,inFlight:true}');
   assert.match((await say('pause task'))[0],/finish and check this step/);assert.equal(box.desktopJob.pauseAfterStep,true);

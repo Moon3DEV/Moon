@@ -215,13 +215,14 @@ function workflowSteps(body){
       if(!address)throw Error('Give me a website address for “'+name+'”.');
       return {op:'navigate',target:address,kind:'Open apps',label:'Visit '+name};
     }
+    if(/^play /i.test(part)&&!/\broblox\b/i.test(body))throw Error('Playback needs a media app.');
     const game=/^(?:join|enter|play) (.+?)(?: on roblox)?$/i.exec(part);
     if(game){const name=game[1].replace(/^(?:the |a )?roblox (?:game )?/i,'').trim();
       return {op:'join',target:/^(?:(?:the|that|my|this|a) )?(?:game|experience)$|^it$/i.test(name)?'':name,kind:'Open apps',label:'Join '+(name||'Roblox experience')};}
     const media=playbackRequest(part);
     if(media)return {op:'media',target:media,kind:'Media',label:part};
     const control=/^(?:click|press) (?:the )?(.+?) (?:button |link )?in (.+)$/i.exec(part);
-    if(control)return plannedStep('interact',control[2]);
+    if(control)return {...plannedStep('interact',control[2]),goal:part};
     const m=actionPrefix.exec(part);if(!m)throw Error('I could not resolve the step “'+part+'”.');
     const item=desktopStep(m[1],/^(?:it|that window|that app)$/i.test(m[2])&&previous?previous:m[2]);previous=item.target;return item;
   });
@@ -243,6 +244,14 @@ async function runJob(steps,start=0,invoke=native){
   if(!resuming&&(!working.task||working.task.goal!==task||['complete','failed','cancelled','paused'].includes(working.task.phase))){
     working.counters={steps:0,images:0,tokens:0,estimatedTokens:0,tokenSource:'pending'};
     working.task={goal:task,app:steps[0]?.target||null,parameters:{},phase:'routed',lastResults:[]};storeWorking();
+  }
+  // Bind only the immediately dependent action, including its resume checkpoint.
+  function bindNextWindow(token){
+    const next=steps[completed+1];
+    if(!next?.useOpenedWindow||next.op!=='interact')return;
+    if(typeof token!=='string'||!/^window:\d+:\d+$/.test(token))throw Error('I could not identify the window for the next step.');
+    next.target=token;
+    working.plan.steps[completed+1].target=token;
   }
   const session={id,controller,startedAt,current:null};
   desktopJob=session;
@@ -270,6 +279,7 @@ async function runJob(steps,start=0,invoke=native){
     for(const step of steps.slice(start)){
       if(id!==jobId)return;
       stepTraceStart=historyRows().filter(row=>row.task===String(id)).length;
+      session.inputAttempted=false;
       working.plan.inFlight=true;storeWorking();showWork(completed,steps.length,step.label);
       let evidence=step.label;
       if(step.op==='calculate'||step.op==='graph'){openFrame('calculator',false);byId('expression').value=(step.op==='graph'?'y=':'')+step.target.replace(/^y\s*=\s*/i,'');renderCalculation();}
@@ -282,8 +292,21 @@ async function runJob(steps,start=0,invoke=native){
       else if(step.op==='interact'){
         const target=step.target==='active'&&routedWindow?routedWindow:step.target;
         const result=await wait(runDesktopAgent(target,step.goal||task,id,invoke));
-        if(typeof result==='string'&&result.trim())evidence=result.trim();
-        else evidence='Desktop step completed and verified.';
+        if(id!==jobId)return;
+        if(result?.status==='choice'||result?.status==='preview'){
+          const preview=result.status==='preview';
+          working.task.phase='paused';
+          if(preview)working.plan=null;
+          else{
+            working.plan.inFlight=false;
+            working.plan.awaitingChoice=true;
+          }
+          traceDesktopTask(id,preview?'Preview only':'Waiting for selection',result.message||step.label,{method:'verification'});
+          storeWorking();
+          return;
+        }
+        if(typeof result!=='string'||!result.trim())throw Error('The app returned no confirmation for this step.');
+        evidence=result.trim();
       }
       else if(step.op==='join'){
         if(!step.target){askJob(steps,completed,null);return;}
@@ -309,12 +332,24 @@ async function runJob(steps,start=0,invoke=native){
         const token=await waitForDesktopTask(invoke('launch',{target:step.target,operation:'browse',confirmed:true}),
           controller.signal,25000,'Opening '+new URL(step.target).hostname);
         if(id!==jobId)return;
-        if(!token)throw Error('The page was requested, but its window could not be verified.');
-        evidence='Browser page verified';
+        if(!/^window:\d+:\d+$/.test(token))throw Error('The page was requested, but its window could not be verified.');
+        evidence='Browser window verified for '+new URL(step.target).hostname;
+        bindNextWindow(token);
         routedWindow=token;lastWindow=token;newestSite=new URL(step.target).hostname.replace(/^www\./,'').split('.')[0];
         working.screenSubject=null;working.visualChoice=null;rememberTarget(token,newestSite,true,true);
         working.observation={app:newestSite,title:newestSite,url:step.target};entity('site',newestSite);
-      }else {const token=await call('launch',{target:step.target,operation:step.op==='open'?null:step.op,confirmed:true});if(['open','focus'].includes(step.op)&&!token)throw Error('Windows received the request. I could not verify the destination window.');if(['open','focus'].includes(step.op))rememberTarget(token||step.target,step.target,false,step.op==='open');}
+      }else {
+        const token=await call('launch',{target:step.target,operation:step.op==='open'?null:step.op,confirmed:true});
+        if(id!==jobId)return;
+        if(['open','focus','minimize','maximize','restore'].includes(step.op)){
+          if(!/^window:\d+:\d+$/.test(token))throw Error('Windows received the request. I could not verify the destination window.');
+          evidence='Window verified · '+step.label;
+          if(['open','focus'].includes(step.op)){
+            bindNextWindow(token);
+            rememberTarget(token,step.target,false,step.op==='open');
+          }
+        }
+      }
       if(id!==jobId)return;
       completed++;working.plan.next=completed;working.plan.inFlight=false;
       if(working.task){working.task.phase='step '+completed+' complete';working.task.lastResults=[...(working.task.lastResults||[]),{step:step.label,result:evidence}].slice(-10);}
@@ -334,10 +369,10 @@ async function runJob(steps,start=0,invoke=native){
     if(id!==jobId)return;
     if(e.code==='step-watchdog'&&steps[completed]?.op==='navigate')void native('halt').catch(()=>{});
     const currentTrace=historyRows().filter(row=>row.task===String(id)).slice(stepTraceStart);
-    const actionStarted=currentTrace.some(row=>String(row.action||'').startsWith('Planned '));
-    const interrupted=steps[completed],readOnlyResume=interrupted?.op==='interact'&&/^(?:describe|inspect|look at|read)\b/i.test(requestBody(task));
+    const actionStarted=session.inputAttempted||currentTrace.some(row=>String(row.action||'').startsWith('Planned '));
+    const interrupted=steps[completed];
     const safeRepeat=['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(interrupted?.op);
-    const safeToResume=readOnlyResume||safeRepeat||interrupted?.op==='interact'&&!actionStarted;
+    const safeToResume=safeRepeat||interrupted?.op==='interact'&&!actionStarted;
     if(safeToResume&&working.plan?.next===completed)working.plan.inFlight=false;
     if(working.task){working.task.phase='failed';working.task.error=String(e.message||e);storeWorking();}
     updateTaskProgress(completed,steps.length,interrupted?.label||'Current step');
@@ -345,7 +380,7 @@ async function runJob(steps,start=0,invoke=native){
     window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);
     if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
     else{
-      const recovery=safeToResume?(readOnlyResume&&actionStarted?' This was a read-only check, so it is safe to continue. Say “continue” to retry it.':safeRepeat?' The outcome was not confirmed, but repeating this step is safe. Say “continue” to retry it.':' No action ran. Say “continue” and I’ll resume this same request.'):
+      const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result. Say “continue” to retry this step.':' Say “continue” to retry this step.'):
         working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Check the target app before asking me to continue.':'';
       turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery);
     }

@@ -43,3 +43,34 @@ console.log('PASS understanding output enters one router for streaming, app acti
   assert.equal(started[0].target,'Notepad');
   console.log('PASS a new request starts a clean task checkpoint after a previous failure.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Exercise the real step builders. Single-app adapters must not swallow a later step.
+{
+  const read=name=>fs.readFileSync(path.join(__dirname,'../ui/'+name+'.js'),'utf8');
+  const scope=vm.createContext({URL,aliases:{youtube:'https://www.youtube.com'},frameNames:['Notes','Calculator','Timer'],
+    routeDesktopRequest:()=>({reply:'single app'}),parseStreamingTask:()=>null});
+  for(const [file,from,to] of [['jobs','function desktopStep(','function parseJob('],['intent','const websites=',"let recentGame="],['requests','function requestedFrame(','function arithmeticRequest(']]){
+    const src=read(file);
+    vm.runInContext(src.slice(src.indexOf(from),src.indexOf(to)),scope);
+  }
+  vm.runInContext(read('task-router'),scope);
+  const plan=text=>scope.routeTaskRequest(text);
+  const summary=text=>Array.from(plan(text).steps,s=>[s.op,s.target,s.goal||'']);
+  assert.deepEqual(summary('open YouTube, play "Wait and Close It" then focus Notepad'),[
+    ['navigate','https://www.youtube.com/',''],['interact','active','play "Wait and Close It"'],['focus','Notepad','']]);
+  assert.deepEqual(summary('launch Spotify then play Too Little Too Late and then open Calculator'),[
+    ['open','Spotify',''],['interact','Spotify','play Too Little Too Late'],['frame','calculator','']]);
+  assert.deepEqual(summary('open Notepad then focus Discord and minimize it'),[
+    ['open','Notepad',''],['focus','Discord',''],['minimize','Discord','']]);
+  assert.deepEqual(summary('open Notepad and click File in that window then focus Opera GX'),[
+    ['open','Notepad',''],['interact','Notepad','click File in that window'],['focus','Opera GX','']]);
+  assert.deepEqual(summary('visit YouTube then search for acoustic covers then switch to Discord'),[
+    ['navigate','https://www.youtube.com/',''],['interact','active','search for acoustic covers'],['focus','Discord','']]);
+  assert.deepEqual(summary(scope.normalizeTaskText('can u opne YouTube then play "Thje Song" then focus Notepad')),[
+    ['navigate','https://www.youtube.com/',''],['interact','active','play "Thje Song"'],['focus','Notepad','']]);
+  assert.match(plan('open Notepad then play Fairy').route.reply,/Which app/);
+  assert.match(plan('open Notepad then visit YouTube then close it').route.reply,/Which app/);
+  assert.match(plan(Array(17).fill('open Notepad').join(' then ')).route.reply,/16 steps/);
+  assert.equal(plan('open Notepad').route.reply,'single app');
+  console.log('PASS cross-app planning, quoted titles, scoped actions, target changes and ambiguity.');
+}

@@ -23,6 +23,7 @@ async function playlistWindowFixture(staleWindow=false){
    assert.equal(req.phrase,'the Ferry playlist');
    assert.equal(io.binding.window,staleWindow?replacement:token);
    assert.equal(io.binding.url,'https://music.youtube.com/playlist');
+   io.confirmedResult=true;
    return 'Playing the Ferry playlist.';
   },
   turn:(who,message)=>replies.push([who,message]),
@@ -129,6 +130,56 @@ async function playlistWindowFixture(staleWindow=false){
  });
  assert.equal(resumedTask,'Jane is playing.');assert.equal(box.working.pendingBlockedAction,undefined);
  let attempts=0;await assert.rejects(box.agentLoop({goal:'test'}, {check(){},observe:async()=>view('App'),decide:async()=>{attempts++;return a('shell',{code:'anything'},'bad');},log:async()=>{},act:()=>assert.fail()}),/Three unsuccessful/);assert.equal(attempts,3);
+ vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/verifiers.js'),'utf8'),box);
+ const player=playing=>({...view('Spotify',[{name:'Pause'}]),playback:{playing}});
+ const pause=a('control',{name:'Pause'},'Playback paused');
+ const done=a('done',{},'Music paused');
+ let reads=0,inputs=0,decisions=0;
+ const io={check(){},observe:async()=>player(++reads<3),decide:async()=>++decisions===1?pause:done,
+   log:async()=>{},feed(){},act:async()=>{inputs++;return 'executed';}};
+ const scope={app:'spotify',goal:'Pause music'};
+ assert.equal(await box.agentLoop(scope,io),'Music paused');
+ assert.deepEqual([reads,inputs,decisions],[3,1,2],'Late evidence must not require another click or model decision');
+ inputs=0;
+ await assert.rejects(box.agentLoop(scope,{...io,observe:async()=>player(true),decide:async()=>pause}),/before repeating/);
+ assert.equal(inputs,1);
+ await assert.rejects(task(scope,[[player(true),pause],[player(true),a('wait',{ms:100},'Wait for playback')],[player(true),done]]),/could not be verified/);
+ console.log('PASS delayed playback evidence, duplicate input prevention and wait verification.');
+ const searchGoal={app:'spotify',goal:'Find music using Search'};
+ const search=a('control',{name:'Search'},'Search focused');
+ const ready=a('done',{},'Search is focused.');
+ const searchField={name:'Search box',role:'Edit'};
+ const resolved=[];
+ const searchIO={...io,observe:async()=>view('Spotify', [{...searchField,focused:!!resolved.length}]),
+   decide:async()=>resolved.length?ready:search,act:async action=>{resolved.push(action.arguments.name);return 'executed';}};
+ await box.agentLoop(searchGoal,searchIO);
+ assert.deepEqual(resolved,['Search box']);
+ assert.equal(box.recoverNamedControl(search,searchGoal,view('Spotify',[searchField,searchField])),null);
+ assert.equal(box.recoverNamedControl(search,{...searchGoal,message:{}},view('Spotify',[searchField])),null);
+ assert.equal(box.recoverNamedControl(a('control',{name:'Delete'},'Delete item'),{goal:'Delete item'},view('App',[{name:'DELETE'}])),null);
+ let checks=0,proposals=0;
+ resolved.length=0;
+ await box.agentLoop(searchGoal,{...searchIO,observe:async()=>view('Spotify',++checks===1?[]:[{name:'Search',focused:!!resolved.length}]),
+   decide:async()=>++proposals===1?search:ready});
+ assert.deepEqual([checks,proposals,resolved.length],[3,2,1],'Delayed control uses one fresh observation and the original proposal');
+ let attempted=[],hint='';
+ await box.agentLoop(searchGoal,{...io,
+   observe:async()=>view('Spotify',[{name:'Search',focused:attempted.includes('key')}]),
+   decide:async(_s,_o,_p,records)=>{
+     hint=box.recoveryHint(records);
+     if(!attempted.length)return search;
+     if(attempted.length===1){assert.match(hint,/permitted shortcut/);return a('key',{key:'Ctrl+K'},'Search focused');}
+     return ready;
+   },
+   act:async action=>{attempted.push(action.tool);if(action.tool==='control')throw Error('Cannot click a unique visible control.');return 'executed';}
+ });
+ assert.deepEqual(attempted,['control','key']);
+ assert.equal(hint,'','Successful action clears the recovery prompt');
+ let dispatches=0;
+ await assert.rejects(box.agentLoop(searchGoal,{...io,observe:async()=>view('Spotify',[{name:'Search'}]),
+   decide:async()=>search,act:async()=>{dispatches++;throw Error('Target moved.');}}),/Three unsuccessful/);
+ assert.equal(dispatches,1,'A stale target must not be reused unchanged');
+ console.log('PASS local control recovery, late controls, alternate shortcuts and stale target suppression.');
  await playlistWindowFixture();
  await playlistWindowFixture(true);
  console.log('PASS the Ferry playlist keeps its exact Opera window and current page; a closed window gets one app-scoped retry.');

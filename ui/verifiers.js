@@ -23,7 +23,19 @@ function verifyObservation(before,after,action,scope={}){
   const videos=[...(Array.isArray(after?.video)?after.video:[]),...(after?.playback?[after.playback]:[])];
   if(videos.length)add('media_playing',videos.some(v=>v.playing===true||v.paused===false),videos.some(v=>v.playing===true||v.paused===false)?'At least one media item reports playing':'Media is paused or state unknown');
   const changed=checks.some(c=>['url_changed','title_changed','ui_changed','text_changed','media_changed','visual_changed'].includes(c.name)&&c.ok);
-  const asksPlayback=/(?:play|playing|resume|pause|paused|next|previous|skip)/i.test(String(action?.expected||'')+' '+String(scope.goal||''));
+  // A changing frame or advancing playback clock cannot confirm a pause.
+  const expected=String(action?.expected||'');
+  const wantsPause=/\b(?:paused|playback stopped)\b/i.test(expected)||/^pause(?:\s|$)/i.test(scope.goal||'');
+  const wantsPlay=/\b(?:playing|playback (?:started|resumed))\b/i.test(expected)||/^(?:resume|unpause)(?:\s|$)/i.test(scope.goal||'');
+  if((wantsPause||wantsPlay)&&videos.length){
+    const sources=after.playback?[after.playback]:videos;
+    const matches=sources.every(v=>wantsPause?
+      (v.playing===false||v.paused===true)&&v.playing!==true&&v.paused!==false:
+      (v.playing===true||v.paused===false)&&v.playing!==false&&v.paused!==true);
+    add('requested_playback_state',matches,wantsPause?'Expected paused playback':'Expected active playback');
+    return {verified:matches,checks};
+  }
+  const asksPlayback=/\b(?:play|playing|resume)\b/i.test(String(action?.expected||'')+' '+String(scope.goal||''));
   const positive=checks.some(c=>c.ok&&c.name==='target_or_text_present')||(asksPlayback&&checks.some(c=>c.ok&&c.name==='media_playing'));
   return {verified:!!after&&(changed||positive),checks};
 }

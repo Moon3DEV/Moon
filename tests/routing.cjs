@@ -50,3 +50,13 @@ for(const text of ['open Netflix','open my mail account and play my last show','
   assert.equal(netflixBox.netflixContinueRequest(text),null);
 }
 console.log('Verified spoken Netflix profile and Continue Watching requests, including the reported phrasing.');
+
+vm.runInContext("awaitingTarget={task:'find a song',at:Date.now()}",box);
+assert.match(box.resumeTarget('yes').error,/Which app/);
+assert.match(box.resumeTarget('no').error,/won’t use/);
+assert.equal(box.resumeTarget('Discord'),null);
+vm.runInContext("awaitingTarget={task:'find a song',at:Date.now()-91000}",box);
+assert.equal(box.resumeTarget('Spotify'),null);
+vm.runInContext("awaitingTarget={task:'find a song',at:Date.now()}",box);
+assert.equal(box.resumeTarget('check my screen'),null);
+assert.equal(box.resumeTarget('Spotify'),null);

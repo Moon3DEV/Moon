@@ -98,6 +98,49 @@ async function fixture(scenario) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui',file+'.js'),'utf8'),box,{filename:file+'.js'});
   }
   box.rememberTarget(original,'YouTube',true,true);
+  if(['choice','empty','preview'].includes(scenario)){
+    const seen=[];
+    box.runDesktopAgent=async target=>{
+      seen.push(target);
+      if(scenario==='empty')return;
+      return {status:scenario,message:'Fixture result'};
+    };
+    await box.runJob([{op:'interact',target:original,label:'Play',kind:'Manage windows'},
+      {op:'interact',target:opened,label:'Next app',kind:'Manage windows'}]);
+    assert.deepEqual(seen,[original]);
+    assert.equal(working.task.phase,scenario==='empty'?'failed':'paused');
+    if(scenario==='choice'){assert(working.plan.awaitingChoice);assert.equal(working.plan.next,0);}
+    if(scenario==='preview')assert.equal(working.plan,null);
+    assert(!box.historyRows().some(row=>row.action==='Task complete'));
+    return {scenario,phase:working.task.phase};
+  }
+  if(scenario==='cross-app'||scenario==='unverified-window'){
+    const executed=[];
+    box.runDesktopAgent=async(target,goal)=>{executed.push([target,goal]);return 'Verified';};
+    const launch=async(command,args)=>{
+      if(command!=='launch')return invoke(command,args);
+      executed.push([args.operation,args.target]);
+      if(scenario==='unverified-window')return 'unverified';
+      if(args.operation==='browse')vm.runInContext('desktopJob.pauseAfterStep=true',box);
+      return original;
+    };
+    const plan=[{op:'navigate',target:site,kind:'Open apps',label:'Visit YouTube'},
+      {op:'interact',target:'active',useOpenedWindow:true,goal:'play the fairy playlist',kind:'Manage windows',label:'Play'},
+      {op:'focus',target:'Notepad',label:'Focus Notepad',kind:'Manage windows'}];
+    await box.runJob(plan,0,launch);
+    if(scenario==='unverified-window'){
+      assert.equal(working.task.phase,'failed');
+      assert.deepEqual(executed,[['browse',site]]);
+      assert.equal(working.plan.next,0);
+      return {scenario,phase:working.task.phase};
+    }
+    assert.equal(working.task.phase,'paused',JSON.stringify(replies));
+    assert.equal(working.plan.steps[1].target,original);
+    await box.runJob(working.plan.steps,working.plan.next,launch);
+    assert.deepEqual(executed,[['browse',site],[original,'play the fairy playlist'],['focus','Notepad']]);
+    assert.equal(working.task.phase,'complete');
+    return {scenario,phase:working.task.phase};
+  }
   const started = Date.now();
   const steps=scenario==='pause'?[{op:'close-frame',target:'calculator',label:'Close calculator'},{op:'interact',target:'Opera GX',label:'Play the fairy playlist',kind:'Manage windows'}]:[{op:'interact',target:'Opera GX',label:'Play the fairy playlist',kind:'Manage windows'}];
   const run = box.runJob(steps);
@@ -127,8 +170,11 @@ async function fixture(scenario) {
     assert.match(replies.at(-1).text,/Playing.*Fairy Lofi Playlist/);
     assert.equal(box.recentTarget().target,opened);
   } else {
-    assert.equal(phase,scenario==='cancel'?'cancelled':scenario==='missing'?'complete':'failed');
+    assert.equal(phase,scenario==='cancel'?'cancelled':'failed');
     if (scenario === 'missing') {
+      assert.equal(working.plan.next,0);
+      assert.equal(working.task.lastResults?.length||0,0);
+      assert(!box.historyRows().some(row=>row.action==='Task complete'));
       const searches=calls.filter(call=>call.tool==='navigate').map(call=>new URL(call.url));
       assert.equal(searches.length,3,'Try filtered results, plain search, then restore the original page for tile fallback.');
       assert.equal(searches[0].searchParams.get('sp'),'EgIQAw==');
@@ -159,7 +205,7 @@ async function fixture(scenario) {
 }
 
 (async()=>{
-  const scenarios = await Promise.all(['slow-tree','missing','hard-limit','cancel','pause'].map(fixture));
+  const scenarios = await Promise.all(['slow-tree','missing','hard-limit','cancel','pause','cross-app','unverified-window','choice','empty','preview'].map(fixture));
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({source:'Offline fixture. No live browser data.',scenarios},null,2));
   console.log('PASS slow provider, Opera GX with 34 simulated tabs, new window playback, missing playlist, task timeout, pause/resume, reset and follow-up.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

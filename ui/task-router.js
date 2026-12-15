@@ -3,6 +3,11 @@
 // Normalize whole commands only. Keep quoted text, names and multi-step goals intact.
 function normalizeTaskText(text){
   const words=text.trim().replace(/\s+/g,' ');
+  // Correct the command prefix without rewriting titles or later instructions.
+  const sequence=words.replace(/^(?:(?:hey|ok|okay) )?(?:can|could|would) (?:you|u|youu) (?:please )?/i,'')
+    .replace(/^(?:opne|oepn) /i,'open ');
+  if(/^(?:open|launch|bring up|switch to|focus|visit|go to) .+? (?:and then|then|and) (?:please )?(?:open|launch|focus|play|search for|switch to|minimize|maximize|restore|click|press|close) /i.test(sequence))
+    return sequence.replace(/^open (?:thje|hte|teh) (browser|notepad|calculator) /i,'open the $1 ');
   const simple=words.replace(/^(?:hey |ok |okay )?(?:could|can|would) (?:you|u|youu) (?:please )?/i,'')
     .replace(/\b(?:thje|hte|teh)\b/gi,'the').replace(/\b(?:scren|screeen)\b/gi,'screen')
     .replace(/\b(?:volum|volme)\b/gi,'volume').replace(/\b(?:pasue|puase)\b/gi,'pause');
@@ -19,15 +24,94 @@ function localTaskFields(text){
     screen:typeof screenRequest==='function'&&screenRequest(text)
   };
 }
+// An incomplete request is not permission to guess a target or capture a screen.
+function clarifyRequest(text,goal,pending){
+  const reply=message=>({kind:'memory',goal,remembered:{reply:message}});
+  function ask(kind,question){
+    requestQuestion={kind,question,at:Date.now()};
+    working.aliasOffer=null;
+    awaitingTarget=null;
+    return reply(question);
+  }
+  function offerInspection(symptom){
+    const question='Would you like me to look at your screen for an error? You can also paste the message here.';
+    working.aliasOffer=null;
+    awaitingTarget=null;
+    inspectionOffer={question,symptom,at:Date.now()};
+    return reply(question);
+  }
+  const last=dialogue.messages.at(-1);
+  if(pending&&Date.now()-pending.at<90000&&last?.role==='assistant'&&last.content===pending.question){
+    if(/^(?:no|no thanks|nope|not now|leave it)$/i.test(text))return reply('Okay, I’ll leave it there.');
+    if(pending.kind==='open'){
+      const name=text.replace(/^(?:i meant|use|the)\s+/i,'').trim();
+      const frame=requestedFrame('open '+name);
+      if(frame)return {kind:'local',goal:'Open '+name,local:{frame}};
+      // Only resolve known names implicitly. Free text may be a new instruction.
+      if(/^(?:notepad|opera(?: gx)?|chrome|edge|brave|firefox|discord|spotify|file explorer|the browser|browser|youtube|gmail|github|google)$/i.test(name)){
+        return {kind:'desktop',goal:'Open '+name,route:{step:plannedStep('open',name)}};
+      }
+      if(/^(?:yes|sure|ok(?:ay)?|that one|it|go ahead|do it)$/i.test(text))
+        return ask('open','Which app or website? You can say “Notepad” or “YouTube”.');
+    }
+    if(pending.kind==='problem'){
+      if(/^(?:yes|ok(?:ay)?|sure|look|check|take a look|go ahead|my screen|the screen)$/i.test(text))
+        return ask('problem','What went wrong? If the problem is visible, say “check my screen”.');
+      if(/^(?:an? )?(?:error|warning|popup|error message|frozen window|it['’]?s frozen)(?: on (?:my |the )?screen)?$/i.test(text))
+        return offerInspection(text);
+    }
+  }
+  const reportedIssue=/^(?:(?:i(?:['’]?m| am) (?:getting|having|seeing)|i (?:have|got|keep getting)|there['’]?s) (?:an?|this) (?:error(?: message)?|warning|popup)(?: on my (?:computer|pc|laptop))?|my (?:pc|computer|laptop|screen|app) (?:is frozen|froze|keeps crashing|is not responding))(?:[,.!? ]+can you help(?: me)?)?$/i.test(text);
+  if(reportedIssue||/^(?:my (?:pc|computer|laptop)(?: is|['\u2019]s) (?:acting (?:weird|strange|up)|slow|not working)|my (?:pc|computer|laptop) isn['\u2019]?t working|something (?:is|went) wrong with my (?:computer|pc|laptop))$/i.test(text))return offerInspection(text);
+  if(/^(?:my )?(?:discord|spotify|youtube|opera(?: gx)?|chrome|edge|notepad|the app|the browser|it) (?:is frozen|froze|keeps crashing|is not responding|won['’]?t open|isn['’]?t responding)$/i.test(text))
+    return offerInspection(text);
+  if(/^(?:open|launch|bring up|pull up)(?: (?:it|this|that|the app|the website|that one))?$/i.test(text))
+    return ask('open','Which app or website should I open?');
+  if(/^(?:fix (?:it|that|this)|(?:it|this|that) (?:doesn['’]?t work|isn['’]?t working|is not working|didn['’]?t work)|something['’]?s wrong|something is wrong|help(?: me)?(?: with (?:this|that|it))?)$/i.test(text)){
+    const failed=working.task?.phase==='failed'&&working.task.error&&working.at&&Date.now()-working.at<90000;
+    return ask('problem',failed?'The last task stopped because '+short(working.task.error,180)+' What do you see now?':
+      'What went wrong? Tell me the app and symptom, paste the error, or say “check my screen”.');
+  }
+  if(/^(?:do it|do that|go ahead|take care of it)$/i.test(text))
+    return reply('Which action would you like me to take?');
+  if(/^(?:click|press|select)(?: (?:it|that|this|the button))?$/i.test(text))
+    return reply('Which button or item should I select, and in which app?');
+  if(/^(?:close|delete|remove|send|post|submit)(?: (?:it|this|that))?$/i.test(text)){
+    if(/^send/i.test(text))return reply('What should I send, to whom, and in which app?');
+    return reply('What exactly should I '+text.split(' ')[0].toLowerCase()+', and in which app?');
+  }
+  if(/^(?:check|inspect|look at) (?:it|this|that)$/i.test(text)){
+    const question='Should I inspect your screen? You can also tell me which app or error you mean.';
+    awaitingTarget=null;
+    working.aliasOffer=null;
+    inspectionOffer={question,symptom:'Something visible needs checking',at:Date.now()};
+    return reply(question);
+  }
+  return null;
+}
+
 function decideRequest(text,raw,command){
+  const pending=requestQuestion;
+  requestQuestion=null;
   const goal=text===command?raw:text;
+  const review=screenReview;
+  screenReview=null;
+  if(review&&Date.now()-review.at<90000&&dialogue.messages.at(-1)===review.message){
+    if(/^(?:check again|check (?:it|my screen) again|look again|is (?:it|the error) still there|is it fixed now)$/i.test(text)){
+      const target=review.action==='screen'?'my screen':'monitor '+review.action.slice(7);
+      return {kind:'local',goal:'Check '+target+' again for the previously reported issue.',local:{screen:true},
+        previousFinding:review.finding};
+    }
+    if(/^(?:fix (?:it|that|this)(?: for me)?|how (?:do|can|should) i fix (?:it|this|that)|what (?:do|should) i do(?: next| now)?|how do i solve this)$/i.test(text))
+      return {kind:'explain',goal,review,advice:true,reply:short(review.message.content,1200)};
+  }
   const offer=inspectionOffer;
   inspectionOffer=null;
-  if(offer&&Date.now()-offer.at<90000&&dialogue.messages.at(-1)?.content===offer.question){
-    if(/^(?:no|no thanks|no thank you)$/i.test(text))return {kind:'memory',goal,remembered:{reply:'Okay. You can paste the error message here.'}};
+  if(offer&&Date.now()-offer.at<90000&&dialogue.messages.at(-1)?.role==='assistant'&&dialogue.messages.at(-1).content===offer.question){
+    if(/^(?:no|nope|not now|no thanks|no thank you)$/i.test(text))return {kind:'memory',goal,remembered:{reply:'Okay. You can paste the error message here.'}};
     const consentToInspect=/^(?:yes|sure|ok(?:ay)?|go ahead|do it|do it for me)(?:[, ]+please)?(?:[, ]+(?:on )?((?:(?:my|the) )?(?:(?:first|second|third|other) (?:screen|monitor|display)|(?:screen|monitor|display) (?:one|two|three|[123]))))?$/i.exec(text);
     if(consentToInspect){
-      const inspect='Read the visible error on '+(consentToInspect[1]||'my screen')+' and explain what may be wrong. Ask if you need more information.';
+      const inspect='The user reported: '+offer.symptom+'. Look for relevant evidence on '+(consentToInspect[1]||'my screen')+' and explain what may be wrong. Ask if you need more information.';
       return {kind:'local',goal:inspect,local:{screen:true}};
     }
   }
@@ -40,14 +124,12 @@ function decideRequest(text,raw,command){
   if(bound)return {kind:'memory',goal,remembered:{observe:working.screenSubject.window}};
   if(/^(?:what does (?:that|it|this) mean|explain (?:that|your last (?:reply|answer))|say that more simply)$/i.test(text)){
     const last=dialogue.messages.at(-1);
-    if(working.at&&last?.role==='assistant')return {kind:'explain',goal,reply:short(last.content,1200)};
+    if(working.at&&last?.role==='assistant')return {kind:'explain',goal,review:review?.message===last?review:null,reply:short(last.content,1200)};
     return {kind:'memory',goal,remembered:{reply:'Which message or phrase would you like me to explain?'}};
   }
-  if(/^(?:my (?:pc|computer|laptop)(?: is|['\u2019]s) (?:acting (?:weird|strange|up)|slow|not working)|my (?:pc|computer|laptop) isn['\u2019]?t working|something (?:is|went) wrong with my (?:computer|pc|laptop))$/i.test(text)){
-    const question='Would you like me to look at your screen for an error? You can also paste the message here.';
-    working.aliasOffer=null;
-    inspectionOffer={question,at:Date.now()};
-    return {kind:'memory',goal,remembered:{reply:question}};
+  if(!Object.values(local).some(Boolean)){
+    const clarification=clarifyRequest(text,goal,pending);
+    if(clarification)return clarification;
   }
   if(/^why (?:isn['\u2019]?t|is not) (?:this|that|it) working$/i.test(text))
     return {kind:'memory',goal,remembered:{reply:working.task?.phase==='failed'&&working.task.error?
@@ -60,12 +142,79 @@ function decideRequest(text,raw,command){
   return routeTaskRequest(resolved,goal,local);
 }
 
+// Plan a complete sequence before a single-app adapter can consume its tail.
+// Only split outside quoted titles. Preserve the user's spelling inside each step.
+function appSequence(text,goal){
+  if(!/^(?:open|launch|bring up|focus|switch to|visit|go to)\s/i.test(text))return null;
+  const masked=text.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)/g,s=>'_'.repeat(s.length));
+  if(/["“”‘]|(?:^|\s)'/.test(masked))return null;
+  const boundary=/(?:\s*[,;]\s*(?:(?:and then|then|and|after that)\s+)?|\s+(?:and then|then|and|after that)\s+)(?=(?:please\s+)?(?:open|launch|bring up|visit|go to|switch to|focus|restore|minimi[sz]e|maximi[sz]e|close|play|search for|click|press)\s)/gi;
+  const parts=[];
+  let start=0;
+  for(const match of masked.matchAll(boundary)){
+    parts.push(text.slice(start,match.index).trim());
+    start=match.index+match[0].length;
+  }
+  if(!parts.length)return null;
+  parts.push(text.slice(start).trim());
+  const clarify=reply=>({kind:'desktop',goal,route:{reply}});
+  if(parts.length>16)return clarify('Please split this into tasks of up to 16 steps.');
+  const steps=[];
+  let app='',windowName='';
+  for(const raw of parts){
+    const part=raw.replace(/^please\s+/i,'');
+    const command=/^(open|launch|bring up|visit|go to|switch to|focus|restore|minimi[sz]e|maximi[sz]e|close)\s+(.+)$/i.exec(part);
+    if(command){
+      const verb=command[1].toLowerCase();
+      let name=command[2].trim();
+      if(/^(?:it|that app|that window|this window)$/i.test(name)){
+        if(!windowName)return clarify('Which app or window do you mean by “'+name+'”? Please name it in the request.');
+        name=windowName;
+      }
+      // Leave descriptions, conditions and non-window actions to the full router.
+      if(!/^[\p{L}\d][\p{L}\d .+-]{0,64}$/u.test(name)||/\b(and|then|if|unless|before|after|except|or|but|without|to|with|for|all|every)\b/i.test(name))return null;
+      const opening=/^(open|launch|bring up)$/.test(verb);
+      const site=/^(visit|go to)$/.test(verb);
+      if(site&&!Object.hasOwn(websites,name.toLowerCase())&&!name.includes('.'))return null;
+      const frame=opening&&requestedFrame(part);
+      const step=frame?plannedStep('frame',frame):plannedStep(site?'navigate':opening?'open':verb,name);
+      steps.push(step);
+      app=/^(open|navigate|focus)$/.test(step.op)?name.toLowerCase():'';
+      windowName=/^(open|focus|restore|minimize|maximize)$/.test(step.op)?step.target:'';
+      continue;
+    }
+    const control=/^(?:click|press) (.+?) in (.+)$/i.exec(part);
+    if(control){
+      const target=/^(it|that app|that window)$/i.test(control[2])?windowName:control[2];
+      if(!target)return clarify('Which window contains “'+control[1]+'”? Please name it in the request.');
+      const useOpenedWindow=target===windowName&&['open','focus'].includes(steps.at(-1)?.op);
+      steps.push({...plannedStep('interact',target),goal:part,useOpenedWindow});
+      app='';windowName=target;
+      continue;
+    }
+    if(!/^(?:play|search for) /i.test(part))return null;
+    if(app==='roblox'||/\bon roblox$/i.test(part))return null;
+    if(!/^(youtube|spotify)$/.test(app)&&/^play /i.test(part)&&!/(?: on | in )/i.test(part))return clarify('Which app should play this? Please include its name in the request.');
+    if(!/^(youtube|spotify)$/.test(app)||/\b(?:on|in) (?:youtube|spotify|netflix|opera|chrome)\b/i.test(part))return null;
+    const target=steps.at(-1).op==='navigate'?'active':windowName;
+    steps.push({...plannedStep('interact',target),goal:part,useOpenedWindow:true,label:app+' · '+part});
+    app='';
+  }
+  return {kind:'workflow',steps,goal};
+}
+
 function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   const local=Object.values(fields).some(Boolean)||
     /^(?:graph|plot|draw (?:the |a )?graph|show me (?:a |the )?graph|show (?:me )?(?:some |a |an )?(?:pictures?|photos?|images?))/i.test(text)||
     /^(?:(?:show|open|check|display|graph)(?: me)? (?:my |the )?)?(?:token|api|claude) (?:usage|spend|costs?)/i.test(text)||
     /^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)/i.test(text);
   if(local)return {kind:'local',goal:raw,local:fields};
+  if(typeof plannedStep==='function'&&typeof websites!=='undefined'&&typeof requestedFrame==='function'){
+    try{
+      const sequence=appSequence(text,raw);
+      if(sequence)return sequence;
+    }catch(error){return {kind:'invalid',goal:raw,error};}
+  }
   const stream=typeof parseStreamingTask==='function'?parseStreamingTask(raw):null;
   if(stream)return {kind:'playbook',playbook:stream.app,task:stream,goal:raw,target:'Opera GX'};
   // Simple website-opening requests are deterministic. Resolve them before

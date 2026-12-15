@@ -7,7 +7,13 @@ function readMemory(key,fallback){
 function emptyWorking(){return {at:0,actions:[],entities:[],goal:'',plan:null,draft:null,choice:null,observation:null};}
 let working=readMemory(memoryStore,emptyWorking());
 let dialogue=readMemory(dialogStore,{messages:[],older:[],summary:[],count:0});
-let interpretation=null,recentChoice=null,inspectionOffer=null;
+// Bind follow-ups to the live reply. Never persist screenshots or restore a binding from disk.
+let screenReview=null;
+function rememberScreenReview(action,prior){
+  const message=dialogue.messages.at(-1);
+  screenReview=message?.role==='assistant'?{message,action,finding:prior?.finding||short(message.content,480),at:prior?.at||Date.now()}:null;
+}
+let interpretation=null,recentChoice=null,inspectionOffer=null,requestQuestion=null;
 function storeWorking(){
   working.at=Date.now();
   working.focus=targetContext;working.opened=lastOpenedTarget;working.tools=toolBatch;working.subject=subject;
@@ -63,7 +69,16 @@ function forgetConversationItem(section,index){
   const rows=dialogue[section];if(!Array.isArray(rows)||index<0||index>=rows.length)return false;
   rows.splice(index,1);saveDialogue();return true;
 }
-function clearConversationMemory(){dialogue={messages:[],older:[],summary:[],count:0};localStorage.removeItem(dialogStore);}
+function clearConversationMemory(){
+  clearRequestContext();
+  working.visualChoice=null;working.screenChoice=null;
+  if(working.plan?.awaitingChoice){
+    working.plan=null;
+    if(working.task)working.task.phase='cancelled';
+  }
+  if(typeof document!=='undefined')document.querySelector('.media-options')?.remove();
+  if(working.at)storeWorking();
+  dialogue={messages:[],older:[],summary:[],count:0};localStorage.removeItem(dialogStore);}
 window.sophiaConversationMemory={snapshot:conversationSnapshot,edit:editConversationItem,forget:forgetConversationItem,clear:clearConversationMemory};
 function recordAction(action,result){
   working.actions.push([short(action,100),short(result,140)]);working.actions=working.actions.slice(-10);storeWorking();
@@ -136,15 +151,22 @@ async function modelCall(args,transport=native){
     const front=await transport('active_context').catch(()=>null);
     if(front?.window)observeMemory(front);
   }
+  // Item prompts already contain the scoped query, candidates and visible evidence.
+  if(args.itemStage)return transport('chat',args);
   const context=payloadMemory(goal);
   const messages=[...args.messages];const last=messages.pop();
   // Old dialogue is evidence only. Keep large historical turns on disk.
-  const prior=dialogue.messages.slice();if(prior.at(-1)?.content===goal)prior.pop();
+  const prior=dialogue.messages.slice();
+  if(prior.at(-1)?.role==='user'&&[goal,last.content,originalTask].includes(prior.at(-1).content))prior.pop();
   const keywords=new Set(tokens(goal+' '+working.entities.slice(0,2).map(e=>e.name).join(' ')).filter(k=>k.length>2));
   const ranked=prior.map((m,i)=>({m,i,score:tokens(m.content).filter(k=>keywords.has(k)).length}))
     .filter(v=>v.m.content.length<=600&&(v.score>0||v.i===prior.length-1))
     .sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,args.agentBrain?2:3);
-  const conversation=ranked.sort((a,b)=>a.i-b.i).map(v=>v.m);
+  const seen=new Set(messages.map(m=>m.content));
+  const conversation=ranked.filter(({m})=>{
+    if(seen.has(m.content)||last.content.includes(m.content))return false;
+    seen.add(m.content);return true;
+  }).sort((a,b)=>a.i-b.i).map(v=>v.m);
   const split=args.agentBrain?last.content.indexOf('\nUser goal:'):-1;
   const prefix=split>=0?last.content.slice(0,split)+'\n':'';
   const request=split>=0?last.content.slice(split):last.content;
@@ -157,18 +179,46 @@ function setDraft(person,text){
 }
 // Keep a single recent media list in memory only. screenChoice is consumed
 // by the desktop agent and must never serve as history for another list.
-function clearRequestContext(){recentChoice=null;inspectionOffer=null;}
+function clearRequestContext(){requestQuestion=null;recentChoice=null;inspectionOffer=null;screenReview=null;}
+const choiceLifetime=90000;
+function choiceText(value){
+  return String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+const recallRequest=/^(?:what did i (?:just |last )?ask(?: you)?(?: to do)?(?: last| before(?: that)?)?|(?:remind me )?what (?:was|is) my (?:last|previous) (?:request|question)|what did i ask you (?:earlier|before this))$/i;
+function recallUserRequest(text){
+  if(!recallRequest.test(text))return null;
+  const prior=[...dialogue.older,...dialogue.messages].reverse().filter(m=>
+    m.role==='user'&&!recallRequest.test(requestBody(m.content)));
+  const entry=prior[/before that$/i.test(text)?1:0];
+  return {reply:entry?'You asked “'+short(entry.content,320)+(entry.content.length>320?'…':'')+'”':'I don’t have that earlier request in recent conversation history.'};
+}
 function memoryIntent(raw,text,skipObservation=false){
-  const correction=text.trim().replace(/^(?:(?:actually|instead|no|wait|i meant|en fait|non)[, ]+)+/i,'');
-  const other=/^(?:not that one[, ]+)?(?:the )?other (?:one|result|song|track)$|^l['\u2019]autre$/i;
-  const asksOther=other.test(correction);
+  const recall=recallUserRequest(text);
+  if(recall)return recall;
+  const correction=text.trim().replace(/[.!?]+$/,'')
+    .replace(/^(?:(?:actually|instead|nope|no|wait|i meant|i mean|not that one|en fait|non|je voulais dire)[,\s]+)+/i,'')
+    .replace(/[, ]+(?:instead|please|plutôt|stp)$/i,'');
+  const asksOther=/^(?:(?:play|pick|choose|select|use) )?(?:the )?other (?:one|result|song|track|video|option)$|^(?:joue |prends )?l['’]autre$/i.test(correction);
+  const showChoices=/^(?:show (?:me )?(?:the |those )?(?:choices|options|results) again|what were (?:the |my )?(?:choices|options)|not that one)$/i.test(correction);
   const recent=recentChoice;
-  if(!working.visualChoice&&recent&&Date.now()-recent.at<90000&&
-      (asksOther||correction!==text&&/^(?:the |le |la )?(?:[1-5]|first|second|third|fourth|fifth|premier|deuxi[e\u00e8]me|troisi[e\u00e8]me)(?: one)?$/i.test(correction))){
+  const fresh=recent&&Date.now()-recent.at<choiceLifetime;
+  const byArtist=/^(?:(?:play|pick|choose) )?(?:(?:the )?(?:one|song|track|version) )?(?:by|from) (.+)$/i.exec(correction);
+  const ordinal=/^(?:(?:play|pick|choose|select|go with) )?(?:the |le |la )?(?:number |option |choice )?(?:[1-5]|1st|2nd|3rd|4th|5th|one|two|three|four|five|first|second|third|fourth|fifth|last|premi[eè]re?|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me)(?: (?:one|song|track|option|result|video))?$/i.test(correction);
+  const revised=correction!==text.trim().replace(/[.!?]+$/,'');
+  const named=fresh&&revised&&!skipObservation&&recent.list.items.some(item=>
+    item.title&&choiceText(item.title)===choiceText(correction));
+  const wantsList=asksOther||showChoices||revised&&ordinal||byArtist&&/^(?:the )?(?:one|song|track|version) /i.test(correction);
+  if(!fresh&&recent?.list===working.visualChoice&&recent){
+    working.visualChoice=null;
+    working.screenChoice=null;
+    document.querySelector('.media-options')?.remove();
+    storeWorking();
+  }
+  if(!working.visualChoice&&fresh&&(wantsList||named||byArtist&&revised)){
     working.visualChoice=recent.list;
   }
   if(!working.visualChoice)clearRequestContext();
-  if(asksOther&&!working.visualChoice){
+  if(wantsList&&!working.visualChoice){
     working.aliasOffer=null;storeWorking();
     return {reply:'Which result do you mean? Tell me the title or ask me to show the choices again.'};
   }
@@ -193,22 +243,39 @@ function memoryIntent(raw,text,skipObservation=false){
   }
   if(working.visualChoice){
     const pending=working.visualChoice,answer=String(text||'').trim();
-    const norm=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    if(showChoices)return {reply:pending.names.map((name,i)=>(i+1)+'. '+short(name,80)).join('\n')};
+    const norm=choiceText;
     const cleaned=norm(correction).replace(/^(?:i choose|i pick|choose|pick|select|go with|play|choisis|joue) /,'')
       .replace(/^(?:number|option|choice|numero) /,'').replace(/^(?:the|le|la) /,'')
-      .replace(/ (?:instead|please)$/,'');
+      .replace(/^([1-5])(?:st|nd|rd|th)\b/,'$1').replace(/ (?:instead|please)$/,'');
     const token=/^(\d+|one|two|three|four|five|first|second|third|fourth|fifth|premiere?|deuxieme|troisieme|quatrieme|cinquieme|last)(?: (?:one|option|choice|track|song|result|video|music))?$/.exec(cleaned)?.[1];
     const number=Number(token)||({one:1,two:2,three:3,four:4,five:5,first:1,second:2,third:3,fourth:4,fifth:5,premier:1,premiere:1,deuxieme:2,troisieme:3,quatrieme:4,cinquieme:5,last:pending.names.length})[token];
     let index=number>0&&number<=pending.names.length?number-1:-1;
     if(token&&index<0)return {reply:'Choose a number from 1 to '+pending.names.length+'.'};
     if(asksOther){
-      if(recent?.list!==pending||Date.now()-recent.at>=90000)return {reply:'Which one do you mean? Pick a number from the list.'};
-      if(pending.names.length!==2)return {reply:'Choose the number of the result you want instead.'};
+      if(!fresh||recent.list!==pending)return {reply:'Which one do you mean? Pick a number from the list.'};
+      if(pending.names.length!==2){
+        const alternatives=pending.names.map((name,i)=>i===recent.index?'':(i+1)+'. '+short(name,80)).filter(Boolean);
+        return {reply:alternatives.length?'Which number did you mean?\n'+alternatives.join('\n'):'I only had one result. Tell me the title or artist you meant.'};
+      }
       index=1-recent.index;
     }
     if(/^(?:cancel|never mind|nevermind|stop|annule|laisse tomber)$/i.test(answer)){
+      if(working.plan?.awaitingChoice){
+        working.plan=null;
+        if(working.task)working.task.phase='cancelled';
+      }
       clearRequestContext();working.visualChoice=null;working.screenChoice=null;
       document.querySelector('.media-options')?.remove();storeWorking();return {reply:'Okay, I cancelled that selection.'};
+    }
+    if(byArtist&&!skipObservation&&pending.kind==='media'){
+      const artist=norm(byArtist[1]);
+      const matches=(pending.items||[]).flatMap((item,i)=>{
+        const channel=norm(item.channel||item.artist);
+        return artist&&(' '+channel+' ').includes(' '+artist+' ')?[i]:[];
+      });
+      if(matches.length!==1)return {reply:matches.length?'Several results match that artist. Which number?':'I couldn’t match that artist to the list. Which number did you mean?'};
+      index=matches[0];
     }
     if(index<0&&!skipObservation){
       const literal=norm(answer);
@@ -256,7 +323,8 @@ function memoryIntent(raw,text,skipObservation=false){
   }
   if(/^(?:continue|go on|resume (?:the |my )?task)$/i.test(text)){
     const p=working.plan;if(!p)return {reply:'There’s no unfinished task in working memory.'};
-    if(p.inFlight&&!(p.steps[p.next]?.op==='interact'&&/^(?:describe|inspect|look at|read)\b/i.test(requestBody(p.goal)))&&!['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(p.steps[p.next]?.op))
+    if(p.awaitingChoice)return {reply:'Please choose a result or ask me to search again.'};
+    if(p.inFlight&&!['frame','clock','usage','calculate','graph','move-display','navigate','focus'].includes(p.steps[p.next]?.op))
       return {reply:'The last step was interrupted · '+(p.steps[p.next]?.label||'current step')+'. I cannot confirm whether it took effect, so I will not repeat it automatically. Check the target app and tell me what you see; then I can continue safely.'};
     return {resumePlan:p};
   }
