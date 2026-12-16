@@ -50,7 +50,18 @@ for(const [heard,person,text] of [
   ["Message Maya Smith saying hello",'Maya Smith','hello'],
   ["to: Maya\nSend: Hello, I'm on my way",'Maya',"Hello, I'm on my way"],
   ["To: Maya Smith on Discord Message: hello",'Maya Smith','hello'],
-  ["tell maya on discord i'm on my way and send it",'maya',"i'm on my way"]
+  ["tell maya on discord i'm on my way and send it",'maya',"i'm on my way"],
+  ["tell moon on discord Hello, I'm sending this via Sophie and press enter to send it",'moon',"Hello, I'm sending this via Sophie"],
+  ["tell maya on discord i'm on my way and press enter",'maya',"i'm on my way"],
+  ["tell maya on discord i'm on my way then hit enter",'maya',"i'm on my way"],
+  ["tell maya on discord i'm on my way, after you write it just press enter",'maya',"i'm on my way"],
+  ["tell maya on discord i'm on my way and then press the enter key to send the message please",'maya',"i'm on my way"],
+  ["tell maya on discord open cmd, type ipconfig and press enter",'maya',"open cmd, type ipconfig and press enter"],
+  ["tell maya on discord i will send it",'maya',"i will send it"],
+  ["tell maya on discord can you send it",'maya',"can you send it"],
+  ["let maya know on discord that i'm running late",'maya',"i'm running late"],
+  ["write maya on discord i'm running late",'maya',"i'm running late"],
+  ["message maya on discord and say i'm running late",'maya',"i'm running late"]
 ]){
   reset();const answer=say(heard);
   assert.deepEqual(draft(),{person,text},heard);
@@ -96,6 +107,12 @@ const who=name=>plain(box.discordRecipients(chat,name)).map(c=>c.name);
 assert.deepEqual(who('Maya'),['Maya (direct message), Idle']);assert.deepEqual(who('May'),[],'Part of a name is not a match');
 assert.equal(box.discordRecipients([{name:'Maya, maya_one',role:'ListItem'},{name:'Maya, maya_two',role:'ListItem'}],'Maya').length,2,'Two people still need a choice');
 assert(!plain(box.discordControls(chat,{recipient:'Maya',text:'hi'})).some(c=>/Omar|see you later/.test(c.name)),'Other chats stay on this PC');
+// What Discord shows decides the step once the right chat is open.
+const scene=(focused,drafted,extra=[])=>box.discordNext({app:'discord',message:{recipient:'maya',text:'hi'},drafted},{controls:[...chat.filter(c=>c.role!=='Edit'),{name:'Message @Maya',role:'Edit',focused},...extra]});
+assert.equal(scene(false,false).tool,'control');assert.equal(scene(true,false).arguments.text,'hi');assert.equal(scene(true,true).tool,'send');
+assert.equal(scene(true,false,[{name:'Message @Maya',role:'Edit'}]),null,'Two matching boxes are never guessed');
+assert.equal(box.discordNext({app:'discord',message:{recipient:'omar',text:'hi'}},{controls:chat}),null,'Another person’s chat is never used');
+assert.equal(box.discordNext({app:'discord',message:{recipient:'maya',text:'hi'},drafted:true,sent:true},{controls:chat}),null,'Nothing happens after sending');
 const route=action=>plain(box.discordStep(action,{app:'discord',message:{recipient:'Maya',text:'hi'}},{controls:chat}));
 assert.deepEqual(route({tool:'control',arguments:{name:'Find or start a conversation'}}),{tool:'key',arguments:{key:'Ctrl+K'}});
 assert.deepEqual(route({tool:'click',arguments:{x:50,y:10}}),{tool:'key',arguments:{key:'Ctrl+K'}});
@@ -111,7 +128,17 @@ for(const words of ['send it','Send it.','yes, send it','send it now','Sophie, s
   assert.equal(approval.recipient,'maya');assert.equal(approval.text,draft().text);
   assert.equal(box.takeDictationApproval(goal),null,'One approval, one send');
 }
-for(const words of ['yes','okay','go ahead','do it',"don't send it"]){reset();say('tell maya on discord hi');assert(!say(words)?.sendGoal,words);}
+// Everyday answers work too, but only directly after the draft is shown.
+for(const words of ['yes','Yes.','okay','yes please','go ahead','do it','continue','try again','looks good','press enter','just press enter','hit enter to send it','after you write it, just press enter','write it and press enter','now send it','okay, press send']){
+  reset();say('tell maya on discord hi');assert(say(words)?.sendGoal,words);
+}
+for(const words of ['yes','okay','go ahead','do it','continue','try again']){
+  reset();say('tell maya on discord hi');say('what is the weather like');assert(!say(words)?.sendGoal,'Too late: '+words);assert(say('send it')?.sendGoal);
+}
+for(const words of ["don't send it",'no','cancel','never mind']){reset();say('tell maya on discord hi');assert(!say(words)?.sendGoal,words);assert.equal(draft(),null,words);}
+for(const words of ['yes','after you write it, just press enter','press enter']){reset();assert(!say(words)?.sendGoal,'Nothing to send: '+words);}
+reset();say('tell maya on discord hi');say('no, say see you at nine');assert.deepEqual(draft(),{person:'maya',text:'see you at nine'});
+reset();say('tell maya on discord hi');say('say hello to omar on discord');assert.deepEqual(draft(),{person:'omar',text:'hello'});
 reset();say('tell maya on discord hi');now+=120001;
 assert.match(say('send it').reply,/maya.*hi/,'An old draft is shown again first');assert(say('send it').sendGoal);
 reset();say('tell maya on discord hi');run('draftShownAt=0');assert(say('send it').reply,'A restored draft is shown again first');

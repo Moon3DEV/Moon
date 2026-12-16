@@ -17,6 +17,7 @@ function dictatedMessage(raw){
   // "To: Maya  Send: I'll be late"
   const form=/^to\s*:\s*(.+?)[\s,;]+(?:send|message|say|text)\s*:\s*(.+)$/iu.exec(words);
   if(form)return finishDictation(form[1].replace(new RegExp('\\s+'+discordPhrase+'$','iu'),''),form[2],true);
+  words=words.replace(/^let\s+(.+?)\s+know\b\s*/iu,'tell $1 ').replace(/^write\s+(?!to\b|an?\b|the\b|it\b|that\b|this\b|down\b|in\b)(?=.+\bdiscord\b)/iu,'message ');
   const take=(pattern,value='')=>{const next=words.replace(pattern,value);if(next!==words){words=next;return true;}return false;};
   if(take(new RegExp('^(?:'+discordPhrase+'|(?:open|go to)\\s+discord)(?:\\s*,\\s*|\\s+)(?:and\\s+)?(?:then\\s+)?','iu')))discord=true;
   let rest='',recipient='',m;
@@ -54,10 +55,21 @@ function dictatedMessage(raw){
   }
   return finishDictation(recipient,rest,discord);
 }
+// "... and press enter to send it" tells Sophie what to do. It is not part of the message.
+const enterKey='(?:press|hit|click|tap|push)\\s+(?:the\\s+)?(?:enter|return|send)(?:\\s+(?:key|button))?';
+const afterWriting='(?:after|once|when)\\s+(?:you(?:[\'’]ve|\\s+have|[\'’]re|\\s+are)?\\s+)?(?:writ(?:e|ing|ten)|wrote|typ(?:e|ed|ing)|finish(?:ed)?|done|that)(?:\\s+(?:it|that|the\\s+message|writing|typing))*';
+const sendTail=new RegExp('[\\s,.;]+(?:(?:and|then|and\\s+then)\\s+)?(?:'+afterWriting+'[\\s,]+)?(?:(?:then|just|please)\\s+)*(?:send\\s+(?:it|that|the\\s+message)|'+enterKey+'(?:\\s+(?:to\\s+send|and\\s+send)(?:\\s+(?:it|that|the\\s+message))?)?)(?:\\s+(?:now|please|for\\s+me))*[.!]?$','iu');
+function withoutSendTail(value){
+  const match=sendTail.exec(value);
+  if(!match)return value;
+  // "open cmd and press enter" can be the message itself, unless sending is mentioned.
+  const clear=/\bsend\b|\b(?:after|once|when)\s+you/i.test(match[0]),joined=/\b(?:and|then|just)\b/i.test(match[0]);
+  return clear&&(joined||/\bto\s+send\b|\b(?:after|once|when)\b/i.test(match[0]))||joined&&!/\b(?:type|run|open|press|click|paste|enter)\b/i.test(value.slice(0,match.index))?value.slice(0,match.index).trim():value;
+}
 function finishDictation(name,body,discord){
   const recipient=dictationRecipient(name);
   // A closing "and send it" is an instruction. The draft is still shown first.
-  const text=String(body||'').trim().replace(/^(?:saying|that|and say)\s+/iu,'').replace(/[\s,]+and\s+(?:then\s+)?send\s+it(?:\s+now)?[.!]?$/iu,'').replace(/^["“]|["”]$/g,'').trim();
+  const text=withoutSendTail(String(body||'').trim().replace(/^(?:saying|that|and say)\s+/iu,'')).replace(/^["“]|["”]$/g,'').trim();
   // "... while I'm away" starts Away mode instead.
   if(!recipient||!text||new RegExp('^'+discordPhrase+'$','iu').test(text)||/^(?:while|when)\s+i(?:['’]m| am)\s+away\b/iu.test(text))return null;
   return {recipient,text,discord};
@@ -65,6 +77,12 @@ function finishDictation(name,body,discord){
 
 // Replies such as "continue" answer Sophie. They are never someone's name.
 const replyCommand=/^(?:continue|go on|go ahead|resume|retry|try again|again|stop|cancel|never ?mind|forget it|wait|help|yes|yeah|yep|no|nope|ok|okay|sure|thanks|thank you|hello|hi|hey|done|next|back|send|send it|clear|undo|skip)$/i;
+
+// Ways to say "send it" while the draft is on screen.
+const sendWords=new RegExp('^(?:(?:yes|yeah|yep|yup|sure|ok|okay|perfect|great|good|now|just|please|then|and)[\\s,]+)*(?:'+afterWriting+'[\\s,]+)?(?:(?:then|just|please)\\s+)*(?:(?:write|type)\\s+(?:it|that|the\\s+message)\\s+(?:and|then)\\s+(?:then\\s+)?(?:just\\s+)?)?(?:send(?:\\s+(?:it|that|the\\s+message))?|confirm\\s+draft|'+enterKey+'(?:\\s+(?:to\\s+send|and\\s+send)(?:\\s+(?:it|that|the\\s+message))?)?)(?:\\s+(?:now|please|for\\s+me|on\\s+discord))*$','iu');
+// These only count as an answer to the draft Sophie has just shown.
+const agreeWords=/^(?:(?:yes|yeah|yep|yup|sure|ok|okay|perfect|great)[\s,]*)+$|^(?:(?:yes|yeah|ok|okay|sure)[\s,]+)?(?:please|go ahead|go for it|do it|go on|continue|resume|try again|retry|again|keep going|looks good|sounds good|that['’]?s (?:right|correct|good|fine|it)|correct|exactly)(?: please)?$/iu;
+const refuseWords=/^(?:no|nope|no thanks|don['’]?t|don['’]?t send(?: it)?|do not send(?: it)?|cancel(?: it)?|stop|never ?mind|forget it|discard(?: it)?|delete it)$/iu;
 
 // The people Discord offers for this name. A chat also lists every message and author
 // by name, so those are left out. An existing direct message is the clearest match.
@@ -95,11 +113,45 @@ function discordStep(action,scope,obs){
   return tool==='click'&&name?{...action,tool:'control',arguments:{name}}:action;
 }
 
+// The next step that is certain from what Discord shows. Models often click the message
+// box again instead of typing or sending, so this replaces any other proposal.
+function discordNext(scope,obs){
+  if(scope.app!=='discord'||!scope.message||scope.sent)return null;
+  const {recipient,text}=scope.message,box=(obs.controls||[]).filter(c=>discordComposer(c,recipient));
+  if(box.length!==1)return null;
+  if(scope.drafted)return {tool:'send',arguments:{},expected:'Sending the message to '+recipient+'.'};
+  return box[0].focused?{tool:'type',arguments:{text},expected:'Writing your message to '+recipient+'.'}:
+    {tool:'control',arguments:{name:box[0].name},expected:'Opening the message box for '+recipient+'.'};
+}
+// Finds the chat when the model has no usable step.
+function discordFind(scope,obs,previous){
+  if(scope.app!=='discord'||!scope.message||scope.sent||scope.drafted)return null;
+  const {recipient}=scope.message,people=discordRecipients(obs.controls,recipient);
+  if(people.length===1)return {tool:'control',arguments:{name:people[0].name},expected:'Opening the chat with '+recipient+'.'};
+  if(people.length)return null;
+  const typed=previous?.tool==='type',open=previous?.tool==='key'||(obs.controls||[]).some(c=>c.focused&&/edit/i.test(c.role||'')&&!/^message\b/i.test(c.name||''));
+  if(typed)return null;
+  return open?{tool:'type',arguments:{text:recipient},expected:'Looking for '+recipient+'.'}:{tool:'key',arguments:{key:'Ctrl+K'},expected:'Opening Discord search.'};
+}
+function discordTextCount(obs,text){
+  // Control names are shortened, so a long message is matched by its beginning.
+  return (obs?.controls||[]).filter(c=>!c.focused&&!/edit/i.test(c.role||'')&&String(c.name||'').includes(text.slice(0,100))).length;
+}
+// Whether the last step worked, judged by Discord itself and not by the model.
+function discordConfirmed(previous,obs,scope){
+  const {recipient,text}=scope.message,controls=obs.controls||[];
+  if(previous.tool==='type')return previous.arguments.text===text?!!scope.drafted:discordRecipients(controls,recipient).length>0;
+  if(previous.tool==='control')return controls.some(c=>discordComposer(c,recipient));
+  if(previous.tool==='key')return controls.some(c=>c.focused&&/edit/i.test(c.role||'')&&!discordComposer(c,recipient));
+  return true;
+}
+
 // Saying "send it" after the draft is shown approves that one message, once.
 const draftApprovalLimit=120000;
 let dictationApproval=null;
+function draftGoal(draft){return 'Send a message to '+draft.person+' in Discord saying '+draft.text;}
 function approveDictation(draft){
-  const goal='Send a message to '+draft.person+' in Discord saying '+draft.text;
+  const goal=draftGoal(draft);
   dictationApproval={goal,recipient:draft.person,text:draft.text};
   return goal;
 }

@@ -396,10 +396,12 @@ async function runJob(steps,start=0,invoke=native){
     updateTaskProgress(completed,steps.length,interrupted?.label||'Current step');
     traceDesktopTask(id,'Task failed',String(e.message||e),{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);
-    if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
+    const unsent=e.unsentMessage||(working.draft&&task===draftGoal(working.draft)?working.draft:null);
+    if(unsent){working.plan=null;turn('assistant',keepDraft(unsent,String(e.message||e)));}
+    else if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
     else{
-      const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result. Say “continue” to retry this step.':' Say “continue” to retry this step.'):
-        working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Check the target app before asking me to continue.':'';
+      const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result.':'')+' Say “try again” and I’ll pick up from here.':
+        working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Please check the app, then tell me what to do next.':'';
       turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery);
     }
   }

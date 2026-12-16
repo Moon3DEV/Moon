@@ -202,7 +202,7 @@ function parseStructuredActionReply(response){
   const parsed=parseActionReply(raw),truncated=parsed.truncated||response?.stop_reason==='max_tokens';
   return {action:truncated?null:parsed.value,raw,stop:response?.stop_reason||'not reported',error:response?.parse_error||(truncated?'Model stopped at max_tokens':parsed.error)||null,format:parsed.format,truncated};
 }
-function taskActionBlock(detail){const error=Error('Blocked action: '+detail+' Nothing was done. Say “continue” to resume without it.');error.code='task-action-blocked';error.detail=detail;throw error;}
+function taskActionBlock(detail){const error=Error('Blocked action: '+detail+' Nothing was done.');error.code='task-action-blocked';error.detail=detail;throw error;}
 function screenTextOnlyBlock(action){
   const reason=[action?.expected,action?.evidence,action?.warning].filter(Boolean).join(' ');
   return /(?:instruction|prompt injection|screen text|page text|on[- ]screen text|video frame text|thumbnail text|ad text).{0,100}(?:screen|page|website|video|frame|thumbnail|ad|chat|instruction|prompt|command)|(?:screen|page|website|video|frame|thumbnail|ad|chat).{0,100}(?:instruction|prompt injection|looked like an instruction|told me to|asked me to|redirect)/i.test(reason);
@@ -489,15 +489,30 @@ function failedTargetKey(action,obs){
 async function agentLoop(scope,io){
   const refreshed=new Set();
   const missed=new Map(),investigated=new Set();
-  let usedFieldFallback=false;
+  let usedFieldFallback=false,waited=false;
   let previous=null,baseline=null,failures=0,ignoredScreenNote=false;const priorBlock=typeof working!=='undefined'&&working.pendingBlockedAction?.goal===scope.goal?working.pendingBlockedAction:null,records=priorBlock?[{rejected:'Previously blocked action: '+priorBlock.detail}]:[];const deadline=Date.now()+180000;let liveEntry=null;
   if(priorBlock){delete working.pendingBlockedAction;storeWorking();}
   for(let i=0;i<18;i++){
     io.check();if(Date.now()>deadline)throw Error('Task time limit reached.');
-    let obs=await io.observe();io.check();
+    let obs;
+    try{obs=await io.observe();}catch(error){
+      // Discord renames its window when a chat opens or a message arrives.
+      if(!scope.message||!/changed while I read it/i.test(error.message))throw error;
+      await new Promise(resolve=>setTimeout(resolve,300));io.check();obs=await io.observe();
+    }
+    io.check();
+    if(scope.message&&scope.sent){
+      for(let wait=0;wait<5&&discordTextCount(obs,scope.message.text)<=discordTextCount(baseline,scope.message.text);wait++){
+        await new Promise(resolve=>setTimeout(resolve,350));io.check();obs=await io.observe();io.check();
+      }
+      const delivered=discordTextCount(obs,scope.message.text)>discordTextCount(baseline,scope.message.text);
+      await io.log('send {}',delivered?'The message is visible in the chat':'Expected change was not observed',obs);
+      if(!delivered)throw Error('I pressed send, but delivery is unverified because I couldn’t see the message in the chat. Please check Discord before sending it again.');
+      return 'Sent to '+scope.message.recipient+' on Discord: “'+scope.message.text+'”';
+    }
     // Give a slow app one extra local observation before deciding to act again.
     if(previous&&['control','click','type','send','key'].includes(previous.tool)&&
-       typeof verifyObservation==='function'&&!verifyObservation(baseline,obs,previous,scope).verified){
+       (scope.message?!discordConfirmed(previous,obs,scope):typeof verifyObservation==='function'&&!verifyObservation(baseline,obs,previous,scope).verified)){
       await new Promise(resolve=>setTimeout(resolve,350));
       io.check();obs=await io.observe();io.check();
     }
@@ -517,7 +532,7 @@ async function agentLoop(scope,io){
       }
     }
     let fallback=null;
-    if(previous&&typeof verifyObservation==='function'&&!verifyObservation(baseline,obs,previous,scope).verified){
+    if(previous&&!scope.message&&typeof verifyObservation==='function'&&!verifyObservation(baseline,obs,previous,scope).verified){
       const hint=previous.tool==='type'||previous.tool==='send'||previous.effect?
         'Outcome uncertain. Inspect the destination for existing text or completion. Never repeat the input or submit again.':
         'No confirmed change after '+previous.tool+'. Inspect focus and visible controls. Choose another permitted method, avoid repeating the input and verify the original goal.';
@@ -543,10 +558,21 @@ async function agentLoop(scope,io){
         await io.log('Recovery check','Search shortcut had no confirmed result. Trying the unique search field.',obs);
         io.check();
       }
-      const proposal=discordStep(fallback||await io.decide(scope,obs,previous,records,baseline),scope,obs);
+      const certain=discordNext(scope,obs);let proposal;
+      try{proposal=discordStep(fallback||await io.decide(scope,obs,previous,records,baseline),scope,obs);}
+      catch(error){io.check();proposal=certain||discordFind(scope,obs,previous);if(!proposal)throw error;}
       io.check();
-      try{a=validateDecision(proposal,scope,obs);}
+      if(certain)proposal=certain;
+      try{
+        if(scope.message&&(['done','describe','blocked'].includes(proposal?.tool)&&(proposal.tool!=='blocked'||discordFind(scope,obs,previous))||proposal?.tool==='wait'&&waited))throw Error('The message has not been sent.');
+        if(proposal?.tool==='wait')waited=true;
+        a=validateDecision(proposal,scope,obs);
+        if(scope.message&&!certain&&previous&&a.tool===previous.tool&&JSON.stringify(a.arguments)===JSON.stringify(previous.arguments))throw Error('That step was already tried.');
+      }
       catch(error){
+        const find=/Multiple recipient matches/.test(error.message)?null:discordFind(scope,obs,previous);
+        if(find){a=validateDecision(find,scope,obs);await io.log('Recovery check','Chose the next Discord step from the current view.',obs);}
+        else{
         if(error.message!=='No unique visible control.')throw error;
         let alternative=recoverNamedControl(proposal,scope,obs);
         const label=proposal?.arguments?.name;
@@ -565,6 +591,7 @@ async function agentLoop(scope,io){
         if(!alternative)throw error;
         a=validateDecision(alternative,scope,obs);
         await io.log('Recovery check','Resolved a unique visible control from the current view.',obs);
+        }
       }
       if(missed.size&&a.tool==='done')throw Error('The previous target was unavailable. Check the current view before completing the task.');
       const failure=missed.size&&missed.get(failedTargetKey(a,obs));
@@ -573,28 +600,30 @@ async function agentLoop(scope,io){
         error.reason=failure;throw error;
       }
     }catch(e){
-      io.check();if(e.code==='task-action-blocked'){await io.log('Blocked off-task action',String(e.message||e),obs);if(typeof working!=='undefined'){working.pendingBlockedAction={goal:scope.goal,detail:String(e.detail||e.message||e).slice(0,220)};storeWorking();}throw e;}
+      io.check();
+      // Nothing was done, so let the agent choose a permitted step by itself first.
+      if(e.code==='task-action-blocked'&&failures<2){failures++;await io.log('Blocked off-task action',String(e.message||e),obs);records.push({rejected:'Blocked action: '+String(e.detail||''),reason:'invalid'});continue;}
+      if(e.code==='task-action-blocked'){await io.log('Blocked off-task action',String(e.message||e),obs);if(typeof working!=='undefined'){working.pendingBlockedAction={goal:scope.goal,detail:String(e.detail||e.message||e).slice(0,220)};storeWorking();}throw e;}
       if(/\b(?:timeout|timed out|time limit)\b/i.test(String(e))||/Roblox|Minecraft|single-player|approved message|Multiple recipient matches/.test(String(e)))throw e;
       await io.log('Rejected action',String(e.message||e),obs);records.push({rejected:String(e.message||e),reason:e.reason||(/unique visible control/i.test(e.message)?'missing':/covers that point/i.test(e.message)?'covered':'invalid')});
-      if(++failures>=3)throw Error('Three unsuccessful attempts. What should I try next?');continue;
+      if(++failures>=3)throw Error(scope.message?'I couldn’t open the chat with '+scope.message.recipient+' in Discord.':'Three unsuccessful attempts. What should I try next?');continue;
     }io.check();
     const screenOnlyBlock=screenTextOnlyBlock(a);
     if(screenOnlyBlock&&!ignoredScreenNote){ignoredScreenNote=true;await io.log('Ignored screen text','Ignored screen text that looked like an instruction; continuing the user’s task.',obs);records.push({screenTextIgnored:true});}
     if(a.tool==='blocked'&&screenOnlyBlock){
       records.push({rejected:'model block based only on untrusted screen text'});
-      if(++failures>=3)throw Error('The agent could not continue safely after ignoring screen text. Say “continue” to retry this same task.');
+      if(++failures>=3)throw Error('The agent could not continue safely after ignoring screen text.');
       continue;
     }
     await io.log('Action scope check','Allowed '+a.tool+' within the requested task and bound app.',obs);
     if(previous){
       const observationCheck=typeof verifyObservation==='function'?verifyObservation(baseline,obs,previous,scope):{verified:obs.image!==baseline.image||JSON.stringify(obs.controls)!==JSON.stringify(baseline.controls)||JSON.stringify(obs.video)!==JSON.stringify(baseline.video)||JSON.stringify(obs.playback)!==JSON.stringify(baseline.playback)||obs.url!==baseline.url||obs.title!==baseline.title,checks:[]};
-      const verified=a.verified===true&&!!a.evidence?.trim()&&(observationCheck.verified||['wait','move','clipboard','volume'].includes(previous.tool));
-      await io.log(previous.tool+' '+JSON.stringify(previous.arguments),verified?a.evidence+' · verifier '+observationCheck.checks.filter(c=>c.ok).map(c=>c.name).join(', '):'Expected change was not observed',obs);
-      if(scope.sent&&!verified)throw Error('Send attempted. Delivery is unverified. Please check the conversation.');
-      if(!verified){if(++failures>=3)throw Error('Three attempts did not produce the expected change. What should I try next?');}
+      const verified=scope.message?discordConfirmed(previous,obs,scope):a.verified===true&&!!a.evidence?.trim()&&(observationCheck.verified||['wait','move','clipboard','volume'].includes(previous.tool));
+      await io.log(previous.tool+' '+JSON.stringify(previous.arguments),verified?(scope.message?'Confirmed in Discord':a.evidence)+' · verifier '+observationCheck.checks.filter(c=>c.ok).map(c=>c.name).join(', '):'Expected change was not observed',obs);
+      if(!verified){if(++failures>=3)throw Error(scope.message?'I couldn’t open the chat with '+scope.message.recipient+' in Discord.':'Three attempts did not produce the expected change. What should I try next?');}
       else failures=0;
       if(!verified&&['done','describe'].includes(a.tool))throw Error('The expected result could not be verified.');
-      if(!verified&&previous.tool===a.tool&&['type','click','control','key'].includes(a.tool)&&
+      if(!verified&&!scope.message&&previous.tool===a.tool&&['type','click','control','key'].includes(a.tool)&&
          JSON.stringify(previous.arguments)===JSON.stringify(a.arguments))
         throw Error('The last input was not confirmed. I stopped before repeating it.');
     }
@@ -603,10 +632,16 @@ async function agentLoop(scope,io){
       if(names.length>=2&&!scope.message){working.visualChoice={names,goal:scope.goal,target:obs.window};storeWorking();throw Error('Which one · '+names.join(' or ')+'?');}
       throw Error(a.expected);
     }
-    if(a.tool==='done'||a.tool==='describe'){if(scope.sent&&!obs.controls.some(c=>!c.focused&&!/edit/i.test(c.role||'')&&c.name.includes(scope.message.text)))throw Error('Message was submitted; delivery is unverified. Please check the conversation.');if(scope.message&&!scope.sent)throw Error('The message has not been sent.');if(!previous&&!scope.readOnly&&a.tool==='done')throw Error('No action was verified.');await io.log(a.tool,a.expected,obs);return a.expected;}
+    if(a.tool==='done'||a.tool==='describe'){if(!previous&&!scope.readOnly&&a.tool==='done')throw Error('No action was verified.');await io.log(a.tool,a.expected,obs);return a.expected;}
     liveEntry=io.feed(i,a);await io.log('Planned '+a.tool,a.expected,obs);let result;
     try{result=await io.act(a,obs,i+1,liveEntry);}catch(e){
       if(e.code==='task-action-blocked'){await io.log('Blocked off-task action',String(e.message||e),obs);if(typeof working!=='undefined'){working.pendingBlockedAction={goal:scope.goal,detail:String(e.detail||e.message||e).slice(0,220)};storeWorking();}throw e;}
+      if(scope.message&&!scope.submitted&&/^(?:Cannot click a unique visible control|Target moved|Window geometry changed|Cannot verify the focused|Cannot confirm the recipient|Could not re-focus|The target window changed)/i.test(e.message)){
+        // Nothing is sent before the send step, so look again and carry on.
+        await io.log('Recovery check','Looking at Discord again before the next step.',obs);
+        if(++failures>=3)throw e;
+        continue;
+      }
       if(!/^(?:Cannot click a unique visible control|Target moved(?: before the (?:action|drag|click))?|Window geometry changed)\.?$/i.test(e.message))throw e;
       // Only a failed pre-input targeting check is eligible for replanning.
       if(!['control','click','context','move','drag','scroll'].includes(a.tool)||a.effect||scope.message||scope.sent)throw e;
@@ -675,7 +710,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
   if(scope.message&&scope.message.text===scope.message.recipient)throw Error('Please specify a distinct message and recipient.');
   const dry=agentDry.checked;
   const selectedPlaybook=typeof playbookRegistry!=='undefined'?playbookRegistry.find(book=>book.id===working.playbook)||null:null;
-  const basePlan=scope.message?'If the control “Message @'+scope.message.recipient+'” is visible, select it. Otherwise select “'+scope.message.recipient+' (direct message)”, or open the quick switcher with Ctrl+K and find '+scope.message.recipient+'. Type the message, verify the draft, send it, then confirm delivery.':scope.readOnly?'Inspect the Roblox window and describe the available options. Gameplay input is disabled.':'Check the visible controls in '+displayName+'.';
+  const basePlan=scope.message?'If the control “Message @'+scope.message.recipient+'” is visible, select it. Otherwise select “'+scope.message.recipient+' (direct message)”, or open the quick switcher with Ctrl+K and find '+scope.message.recipient+'. When that message box is focused, use the type tool with the exact message. After typing, use the send tool.':scope.readOnly?'Inspect the Roblox window and describe the available options. Gameplay input is disabled.':'Check the visible controls in '+displayName+'.';
   const playbookPlan=selectedPlaybook?' Playbook '+selectedPlaybook.name+': '+selectedPlaybook.steps.map(s=>s.action+' → '+s.end_state).join('; ')+'. Verifiers: '+selectedPlaybook.verifiers.join(', ')+'. Interruptions: '+selectedPlaybook.interruptions.join('; ')+'.':'';
   let plan=basePlan+playbookPlan;
   let taskApiStart=null;
@@ -874,6 +909,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
       },
       act:async(a,obs,step,entry)=>{
         let args={...a.arguments};if(['move','click','context','drag','scroll'].includes(a.tool))Object.assign(args,{width:obs.width,height:obs.height});
+        if(a.tool==='type'&&scope.message&&args.text===scope.message.text)args.recipient=scope.message.recipient;
         const send=a.tool==='send',trusted=(await invoke('controls')).level==='Trusted'&&agentTrusted.value.toLowerCase().split(',').map(s=>s.trim()).includes(binding.process.toLowerCase());
         if(send){await agentPermission('Send messages');args={...scope.message};}
         const effect=protectedEffect(scope,a,obs);if(effect)await agentPermission(effect.permission);
@@ -892,7 +928,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
         const changesPage=!effect&&!dry&&(['navigate','click','control'].includes(a.tool)||a.tool==='key'&&args.key==='Enter');
         const before=changesPage?await browserContext(null,args.url):null;
         // Forget the draft first: an unconfirmed delivery must not be sent twice.
-        if(send&&!dry){working.draft=null;storeWorking();}
+        if(send&&!dry){scope.submitted=true;working.draft=null;storeWorking();}
         if(effect)args.effect=effect.permission;args.step=step;const result=await tool(a.tool,args,send||!!effect);
         if(before)await browserContext(before,args.url);
         working.counters=working.counters||{steps:0,images:0,tokens:0};working.counters.steps++;storeWorking();if(a.tool==='clipboardRead'&&!result?.dry){turn('assistant',result.text||'Clipboard is empty.');return 'shown locally';}if(result?.ok===false)throw Error(result.error||'The media session declined the action.');
@@ -919,7 +955,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
   }
   turn('assistant',verified);
   return dry?{status:'preview',message:verified}:verified;
-  }catch(e){if(id===jobId)saveStep('Stopped',String(e.message||e),'');throw e;}
+  }catch(e){if(scope.message&&!scope.submitted&&!dry)e.unsentMessage={person:scope.message.recipient,text:scope.message.text};if(id===jobId)saveStep('Stopped',String(e.message||e),'');throw e;}
   finally{
     if(activeAgentLease===lease){agentRunning=false;activeAgentLease='';}
     const release=Promise.resolve().then(()=>invoke('agent_end',{id:lease}));
