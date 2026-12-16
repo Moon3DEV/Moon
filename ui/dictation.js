@@ -86,18 +86,36 @@ const refuseWords=/^(?:no|nope|no thanks|don['’]?t|don['’]?t send(?: it)?|do
 
 // The people Discord offers for this name. A chat also lists every message and author
 // by name, so those are left out. An existing direct message is the clearest match.
-function discordRecipientKey(value){
-  return String(value||'').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+function discordRecipientKey(value){return discordRecipientLabels(value).sort().join(' ');}
+function discordRecipientLabels(value){
+  const statuses=new Set(['online','offline','idle','away','dnd','invisible','ausente','inativo','ocupado','desconectado','disponivel','nao perturbe']);
+  return [...new Set(String(value||'').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
     .replace(/\s*\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)\s*/gi,' ')
     .replace(/\s*,\s*(?:online|offline|idle|away|do not disturb|invisible|ausente|inativo|ocupado|desconectado|disponivel|nao perturbe)\s*$/i,'')
-    .split(/\s*[·|]\s*/).map(part=>part.trim()).filter((part,index,parts)=>part&&parts.indexOf(part)===index)
-    .sort().join(' ');
+    .replace(/[\p{Extended_Pictographic}\u200d\ufe0e\ufe0f]/gu,' ')
+    .split(/\r?\n|\s*[·|]\s*/)
+    .map(part=>part.replace(/[^\p{L}\p{N}._@-]+/gu,' ').trim().replace(/^@/,''))
+    .map(part=>part.split(/\s+/).filter(word=>word&&!statuses.has(word)).join(' '))
+    .filter(Boolean))];
+}
+function discordNameDistance(left,right){
+  const a=Array.from(left),b=Array.from(right);if(Math.abs(a.length-b.length)>1)return 2;
+  let i=0,j=0,edits=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue;}if(++edits>1)return edits;
+    if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++;}}
+  if(i<a.length||j<b.length)edits++;return edits;
+}
+function discordRecipientSuggestions(controls,recipient){
+  const wanted=discordRecipientKey(recipient);if(wanted.length<4||wanted.length>32)return [];
+  const close=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||''))
+    .filter(c=>!/[0-9]{1,2}:[0-9]{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name||''))
+    .filter(c=>discordRecipientLabels(c.name).some(label=>label!==wanted&&label.length>=4&&discordNameDistance(label,wanted)===1));
+  return close.filter((row,index)=>close.findIndex(other=>discordRecipientKey(other.name)===discordRecipientKey(row.name))===index).slice(0,3);
 }
 function discordRecipients(controls,recipient){
-  const wanted=recipient.toLowerCase(),named=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||'')).filter(c=>{
-    const name=String(c.name||'').trim().toLowerCase();
-    return name===wanted||name.startsWith(wanted+' (')||name.startsWith(wanted+',')||name.startsWith(wanted+' ,')||name.startsWith(wanted+' ·');
-  }).filter(c=>!/\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name));
+  const wanted=discordRecipientKey(recipient),named=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||''))
+    .filter(c=>discordRecipientLabels(c.name).includes(wanted))
+    .filter(c=>!/\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name));
   const direct=named.filter(c=>/\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)/i.test(c.name));
   // UI Automation can expose one account through multiple rows. Collapse only
   // labels with the same normalized identity; never hide a separately named

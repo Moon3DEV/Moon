@@ -529,7 +529,12 @@ async function agentLoop(scope,io){
     if(scope.message&&previous?.tool==='type'&&previous.arguments.text===scope.message.recipient){
       const people=discordRecipients(obs.controls,scope.message.recipient);
       if(people.length>1)throw Error('Multiple recipient matches: '+people.map(c=>c.name).join(' · ')+'. Tell me the exact Discord username; your message will stay as a draft.');
-      if(!people.length)throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no matching account appeared. Check that the account is accessible in this Discord session or give me its exact username; your message will stay as a draft.');
+      if(!people.length){
+        const suggestions=discordRecipientSuggestions(obs.controls,scope.message.recipient);
+        const close=suggestions.length===1?' Closest visible result: “'+suggestions[0].name+'”.':
+          suggestions.length?'Close visible results: '+suggestions.map(c=>'“'+c.name+'”').join(' · ')+'.':'';
+        throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no exact account match appeared.'+close);
+      }
     }
     let obstacle=visibleObstacle(obs);
     if(obstacle&&!investigated.has(obstacle)){
@@ -938,7 +943,12 @@ async function runDesktopAgent(target,task,id,invoke=native){
         let args={...a.arguments};if(['move','click','context','drag','scroll'].includes(a.tool))Object.assign(args,{width:obs.width,height:obs.height});
         if(a.tool==='type'&&scope.message&&args.text===scope.message.text)args.recipient=scope.message.recipient;
         const send=a.tool==='send',trusted=(await invoke('controls')).level==='Trusted'&&agentTrusted.value.toLowerCase().split(',').map(s=>s.trim()).includes(binding.process.toLowerCase());
-        if(send){await agentPermission('Send messages');args={...scope.message};}
+        if(send){
+          const requested=messageContract(scope.goal);
+          if(!requested||discordRecipientKey(requested.recipient)!==discordRecipientKey(scope.message?.recipient)||requested.text!==scope.message?.text)
+            throw Error('The pending Discord message does not match the current request. I stopped before asking to send it.');
+          await agentPermission('Send messages');args={...scope.message};
+        }
         const effect=protectedEffect(scope,a,obs);if(effect)await agentPermission(effect.permission);
         const spokenApproval=send&&!effect&&!!approval&&args.recipient===approval.recipient&&args.text===approval.text;
         if(!dry&&(send||effect)&&!trusted&&!spokenApproval){
