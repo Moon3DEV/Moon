@@ -86,16 +86,24 @@ const refuseWords=/^(?:no|nope|no thanks|don['’]?t|don['’]?t send(?: it)?|do
 
 // The people Discord offers for this name. A chat also lists every message and author
 // by name, so those are left out. An existing direct message is the clearest match.
+function discordRecipientKey(value){
+  return String(value||'').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/\s*\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)\s*/gi,' ')
+    .replace(/\s*,\s*(?:online|offline|idle|away|do not disturb|invisible|ausente|inativo|ocupado|desconectado|disponivel|nao perturbe)\s*$/i,'')
+    .split(/\s*[·|]\s*/).map(part=>part.trim()).filter((part,index,parts)=>part&&parts.indexOf(part)===index)
+    .sort().join(' ');
+}
 function discordRecipients(controls,recipient){
   const wanted=recipient.toLowerCase(),named=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||'')).filter(c=>{
     const name=String(c.name||'').trim().toLowerCase();
-    return name===wanted||name.startsWith(wanted+' (')||name.startsWith(wanted+',')||name.startsWith(wanted+' ,');
+    return name===wanted||name.startsWith(wanted+' (')||name.startsWith(wanted+',')||name.startsWith(wanted+' ,')||name.startsWith(wanted+' ·');
   }).filter(c=>!/\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name));
-  const direct=named.filter(c=>/\(direct message\)/i.test(c.name));
-  // UI Automation can expose one row through multiple providers. Count the
-  // same visible label once, while preserving separately named accounts.
-  const rows=direct.length?direct:named;
-  return rows.filter((row,index)=>rows.findIndex(other=>String(other.name||'').trim().toLowerCase()===String(row.name||'').trim().toLowerCase())===index);
+  const direct=named.filter(c=>/\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)/i.test(c.name));
+  // UI Automation can expose one account through multiple rows. Collapse only
+  // labels with the same normalized identity; never hide a separately named
+  // account just because another result is already in direct messages.
+  const unique=named.filter((row,index)=>named.findIndex(other=>discordRecipientKey(other.name)===discordRecipientKey(row.name))===index);
+  return unique.length===1&&direct.length?unique.filter(row=>discordRecipientKey(row.name)===discordRecipientKey(direct[0].name)):unique;
 }
 function discordComposer(control,recipient){
   return /edit/i.test(control.role||'')&&['message @'+recipient.toLowerCase(),'message '+recipient.toLowerCase()].includes(String(control.name||'').trim().toLowerCase());

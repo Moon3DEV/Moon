@@ -106,6 +106,9 @@ const chat=[{name:'Find or start a conversation',role:'Button',x:0,y:0,w:100,h:2
 const who=name=>plain(box.discordRecipients(chat,name)).map(c=>c.name);
 assert.deepEqual(who('Maya'),['Maya (direct message), Idle']);assert.deepEqual(who('May'),[],'Part of a name is not a match');
 assert.equal(box.discordRecipients([{name:'Maya, maya_one',role:'ListItem'},{name:'Maya, maya_two',role:'ListItem'}],'Maya').length,2,'Two people still need a choice');
+assert.equal(box.discordRecipients([{name:'KJ (mensagem direta), Offline',role:'Hyperlink'},{name:'KJ (mensagem direta) · KJ',role:'ListItem'}],'KJ').length,1,'Localized duplicate labels for one Discord conversation are one recipient');
+assert.equal(box.discordRecipients([{name:'KJ (mensagem direta), Offline',role:'Hyperlink'},{name:'KJ (mensagem direta) · kj_alt',role:'ListItem'}],'KJ').length,2,'A separately identified Discord username stays ambiguous');
+assert.equal(box.discordRecipients([{name:'KJ (mensagem direta), Offline',role:'Hyperlink'},{name:'KJ · kj_alt',role:'ListItem'}],'KJ').length,2,'A direct-message match must not hide a distinct search result');
 assert(!plain(box.discordControls(chat,{recipient:'Maya',text:'hi'})).some(c=>/Omar|see you later/.test(c.name)),'Other chats stay on this PC');
 // What Discord shows decides the step once the right chat is open.
 const scene=(focused,drafted,extra=[])=>box.discordNext({app:'discord',message:{recipient:'maya',text:'hi'},drafted},{controls:[...chat.filter(c=>c.role!=='Edit'),{name:'Message @Maya',role:'Edit',focused},...extra]});
