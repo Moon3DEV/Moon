@@ -312,11 +312,14 @@ function validateDecision(raw,scope,obs){
   if(a.tool==='send'&&(scope.app!=='discord'||!msg||scope.sent))throw Error('No approved message is pending.');
   if(scope.app==='discord'&&msg){
     const inComposer=obs.controls.some(c=>c.focused&&discordComposer(c,msg.recipient));
+    const searchFocused=!!scope.discordSearchReady||obs.controls.some(discordQuickSwitcherField);
+    const recipientInput=discordRecipientKey(args.text)===discordRecipientKey(msg.recipient);
+    const messageInput=args.text===msg.text&&inComposer;
     const people=discordRecipients(obs.controls,msg.recipient),composer=a.tool==='control'&&obs.controls.some(c=>c.name===args.name&&discordComposer(c,msg.recipient));
     if(a.tool==='click')throw Error('Select a uniquely named result with the control tool before drafting a message.');
     if(a.tool==='control'&&!composer&&people.length>1)throw Error('Multiple recipient matches: '+people.map(c=>c.name).join(' · ')+'. Tell me the exact Discord username; your message will stay as a draft.');
-    if(a.tool==='type'&&args.text!==msg.recipient&&!(args.text===msg.text&&inComposer))throw Error('Verify the recipient’s message field before drafting.');
-    if(a.tool==='type'&&args.text===msg.recipient&&inComposer)throw Error('Open the quick switcher first.');
+    if(a.tool==='type'&&!recipientInput&&!messageInput)throw Error('Verify the recipient’s message field before drafting.');
+    if(a.tool==='type'&&recipientInput&&!messageInput&&!searchFocused)throw Error('I will not type the recipient into an open message. Open Discord search first.');
     if(a.tool==='key'&&args.key!=='Ctrl+K')throw Error('Only the quick switcher shortcut is available here.');
     if(['click','control'].includes(a.tool)){
       if(scope.drafted)throw Error('Only the approved send operation may submit a draft.');
@@ -523,17 +526,29 @@ async function agentLoop(scope,io){
       await new Promise(resolve=>setTimeout(resolve,350));
       io.check();obs=await io.observe();io.check();
     }
+    let recipientAction=null;
     // Search results can arrive after the initial UIA snapshot. We already gave
-    // Discord one fresh observation above; stop with a useful answer rather than
-    // asking the model to retry the same query or choose a nearby account.
+    // Discord one fresh observation above; a unique close name needs explicit
+    // user confirmation, and multiple close names remain blocked.
     if(scope.message&&previous?.tool==='type'&&previous.arguments.text===scope.message.recipient){
       const people=discordRecipients(obs.controls,scope.message.recipient);
       if(people.length>1)throw Error('Multiple recipient matches: '+people.map(c=>c.name).join(' · ')+'. Tell me the exact Discord username; your message will stay as a draft.');
       if(!people.length){
         const suggestions=discordRecipientSuggestions(obs.controls,scope.message.recipient);
-        const close=suggestions.length===1?' Closest visible result: “'+suggestions[0].name+'”.':
-          suggestions.length?'Close visible results: '+suggestions.map(c=>'“'+c.name+'”').join(' · ')+'.':'';
-        throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no exact account match appeared.'+close);
+        if(suggestions.length===1){
+          const visibleName=discordRecipientDisplayName(suggestions[0].name);
+          if(!visibleName)throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no exact account match appeared.');
+          if(!await agentQuestion('Use this Discord account?','You asked for “'+scope.message.recipient+'”. Discord shows “'+visibleName+'”, which is a close name match. This only opens the chat; it does not send anything yet.'))
+            throw Error('I stopped before opening the similar account. Your message is still a draft.');
+          io.check();
+          scope.message={...scope.message,recipient:visibleName};
+          scope.goal='Send a message to '+visibleName+' in Discord saying '+scope.message.text;
+          recipientAction={tool:'control',arguments:{name:suggestions[0].name},expected:'Opening the conversation with '+visibleName+'.'};
+          await io.log('Recipient confirmed','The user chose '+visibleName+' as the closest visible Discord account.',obs);
+        }else{
+          const close=suggestions.length?' Close visible results: '+suggestions.map(c=>'“'+discordRecipientDisplayName(c.name)+'”').join(' · ')+'.':'';
+          throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no exact account match appeared.'+close);
+        }
       }
     }
     let obstacle=visibleObstacle(obs);
@@ -579,7 +594,7 @@ async function agentLoop(scope,io){
         io.check();
       }
       const certain=discordNext(scope,obs,previous,waited);let proposal;
-      try{proposal=discordStep(fallback||await io.decide(scope,obs,previous,records,baseline),scope,obs);}
+      try{proposal=discordStep(recipientAction||fallback||await io.decide(scope,obs,previous,records,baseline),scope,obs,previous);}
       catch(error){io.check();proposal=certain||discordFind(scope,obs,previous);if(!proposal)throw error;}
       io.check();
       if(certain)proposal=certain;

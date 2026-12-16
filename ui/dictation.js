@@ -112,6 +112,11 @@ function discordRecipientSuggestions(controls,recipient){
     .filter(c=>discordRecipientLabels(c.name).some(label=>label!==wanted&&label.length>=4&&discordNameDistance(label,wanted)===1));
   return close.filter((row,index)=>close.findIndex(other=>discordRecipientKey(other.name)===discordRecipientKey(row.name))===index).slice(0,3);
 }
+function discordRecipientDisplayName(value){
+  return String(value||'').trim().split(/\r?\n|\s*,\s*|\s*[·|]\s*/)[0]
+    .replace(/\s*\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)\s*/gi,' ')
+    .replace(/[\p{Extended_Pictographic}\u200d\ufe0e\ufe0f]/gu,' ').replace(/[^\p{L}\p{N} ._'@-]+/gu,' ').trim().replace(/^@/,'');
+}
 function discordRecipients(controls,recipient){
   const wanted=discordRecipientKey(recipient),named=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||''))
     .filter(c=>discordRecipientLabels(c.name).includes(wanted))
@@ -133,19 +138,34 @@ function discordComposer(control,recipient){
   ];
   return /edit|text ?box|text ?field/i.test(control.role||'')&&labels.includes(name);
 }
-const quickSwitcher=/^(?:find or start a conversation|quick switcher)$/i;
+const quickSwitcher=/^(?:find or start a conversation|quick switcher|encontre ou comece uma conversa|trouver ou démarrer une conversation|encuentra o empieza una conversación)$/i;
+function discordQuickSwitcherField(control){
+  return !!control?.focused&&/edit|search ?box|text ?box/i.test(control.role||'')&&quickSwitcher.test(String(control.name||'').trim());
+}
+function discordMessageField(control){
+  const name=String(control?.name||'').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+  return /edit|text ?box|text ?field/i.test(control?.role||'')&&/^(?:message\b|conversar\s+(?:em|com)\b|mensagem\s+(?:para|com)\b|enviar\s+mensagem\b|write\s+(?:a\s+)?message\b|send\s+(?:a\s+)?message\b)/i.test(name);
+}
+function discordSearchReady(controls,previous){
+  if((controls||[]).some(discordQuickSwitcherField))return true;
+  const focused=(controls||[]).find(c=>c.focused&&/edit|search ?box|text ?box/i.test(c.role||''));
+  return previous?.tool==='key'&&previous.arguments?.key==='Ctrl+K'&&!!focused&&!discordMessageField(focused);
+}
 // Only what this message needs goes to the model, not the rest of the chat.
 function discordControls(controls,message){
   const people=discordRecipients(controls,message.recipient);
   return (controls||[]).filter(c=>c.focused||/edit/i.test(c.role||'')||people.includes(c)||quickSwitcher.test(String(c.name||'').trim())||String(c.name||'').includes(message.text));
 }
 // Opening the switcher by its button or by a point on it is the same as Ctrl+K.
-function discordStep(action,scope,obs){
+function discordStep(action,scope,obs,previous){
   if(scope.app!=='discord'||!scope.message||!action?.arguments)return action;
+  scope.discordSearchReady=discordSearchReady(obs.controls,previous);
   const {tool,arguments:args}=action;
   let name=tool==='control'?args.name:'';
   if(tool==='click')name=(obs.controls||[]).find(c=>args.x>=c.x&&args.x<=c.x+c.w&&args.y>=c.y&&args.y<=c.y+c.h&&(quickSwitcher.test(c.name)||discordComposer(c,scope.message.recipient)||discordRecipients(obs.controls,scope.message.recipient).includes(c)))?.name||'';
   if(quickSwitcher.test(String(name).trim()))return {...action,tool:'key',arguments:{key:'Ctrl+K'}};
+  if(tool==='type'&&args.text!==scope.message.text&&discordRecipientKey(args.text)===discordRecipientKey(scope.message.recipient)&&!scope.discordSearchReady)
+    return {...action,tool:'key',arguments:{key:'Ctrl+K'},expected:'Opening Discord search before entering the recipient.'};
   return tool==='click'&&name?{...action,tool:'control',arguments:{name}}:action;
 }
 
@@ -170,7 +190,7 @@ function discordFind(scope,obs,previous){
   const {recipient}=scope.message,people=discordRecipients(obs.controls,recipient);
   if(people.length===1)return {tool:'control',arguments:{name:people[0].name},expected:'Opening the chat with '+recipient+'.'};
   if(people.length)return null;
-  const typed=previous?.tool==='type',open=previous?.tool==='key'||(obs.controls||[]).some(c=>c.focused&&/edit/i.test(c.role||'')&&!/^message\b/i.test(c.name||''));
+  const typed=previous?.tool==='type',open=discordSearchReady(obs.controls,previous);
   if(typed)return null;
   return open?{tool:'type',arguments:{text:recipient},expected:'Looking for '+recipient+'.'}:{tool:'key',arguments:{key:'Ctrl+K'},expected:'Opening Discord search.'};
 }
