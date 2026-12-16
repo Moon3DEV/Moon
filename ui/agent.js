@@ -944,7 +944,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
         if(a.tool==='type'&&scope.message&&args.text===scope.message.text)args.recipient=scope.message.recipient;
         const send=a.tool==='send',trusted=(await invoke('controls')).level==='Trusted'&&agentTrusted.value.toLowerCase().split(',').map(s=>s.trim()).includes(binding.process.toLowerCase());
         if(send){
-          const requested=messageContract(scope.goal);
+          const requested=typeof scope.goal==='string'?messageContract(scope.goal):scope.message;
           if(!requested||discordRecipientKey(requested.recipient)!==discordRecipientKey(scope.message?.recipient)||requested.text!==scope.message?.text)
             throw Error('The pending Discord message does not match the current request. I stopped before asking to send it.');
           await agentPermission('Send messages');args={...scope.message};
