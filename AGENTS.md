@@ -6,13 +6,16 @@ More than one person, each with their own AI, works on this repo. Read this befo
 
 1. Pull the newest `main`.
 2. Read the newest file in `handoffs/`, plus any written since your last session.
-3. Check open pull requests, and don't change files that another session is still working on.
+3. Read `PLAN.md`. Work on what the person you work for asks, and suggest the first open priority if they ask what is next. Never start something from **Ideas**.
+4. Check open pull requests and **In progress** in `PLAN.md`, and don't change files that another session is still working on.
+5. Add your own line under **In progress** on your branch, push it and open a draft pull request before you start, so the others can see it.
 
 ## End of a session
 
 1. Add one new file: `handoffs/YYYY-MM-DD-HHMM-name.md`, using the headings in `handoffs/TEMPLATE.md`.
 2. Never edit an older handoff. One file per session avoids merge conflicts.
-3. Commit it together with your work. If you stop halfway, write it anyway and say what is unfinished.
+3. Update `PLAN.md`: what is in progress, what is done, and any new ideas.
+4. Commit both together with your work. If you stop halfway, write the handoff anyway and say what is unfinished.
 
 Say what you tested and how. If something was not tested, say so.
-Never put passwords, API keys, private messages or personal details in a handoff.
+Never put passwords, API keys, private messages or personal details in a handoff or in `PLAN.md`.
