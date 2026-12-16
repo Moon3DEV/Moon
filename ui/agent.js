@@ -573,7 +573,7 @@ async function agentLoop(scope,io){
         await io.log('Recovery check','Search shortcut had no confirmed result. Trying the unique search field.',obs);
         io.check();
       }
-      const certain=discordNext(scope,obs);let proposal;
+      const certain=discordNext(scope,obs,previous,waited);let proposal;
       try{proposal=discordStep(fallback||await io.decide(scope,obs,previous,records,baseline),scope,obs);}
       catch(error){io.check();proposal=certain||discordFind(scope,obs,previous);if(!proposal)throw error;}
       io.check();

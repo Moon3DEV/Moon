@@ -133,17 +133,22 @@ function discordStep(action,scope,obs){
 
 // The next step that is certain from what Discord shows. Models often click the message
 // box again instead of typing or sending, so this replaces any other proposal.
-function discordNext(scope,obs){
+function discordNext(scope,obs,previous,waited=false){
   if(scope.app!=='discord'||!scope.message||scope.sent)return null;
   const {recipient,text}=scope.message,box=(obs.controls||[]).filter(c=>discordComposer(c,recipient));
   if(box.length!==1)return null;
   if(scope.drafted)return {tool:'send',arguments:{},expected:'Sending the message to '+recipient+'.'};
-  return box[0].focused?{tool:'type',arguments:{text},expected:'Writing your message to '+recipient+'.'}:
-    {tool:'control',arguments:{name:box[0].name},expected:'Opening the message box for '+recipient+'.'};
+  const clickedComposer=previous?.tool==='control'&&discordComposer({name:previous.arguments?.name,role:'Edit'},recipient);
+  if(box[0].focused||clickedComposer&&waited)return {tool:'type',arguments:{text},expected:'Writing your message to '+recipient+'.'};
+  if(clickedComposer)return {tool:'wait',arguments:{ms:180},expected:'Waiting for the message box to focus.'};
+  return {tool:'control',arguments:{name:box[0].name},expected:'Opening the message box for '+recipient+'.'};
 }
 // Finds the chat when the model has no usable step.
 function discordFind(scope,obs,previous){
   if(scope.app!=='discord'||!scope.message||scope.sent||scope.drafted)return null;
+  // The target DM is already open. Never click its recipient row again while
+  // the exact-recipient composer is visible; continue at the composer instead.
+  if((obs.controls||[]).some(c=>discordComposer(c,scope.message.recipient)))return null;
   const {recipient}=scope.message,people=discordRecipients(obs.controls,recipient);
   if(people.length===1)return {tool:'control',arguments:{name:people[0].name},expected:'Opening the chat with '+recipient+'.'};
   if(people.length)return null;
@@ -159,7 +164,10 @@ function discordTextCount(obs,text){
 function discordConfirmed(previous,obs,scope){
   const {recipient,text}=scope.message,controls=obs.controls||[];
   if(previous.tool==='type')return previous.arguments.text===text?!!scope.drafted:discordRecipients(controls,recipient).length>0;
-  if(previous.tool==='control')return controls.some(c=>discordComposer(c,recipient));
+  if(previous.tool==='control'){
+    const composerClick=discordComposer({name:previous.arguments?.name,role:'Edit'},recipient);
+    return controls.some(c=>discordComposer(c,recipient)&&(!composerClick||c.focused));
+  }
   if(previous.tool==='key')return controls.some(c=>c.focused&&/edit/i.test(c.role||'')&&!discordComposer(c,recipient));
   return true;
 }

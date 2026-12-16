@@ -800,8 +800,11 @@ pub async fn agent_tool(id:String,tool:String,args:Value,approved:bool)->Result<
         if !path.exists(){return Err("Task stopped.".into());}
         if !status.success(){
             let error=String::from_utf8_lossy(&bytes).trim().to_owned();
-            let code=status.code().map(|value|format!(" (exit code {value})")).unwrap_or_else(||" (terminated without an exit code)".into());
-            return Err(if error.is_empty(){format!("The desktop helper exited{code} without an error message.")}else{format!("{error}{code}")});
+            if error.is_empty(){
+                let code=status.code().map(|value|format!(" (exit code {value})")).unwrap_or_else(||" (terminated without an exit code)".into());
+                return Err(format!("The desktop helper exited{code} without an error message."));
+            }
+            return Err(error);
         }
         let value=if bytes.is_empty(){Value::Null}else{serde_json::from_slice(&bytes).map_err(|_|"Invalid agent response.")?};
         let mut lock=AGENT.lock().unwrap();let run=lock.as_mut().filter(|r|r.id==id).ok_or("Task stopped.")?;
