@@ -92,7 +92,10 @@ function discordRecipients(controls,recipient){
     return name===wanted||name.startsWith(wanted+' (')||name.startsWith(wanted+',')||name.startsWith(wanted+' ,');
   }).filter(c=>!/\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name));
   const direct=named.filter(c=>/\(direct message\)/i.test(c.name));
-  return direct.length?direct:named;
+  // UI Automation can expose one row through multiple providers. Count the
+  // same visible label once, while preserving separately named accounts.
+  const rows=direct.length?direct:named;
+  return rows.filter((row,index)=>rows.findIndex(other=>String(other.name||'').trim().toLowerCase()===String(row.name||'').trim().toLowerCase())===index);
 }
 function discordComposer(control,recipient){
   return /edit/i.test(control.role||'')&&['message @'+recipient.toLowerCase(),'message '+recipient.toLowerCase()].includes(String(control.name||'').trim().toLowerCase());

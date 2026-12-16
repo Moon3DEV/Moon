@@ -314,7 +314,7 @@ function validateDecision(raw,scope,obs){
     const inComposer=obs.controls.some(c=>c.focused&&discordComposer(c,msg.recipient));
     const people=discordRecipients(obs.controls,msg.recipient),composer=a.tool==='control'&&obs.controls.some(c=>c.name===args.name&&discordComposer(c,msg.recipient));
     if(a.tool==='click')throw Error('Select a uniquely named result with the control tool before drafting a message.');
-    if(a.tool==='control'&&!composer&&people.length>1)throw Error('Multiple recipient matches. Which exact account do you mean?');
+    if(a.tool==='control'&&!composer&&people.length>1)throw Error('Multiple recipient matches: '+people.map(c=>c.name).join(' · ')+'. Tell me the exact Discord username; your message will stay as a draft.');
     if(a.tool==='type'&&args.text!==msg.recipient&&!(args.text===msg.text&&inComposer))throw Error('Verify the recipient’s message field before drafting.');
     if(a.tool==='type'&&args.text===msg.recipient&&inComposer)throw Error('Open the quick switcher first.');
     if(a.tool==='key'&&args.key!=='Ctrl+K')throw Error('Only the quick switcher shortcut is available here.');
@@ -516,6 +516,14 @@ async function agentLoop(scope,io){
       await new Promise(resolve=>setTimeout(resolve,350));
       io.check();obs=await io.observe();io.check();
     }
+    // Search results can arrive after the initial UIA snapshot. We already gave
+    // Discord one fresh observation above; stop with a useful answer rather than
+    // asking the model to retry the same query or choose a nearby account.
+    if(scope.message&&previous?.tool==='type'&&previous.arguments.text===scope.message.recipient){
+      const people=discordRecipients(obs.controls,scope.message.recipient);
+      if(people.length>1)throw Error('Multiple recipient matches: '+people.map(c=>c.name).join(' · ')+'. Tell me the exact Discord username; your message will stay as a draft.');
+      if(!people.length)throw Error('Discord recipient not found: I searched for “'+scope.message.recipient+'”, but no matching account appeared. Check that the account is accessible in this Discord session or give me its exact username; your message will stay as a draft.');
+    }
     let obstacle=visibleObstacle(obs);
     if(obstacle&&!investigated.has(obstacle)){
       investigated.add(obstacle);
@@ -604,7 +612,7 @@ async function agentLoop(scope,io){
       // Nothing was done, so let the agent choose a permitted step by itself first.
       if(e.code==='task-action-blocked'&&failures<2){failures++;await io.log('Blocked off-task action',String(e.message||e),obs);records.push({rejected:'Blocked action: '+String(e.detail||''),reason:'invalid'});continue;}
       if(e.code==='task-action-blocked'){await io.log('Blocked off-task action',String(e.message||e),obs);if(typeof working!=='undefined'){working.pendingBlockedAction={goal:scope.goal,detail:String(e.detail||e.message||e).slice(0,220)};storeWorking();}throw e;}
-      if(/\b(?:timeout|timed out|time limit)\b/i.test(String(e))||/Roblox|Minecraft|single-player|approved message|Multiple recipient matches/.test(String(e)))throw e;
+      if(/\b(?:timeout|timed out|time limit)\b/i.test(String(e))||/Roblox|Minecraft|single-player|approved message|Multiple recipient matches|Discord recipient not found/.test(String(e)))throw e;
       await io.log('Rejected action',String(e.message||e),obs);records.push({rejected:String(e.message||e),reason:e.reason||(/unique visible control/i.test(e.message)?'missing':/covers that point/i.test(e.message)?'covered':'invalid')});
       if(++failures>=3)throw Error(scope.message?'I couldn’t open the chat with '+scope.message.recipient+' in Discord.':'Three unsuccessful attempts. What should I try next?');continue;
     }io.check();

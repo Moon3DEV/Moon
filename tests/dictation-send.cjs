@@ -34,7 +34,7 @@ async function dictate(heard,person,text,options={}){
   const controls=()=>{
     const rows=[{name:'Find or start a conversation',role:'Button'},{name:away+' (direct message), Online',role:'Hyperlink'}];
     if(!app.unlisted)rows.push({name:owner+' (direct message), Idle',role:'Hyperlink'});
-    if(discord.focus==='search'){rows.push({name:'Quick switcher',role:'Edit',focused:true});if(discord.search.toLowerCase()===owner.toLowerCase())for(let i=0;i<(app.twins||1);i++)rows.push({name:owner+(app.twins?', account_'+i:''),role:'ListItem'});}
+    if(discord.focus==='search'){rows.push({name:'Quick switcher',role:'Edit',focused:true});if(!app.noSearchResult&&discord.search.toLowerCase()===owner.toLowerCase())for(let i=0;i<(app.twins||1);i++)rows.push({name:owner+(app.twins?', account_'+i:''),role:'ListItem'});}
     else if(discord.chat)rows.push({name:discord.chat,role:'Button'},...Array.from({length:60},(_,i)=>({name:discord.chat+' , otherchat '+i+' , 11:'+(10+i%50)+' AM',role:'ListItem'})),
       ...discord.messages.map(words=>({name:'Me , '+words+' , 11:59 AM',role:'ListItem'})),{name:'Message @'+discord.chat,role:'Edit',focused:discord.focus==='box'});
     return rows;
@@ -158,6 +158,14 @@ async function dictate(heard,person,text,options={}){
   await busyBox.say('yes');assert.equal(busyBox.sent().length,1,'A finished message is never sent again');
   const twins=await message({app:{unlisted:true,twins:2}});
   assert.equal(twins.sent().length,0,'Two people with one name are never guessed');
+  assert.match(twins.replies.at(-1),/Multiple recipient matches.*account_0.*account_1/i,'Ambiguous candidates are named so the user can choose an exact account');
+  assert.equal(twins.draft()?.text,hello,'The exact message remains available after ambiguity');
+  const absent=await message({app:{unlisted:true,noSearchResult:true}});
+  assert.equal(absent.sent().length,0,'A missing account never receives the message');
+  assert.match(absent.replies.at(-1),/Discord recipient not found.*exact username/i,'An absent result is reported with the next useful step');
+  assert.equal(absent.draft()?.text,hello,'The message remains available when the account is not listed');
+  await absent.say('maya_alt');assert.equal(absent.draft()?.person,'maya_alt','A supplied exact username updates the preserved draft');
+  assert.equal(absent.sent().length,0,'Supplying the missing username still requires separate send approval');
   const hidden=await message({unverified:true,app:open()});
   for(const words of ['yes','continue','try again','press enter','send it'])await hidden.say(words);
   assert.equal(hidden.sent().length,1,'An unseen delivery is never repeated');

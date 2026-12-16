@@ -186,6 +186,11 @@ function setDraft(person,text){
 // Nothing was sent, so the approved words stay ready for another try.
 function keepDraft(message,reason){
   setDraft(message.person,message.text);
+  if(/Discord recipient not found|Multiple recipient matches/i.test(String(reason||''))){
+    working.choice={names:[],recipientInput:true,text:message.text};storeWorking();
+    const request=/Discord recipient not found/i.test(String(reason||''))?'tell me the exact username and I’ll prepare the same message for that account.':'tell me which exact Discord username to use, and I’ll prepare the same message for that account.';
+    return 'I didn’t send it. '+String(reason).trim()+' Your message to '+message.person+' is still here; '+request;
+  }
   return 'I didn’t send it. '+String(reason||'').trim()+' Your message to '+message.person+' is still here. Should I try again?';
 }
 function offerDraft(d){
@@ -349,6 +354,7 @@ function memoryIntent(raw,text,skipObservation=false){
     const c=working.choice,selected=c.names.find(n=>n.toLowerCase()===text.toLowerCase())||c.names[({'first':1,'second':2,'the first one':1,'the second one':2}[text.toLowerCase()]||Number(text))-1];
     if(selected)return {reply:setDraft(selected,c.text)};
     const named=/^(?:to )?(my [\p{L}-]+|[\p{L}\d_@.-]{1,50})$/iu.exec(text);
+    if(c.recipientInput&&named&&!replyCommand.test(text))return {reply:setDraft(dictationRecipient(named[1]),c.text)};
     if(!c.names.length&&named&&!replyCommand.test(text)){
       const people=contactsFor(named[1]);
       return {reply:people.length===1?setDraft(people[0],c.text):'I don’t know who that is yet. What is their Discord name?'};
