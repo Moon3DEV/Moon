@@ -23,15 +23,19 @@ const desktopVerbs='switch to|bring up|launch|start|open|close|quit|exit|focus|m
 const actionPrefix=new RegExp('^('+desktopVerbs+')\\s+(.+)$','i');
 const nextAction=new RegExp('(?:\\s*,?\\s+(?:and then|then|and)|[,;]\\s*)\\s*(?=(?:please\\s+)?(?:'+desktopVerbs+')\\b)','i');
 function requestBody(raw){
+  return requestLead(raw)
+    .replace(/\bweb(?:roswer|rowser|brower)\b/ig,'web browser')
+    .replace(/\s+(?:for me|please)(?:[.!?]+)?$/i,'').replace(/[.!?]+$/,'').trim();
+}
+// Removes the name and polite opening only, so a dictated message keeps its ending.
+function requestLead(raw){
   const names=['moon','sophia',typeof assistantName==='function'?assistantName():''].filter(Boolean);
   let text=raw.trim().replace(/^(?:yeah|okay|alright)[, ]+(?=(?:can|could|would|will) you )/i,'');
   for(const name of names){
     const head=text.match(/^(?:hey\s+|okay\s+)?([^,\s]+)[,\s]+/i);
     if(head && head[1].toLowerCase()===name.toLowerCase()){text=text.slice(head[0].length);break;}
   }
-  return text.replace(/^(?:please[,\s]+)?(?:(?:can|could|would|will) you(?: please)?\s+|(?:i(?:'d| would) like|i want|i need) you to\s+)?(?:go ahead and\s+)?(?:please[,\s]+)?/i,'')
-    .replace(/\bweb(?:roswer|rowser|brower)\b/ig,'web browser')
-    .replace(/\s+(?:for me|please)(?:[.!?]+)?$/i,'').replace(/[.!?]+$/,'').trim();
+  return text.replace(/^(?:please[,\s]+)?(?:(?:can|could|would|will) you(?: please)?\s+|(?:i(?:'d| would) like|i want|i need) you to\s+)?(?:go ahead and\s+)?(?:please[,\s]+)?/i,'').trim();
 }
 function desktopStep(operation,input){
   let op=operation.toLowerCase().replace('mise','mize');
@@ -72,6 +76,7 @@ function parseJob(raw){
 }
 let pendingJob=null;
 let desktopJob=null;
+// Groq can ask for a wait between steps, so its tasks get longer. The native lease ends at 180 seconds.
 const desktopJobLimit=120000;
 function waitForDesktopTask(work,signal,ms=0,label='Desktop action'){
   return new Promise((resolve,reject)=>{
@@ -260,7 +265,7 @@ async function runJob(steps,start=0,invoke=native){
   }
   const session={id,controller,startedAt,current:null};
   desktopJob=session;
-  const deadline=setTimeout(()=>{if(desktopJob===session)cancelWorkflow('The desktop task reached its time limit. Ready for your next request.','failed');},desktopJobLimit);
+  const deadline=setTimeout(()=>{if(desktopJob===session)cancelWorkflow('The desktop task reached its time limit. Ready for your next request.','failed');},provider.value==='groq'?175000:desktopJobLimit);
   const wait=work=>waitForDesktopTask(work,controller.signal);
   const call=(command,args)=>wait(invoke(command,args));
   busy(true);
@@ -391,10 +396,12 @@ async function runJob(steps,start=0,invoke=native){
     updateTaskProgress(completed,steps.length,interrupted?.label||'Current step');
     traceDesktopTask(id,'Task failed',String(e.message||e),{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);
-    if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
+    const unsent=e.unsentMessage||(working.draft&&task===draftGoal(working.draft)?working.draft:null);
+    if(unsent){working.plan=null;turn('assistant',keepDraft(unsent,String(e.message||e)));}
+    else if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
     else{
-      const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result. Say “continue” to retry this step.':' Say “continue” to retry this step.'):
-        working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Check the target app before asking me to continue.':'';
+      const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result.':'')+' Say “try again” and I’ll pick up from here.':
+        working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Please check the app, then tell me what to do next.':'';
       turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery);
     }
   }
@@ -512,8 +519,9 @@ let sharePermission='';
 async function screenProvider(){
   await providerReady;
   const ai=selectedAI();
-  if(!ai.request.cloud||!ai.request.model)throw Error('Choose a ChatGPT or Claude model with vision in AI & usage.');
-  if(!ai.request.chatgpt&&!await native('has_key'))throw Error('Save your Claude API key first.');
+  if(!ai.request.cloud||!ai.request.model)throw Error('Choose a ChatGPT, Claude or Groq model with vision in AI & usage.');
+  if(ai.request.groq){if(!await native('groq_has_key'))throw Error('Save your Groq API key first.');}
+  else if(!ai.request.chatgpt&&!await native('has_key'))throw Error('Save your Claude API key first.');
   const permissions=await native('controls');
   for(const kind of [ai.permission,'Screen snapshot']){
     if(permissions.level==='Lockdown'||!permissions.enabled.includes(kind))throw Error('Enable '+kind+' in Permissions.');

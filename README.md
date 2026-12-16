@@ -36,6 +36,8 @@ Enable Open apps under Permissions. Type “open Notepad”, an exact Start menu
 
 In AI model, choose Anthropic, save your API key to Windows Credential Manager and load the available models. The key stays in the same Windows Credential Manager entry used by earlier releases. Provider and model selections are also saved outside WebView storage. Enable Claude API in Permissions. Local conversation is available with an installed Ollama model. Time, timer, reminders and arithmetic work offline. New installs start in Trusted with Media, Open apps and Local AI enabled. Automatic player pop-ups are on by default. On upgrade, existing permission and frame preferences carry over. Select Trusted, enable Media and choose Automatic in Frames for hands-free playback. Pausing or changing tracks updates an open player. Click a player that appeared automatically to keep it open.
 
+To use Groq, choose Groq API in AI & usage, save a key from console.groq.com and enable Groq API in Permissions. The key is stored separately in Windows Credential Manager. Groq can be used for chat, planning, screen questions and desktop tasks. Desktop tasks need a model that supports tools, and image input is recommended. When Groq limits requests, Moon waits for the time Groq asks for, up to 40 seconds, so longer tasks can be slow on a small plan. PDFs, web research, skill summaries, game comments and Away replies still need Claude.
+
 ## Window control
 
 Enable Manage windows under Permissions. Type “minimize Notepad”, “maximize Notepad”, “restore Notepad” or “switch to Notepad”. You can also use the exact main-window title.
@@ -74,6 +76,8 @@ Moon opens requested sites in their own browser window. Ask to move that window 
 ## Desktop agent in 0.19
 
 Choose a Claude API model with image input. In Permissions, enable Claude API, Manage windows and Screen snapshot. Enable Open apps to launch a missing app and Send messages to deliver a Discord draft. The agent binds to one Windows window, captures its client area at up to 1,024 pixels wide, and sends the image and available accessibility labels to Claude. Each turn proposes one tool and its expected result. The loop checks the next observation, with a limit of 18 turns or three minutes. Esc or Ctrl+Alt+Backspace stops a live task. Held game inputs are released on exit.
+
+To dictate a Discord message, say “tell Maya on Discord I’ll be late”. Sophie shows the recipient and exact text. Say “send it” to approve and send that one message, “actually say …” to change the text, or “cancel that message” to discard it. A draft older than two minutes is shown again before it can be sent. Names must match Discord, or a nickname you saved, such as “remember that Omar is my brother”. Guarded still asks for screen access with a click, so hands-free sending needs Trusted.
 
 Try **Island → Desktop agent → Try Discord dry run** for an offline simulation. It presents the recipient and exact draft and verifies simulated delivery after approval. The Dry run switch also previews live tasks. In Trusted, account-specific approval overrides are configured by exact Windows process name. Open Step history to inspect recent action records and thumbnails. Clear step history removes them from local storage.
 

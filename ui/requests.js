@@ -158,7 +158,7 @@ async function answerScreen(raw,id,traceId='request-'+Date.now()+'-'+id,previous
   try{
     await providerReady;
     const {request:ai,permission}=selectedAI();
-    if(!ai.cloud||!ai.model)throw Error('Choose a vision-capable ChatGPT or Claude model in AI & usage to read the screen.');
+    if(!ai.cloud||!ai.model)throw Error('Choose a vision-capable ChatGPT, Claude or Groq model in AI & usage to read the screen.');
     if(!await consent('Screen snapshot')||id!==sequence){diagnostic.response='Cancelled';diagnostic.reason='Screen access was not approved.';saveDiagnostic(traceId,diagnostic);return;}
     const pointing=pointerRequest(raw);
     const action=pointing?'screen-pointer':screenCaptureAction(raw);
@@ -187,6 +187,7 @@ async function answerScreen(raw,id,traceId='request-'+Date.now()+'-'+id,previous
     diagnostic.response='Failed';diagnostic.reason=String(error?.message||error).slice(0,240);saveDiagnostic(traceId,diagnostic);throw error;
   }finally{clearScreen();}
 }
+let notAMessage='';
 document.addEventListener('submit',async e=>{
   if(e.target!==byId('chat-form'))return;
   if(/^reset(?: sophie| sophia)?$/i.test(requestBody(question.value))){
@@ -293,6 +294,22 @@ document.addEventListener('submit',async e=>{
     await researchWeb(raw);return;
   }
   const remembered=routedTask.remembered;
+  const plainRequest=notAMessage===raw;notAMessage='';
+  if(!remembered&&!plainRequest&&routedTask.kind!=='local'&&wantsDiscordMessage(requestLead(raw))){
+    e.preventDefault();e.stopImmediatePropagation();
+    await providerReady;const {permission,request:ai}=selectedAI();let reply=null;
+    if(ai.cloud&&ai.model&&await consent(permission)){
+      const id=++sequence;busy(true);statusText('Reading your message…');
+      try{reply=await readDiscordMessage(raw,content=>modelCall({...ai,confirmed:true,desktopTools:false,snapshot:null,messages:[{role:'user',content}],stream:new window.__TAURI__.core.Channel()}));}
+      catch{reply='I couldn’t read that message. Who should I message on Discord, and what should I say?';}
+      finally{if(id===sequence){busy(false);statusText('');}}
+      if(id!==sequence)return;
+    }
+    else reply='Who should I message on Discord, and what should I say?';
+    // Not a message after all, so handle it like any other request.
+    if(!reply){notAMessage=raw;question.value=raw;byId('chat-form').requestSubmit();return;}
+    question.value='';question.oninput();rememberMessage('user',raw);turn('user',raw);storeWorking();turn('assistant',reply);return;
+  }
   rememberMessage('user',raw);
   if(remembered){
     e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);
@@ -320,7 +337,7 @@ document.addEventListener('submit',async e=>{
     if(remembered.windowStep){await runJob([remembered.windowStep]);return;}
     if(remembered.resumePlan){const p=remembered.resumePlan;originalTask=p.goal;interpretation=understand(p.goal);await runJob(p.steps,p.next);return;}
     if(remembered.repeat){originalTask=remembered.repeat.goal;interpretation=understand(originalTask);await runJob(remembered.repeat.steps);return;}
-    if(remembered.sendGoal){originalTask=remembered.sendGoal;await runJob([plannedStep('interact','Discord')]);return;}
+    if(remembered.sendGoal){originalTask=remembered.sendGoal;try{await runJob([plannedStep('interact','Discord')]);}finally{dictationApproval=null;}return;}
     if(remembered.assumption)turn('assistant',remembered.assumption);
     await runJob([plannedStep('interact',remembered.observe)]);return;
   }

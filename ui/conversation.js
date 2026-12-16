@@ -60,6 +60,9 @@ async function stopListening(){
   ++listenEpoch;indicate(false);await native('mic_control',{action:'stop'});statusText('Microphone off');
 }
 function normalizeVoice(text){
+  // Keep the question mark or “please” at the end of a dictated message.
+  const spoken=text.trim().replace(/^(?:hey[, ]+)?(?:moon|sophia|sophie)[, ]+/i,'').replace(/^please\s+/i,'');
+  if(dictatedMessage(requestLead(spoken))?.discord||draftCorrection.test(spoken))return spoken;
   return text.trim().replace(/[.!?]+$/,'').replace(/^(?:hey[, ]+)?(?:moon|sophia|sophie)[, ]+/i,'').replace(/^please\s+/i,'').replace(/\s+please[.!?]?$/i,'')
     .replace(/^(open|launch) (?:your to|you too|you to) (?=(?:and then |then |and )?play\s)/i,'$1 YouTube ').replace(/\bnote pad\b/ig,'Notepad').replace(/\byou tube\b/ig,'YouTube').replace(/\bspot if i\b/ig,'Spotify');
 }

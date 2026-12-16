@@ -72,11 +72,19 @@ internal static partial class InputControl {
         if(buttons.Length!=1)throw new Exception("The browser does not expose a unique close button for this tab.");
         var r=buttons[0].Current.BoundingRectangle;Guide.Outline(new System.Drawing.Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height),buttons[0].Current.Name,"mouse");Guide.Glide((int)(r.Left+r.Width/2),(int)(r.Top+r.Height/2));Delay(35);Check();if(Selected(match[0])!=false)throw new Exception("The active tab changed.");ClickScreenPoint(bound,(int)(r.Left+r.Width/2),(int)(r.Top+r.Height/2));
     }
+    // A long Discord chat fills the list before its message box, direct messages and newest messages.
+    static IEnumerable<AutomationElement> Limit(this IEnumerable<AutomationElement> found,string process){
+        if(!process.Equals("discord",StringComparison.OrdinalIgnoreCase))return found.Take(100);
+        var all=found.ToArray();if(all.Length<=100)return all;
+        var first=all.Where(e=>e.Current.ControlType==ControlType.Edit).Take(10)
+            .Concat(all.Where(e=>e.Current.ControlType==ControlType.Hyperlink).Take(40)).ToArray();
+        return first.Concat(all.Take(60).Except(first)).Concat(all.Skip(Math.Max(60,all.Length-40)).Except(first)).ToArray();
+    }
     static object[] Tree(){
         try{
             var root=AutomationElement.FromHandle(bound);var types=new[]{ControlType.Edit,ControlType.Button,ControlType.Hyperlink,ControlType.Text,ControlType.ListItem,ControlType.TabItem,ControlType.Document};System.Drawing.Rectangle client;var origin=new Point();if(!GetClientRect(bound,out client)||!ClientToScreen(bound,ref origin))return new object[0];
             return root.FindAll(TreeScope.Descendants,new OrCondition(types.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray())).Cast<AutomationElement>()
-            .Where(e=>!e.Current.IsOffscreen&&!e.Current.IsPassword&&e.Current.IsEnabled&&!String.IsNullOrWhiteSpace(e.Current.Name)).Take(100)
+            .Where(e=>!e.Current.IsOffscreen&&!e.Current.IsPassword&&e.Current.IsEnabled&&!String.IsNullOrWhiteSpace(e.Current.Name)).Limit(ProcessName())
             .Select(e=>{var r=e.Current.BoundingRectangle;return (object)new{name=e.Current.Name.Substring(0,Math.Min(160,e.Current.Name.Length)),role=e.Current.ControlType.ProgrammaticName,focused=e.Current.HasKeyboardFocus,selected=Selected(e),x=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.X-origin.x)*1000/client.Width))),y=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.Y-origin.y)*1000/client.Height))),w=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Width*1000/client.Width))),h=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Height*1000/client.Height)))};}).ToArray();
         }catch(InvalidOperationException){return new object[0];}
     }
@@ -274,12 +282,28 @@ internal static partial class InputControl {
         Guide.Glide((int)point.X,(int)point.Y);Delay(35);Check();if(before!=null)before();
         ClickScreenPoint(bound,(int)point.X,(int)point.Y);return true;
     }
-    static void VerifyDraft(string recipient,string text){
+    static string ComposerDraft(string recipient){
         var field=AutomationElement.FocusedElement;if(field==null||field.Current.ProcessId!=AutomationElement.FromHandle(bound).Current.ProcessId||field.Current.IsPassword)throw new Exception("Cannot verify the focused composer.");
         var label=field.Current.Name.Trim();if(!new[]{"Message @"+recipient,"Message "+recipient}.Any(s=>s.Equals(label,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot confirm the recipient from the focused message field.");
         object v;string draft=null;if(field.TryGetCurrentPattern(ValuePattern.Pattern,out v))draft=((ValuePattern)v).Current.Value;
         else if(field.TryGetCurrentPattern(TextPattern.Pattern,out v))draft=((TextPattern)v).DocumentRange.GetText(-1);
-        if(draft==null||draft.TrimEnd('\r','\n')!=text)throw new Exception("The draft differs from the approved text.");
+        return draft==null?null:draft.TrimEnd('\r','\n');
+    }
+    static void VerifyDraft(string recipient,string text){
+        if(ComposerDraft(recipient)!=text)throw new Exception("The draft differs from the approved text.");
+    }
+    // Returns what is left to type, so a repeated or interrupted step never doubles the message.
+    static string RemainingDraft(string recipient,string text){
+        var existing=ComposerDraft(recipient);
+        if(existing==null)throw new Exception("Discord did not let me read its message box.");
+        if(existing.Trim().Length==0)return text;
+        if(!text.StartsWith(existing,StringComparison.Ordinal))throw new Exception("There is already other text in that message box. I left it alone. Please clear it first.");
+        if(existing.Length<text.Length)Press(new[]{35},40);
+        return text.Substring(existing.Length);
+    }
+    static void ConfirmDraft(string recipient,string text){
+        for(int i=0;i<12&&ComposerDraft(recipient)!=text;i++)Delay(60);
+        VerifyDraft(recipient,text);
     }
     public static void Agent(string op,string target,string json,string path){
         lease=path;Check(false);var arg=Serializer.Deserialize<Dictionary<string,object>>(json);Guide.Configure(arg);if(arg.ContainsKey("step"))Guide.Step(Convert.ToInt32(arg["step"]));
@@ -345,7 +369,9 @@ internal static partial class InputControl {
         if(op=="type"){var text=str("text");if(text.Length==0||text.Length>1000||text.Any(char.IsControl))throw new Exception("Type one line at a time.");
             var field=AutomationElement.FocusedElement;bool secret=false;System.Windows.Rect fieldRect=System.Windows.Rect.Empty;try{secret=field==null||field.Current.IsPassword||field.Current.IsOffscreen;fieldRect=field==null?System.Windows.Rect.Empty:field.Current.BoundingRectangle;if(fieldRect.IsEmpty)secret=true;}catch{secret=true;}if(!fieldRect.IsEmpty)Guide.Outline(new System.Drawing.Rectangle((int)fieldRect.X,(int)fieldRect.Y,(int)fieldRect.Width,(int)fieldRect.Height),secret?"Protected field":"Text field","keyboard");
             Guide.Mark(fieldRect.IsEmpty?System.Windows.Forms.Cursor.Position.X:(int)(fieldRect.X+fieldRect.Width/2),fieldRect.IsEmpty?System.Windows.Forms.Cursor.Position.Y:(int)(fieldRect.Y+fieldRect.Height/2),"type","keyboard",secret?"•••":text.Substring(0,Math.Min(12,text.Length)));
-            foreach(char c in text){Check();Send(new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}});Delay(12);}Output(Guide.Last());return;}
+            bool message=process=="discord"&&str("recipient").Length>0;
+            foreach(char c in message?RemainingDraft(str("recipient"),text):text){Check();Send(new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}});Delay(12);}
+            if(message)ConfirmDraft(str("recipient"),text);Output(Guide.Last());return;}
         if(op=="closeOtherTab"){if(!new[]{"chrome","msedge","opera","firefox","brave"}.Contains(process))throw new Exception("Select a browser.");CloseOtherTab(str("name"));Output(Guide.Last());return;}
         if(op=="navigate"){
             Uri url;if(!new[]{"chrome","msedge","opera","brave","firefox"}.Contains(process)||!Uri.TryCreate(str("url"),UriKind.Absolute,out url)||!(url.Scheme=="https"||url.Scheme=="http")||url.UserInfo.Length!=0)throw new Exception("Use an explicit HTTP or HTTPS URL in a browser.");

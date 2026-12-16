@@ -4,7 +4,7 @@ const storage=new Map(),window={};
 const context={window,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   targetContext:null,lastOpenedTarget:null,awaitingTarget:null,subject:'',toolBatch:{id:null,frames:[]},lastWindow:'',newestSite:'',clarifiedTarget:null,
   requestBody:value=>String(value||''),originalTask:'',setInterval(){},toolContext:()=>({lastGroup:[]}),console,Date,JSON,String,Number,Array,Set,Map};
-vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../ui/memory.js','utf8'),context,{filename:'memory.js'});
+vm.createContext(context);context.requestLead=text=>text;vm.runInContext(fs.readFileSync(__dirname+'/../ui/dictation.js','utf8'),context);vm.runInContext(fs.readFileSync(__dirname+'/../ui/memory.js','utf8'),context,{filename:'memory.js'});
 for(let i=0;i<10;i++)context.rememberMessage(i%2?'assistant':'user',i%2?`Reply ${i}`:`Remember this step ${i}`);
 let state=window.sophiaConversationMemory.snapshot();
 assert.equal(state.messages.length,6,'Only the six newest messages stay in the immediate context.');

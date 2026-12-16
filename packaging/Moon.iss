@@ -3,7 +3,7 @@
 [Setup]
 AppId={{BFE76142-3601-4CE6-BE29-5A8B235B59AA}
 AppName=Moon
-AppVersion=0.44.16
+AppVersion=0.44.17
 AppPublisher=Moon
 DefaultDirName={localappdata}\Programs\Moon
 DefaultGroupName=Moon

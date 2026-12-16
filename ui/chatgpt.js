@@ -1,11 +1,11 @@
 'use strict';
 // Credentials are managed only by the native account command.
 function selectedAI(){
-  const chatgpt=provider.value==='chatgpt',bridge=provider.value==='code';
-  const cloud=chatgpt||isClaude();
-  const permission=chatgpt?'ChatGPT':bridge?'Coding assistant':cloud?'Claude API':'Local AI';
-  const model=chatgpt?byId('chatgpt-model').value:bridge?'default':(cloud?claudeModel:localModel).value.trim();
-  return {permission,request:{cloud,bridge,chatgpt,model}};
+  const chatgpt=provider.value==='chatgpt',bridge=provider.value==='code',groq=provider.value==='groq';
+  const cloud=chatgpt||groq||isClaude();
+  const permission=chatgpt?'ChatGPT':groq?'Groq API':bridge?'Coding assistant':cloud?'Claude API':'Local AI';
+  const model=chatgpt?byId('chatgpt-model').value:groq?byId('groq-model').value.trim():bridge?'default':(cloud?claudeModel:localModel).value.trim();
+  return {permission,request:{cloud,bridge,chatgpt,model,...(groq?{groq:true}:{})}};
 }
 let accountPending=false;
 async function chatGPTAccount(action){

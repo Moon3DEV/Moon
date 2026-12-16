@@ -37,6 +37,7 @@ assert.equal(draft.steps.length,3);assert.equal(draft.steps[2].text,'hello');
 assert(!JSON.stringify(draft).includes('must never survive filtering'));
 assert.equal(helper.teachDraftFromEvents('App','Too many',Array.from({length:80},(_,i)=>({kind:'click',element:`Button ${i}`}))).steps.length,60);
 
+context.requestLead=text=>text;vm.runInContext(fs.readFileSync(root+'dictation.js','utf8'),context);
 vm.runInContext(fs.readFileSync(root+'memory.js','utf8'),context);
 const reply=vm.runInContext("memoryIntent('why did you do that?','why did you do that?').reply",context);
 assert.match(reply,/locate the named page/);assert.match(reply,/latest logged steps/);

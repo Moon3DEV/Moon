@@ -2,6 +2,7 @@ const {readFileSync}=require('node:fs'),vm=require('node:vm'),assert=require('no
 const els={},storage=new Map([['agent-dry','true'],['agent-dry-setting-version','1']]),box={byId:id=>els[id]??={},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},setTimeout,clearTimeout,document:{},window:{addEventListener(){}},console,URL};vm.createContext(box);
 vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/context.js'),'utf8'),box);
 vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/chatgpt.js'),'utf8'),box);
+vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/dictation.js'),'utf8'),box);
 vm.runInContext(readFileSync(require('node:path').join(__dirname,'../ui/agent.js'),'utf8'),box);
 assert.equal(els['agent-dry'].checked,false,'A stale preview-only preference is cleared once on upgrade.');
 assert.equal(storage.get('agent-dry-setting-version'),'2');
