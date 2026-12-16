@@ -106,7 +106,14 @@ function discordRecipients(controls,recipient){
   return unique.length===1&&direct.length?unique.filter(row=>discordRecipientKey(row.name)===discordRecipientKey(direct[0].name)):unique;
 }
 function discordComposer(control,recipient){
-  return /edit/i.test(control.role||'')&&['message @'+recipient.toLowerCase(),'message '+recipient.toLowerCase()].includes(String(control.name||'').trim().toLowerCase());
+  const normalize=value=>String(value||'').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+  const name=normalize(control.name),wanted=normalize(recipient).replace(/^@/,'');
+  const labels=[
+    'message @'+wanted,'message '+wanted,
+    'conversar em @'+wanted,'conversar em '+wanted,'conversar com @'+wanted,'conversar com '+wanted,
+    'mensagem para @'+wanted,'mensagem para '+wanted,'enviar mensagem para @'+wanted,'enviar mensagem para '+wanted
+  ];
+  return /edit|text ?box|text ?field/i.test(control.role||'')&&labels.includes(name);
 }
 const quickSwitcher=/^(?:find or start a conversation|quick switcher)$/i;
 // Only what this message needs goes to the model, not the rest of the chat.
