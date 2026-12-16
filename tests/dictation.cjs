@@ -47,7 +47,10 @@ for(const [heard,person,text] of [
   ["can you tell maya on discord call me back please",'maya','call me back please'],
   ["tell maya on discord i saw the news on discord",'maya','i saw the news on discord'],
   ["text maya i'm on my way",'maya',"i'm on my way"],
-  ["Message Maya Smith saying hello",'Maya Smith','hello']
+  ["Message Maya Smith saying hello",'Maya Smith','hello'],
+  ["to: Maya\nSend: Hello, I'm on my way",'Maya',"Hello, I'm on my way"],
+  ["To: Maya Smith on Discord Message: hello",'Maya Smith','hello'],
+  ["tell maya on discord i'm on my way and send it",'maya',"i'm on my way"]
 ]){
   reset();const answer=say(heard);
   assert.deepEqual(draft(),{person,text},heard);
@@ -78,6 +81,25 @@ say('actually say are you around?');assert.deepEqual(draft(),{person:'Maya',text
 assert.match(say('send it to Sofia').reply,/Sofia/);assert.deepEqual(draft(),{person:'Sofia',text:'are you around?'});
 say('cancel that message');assert.equal(draft(),null);assert(!say('send it')?.sendGoal);
 reset();assert.match(say('tell maya on discord '+'a'.repeat(1001)).reply,/too long/);assert.equal(draft(),null);
+
+// A reply such as "continue" is not a name, and an old question does not linger.
+for(const words of ['continue','yes','try again']){
+  reset();say("tell my boss on discord i'm ill");say(words);assert.equal(draft(),null,words);
+  say('Maya');assert.equal(draft()?.person,'Maya','The question still stands after: '+words);
+}
+reset();say("tell my boss on discord i'm ill");say('what is the weather like');say('Maya');assert.equal(draft(),null,'Another request drops the question');
+
+// Discord lists every message by its author's name. Only real choices count as people.
+const chat=[{name:'Find or start a conversation',role:'Button',x:0,y:0,w:100,h:20},{name:'Maya (direct message), Idle',role:'Hyperlink',x:0,y:50,w:100,h:20},{name:'Maya',role:'Button'},
+  {name:'Maya , see you later , 11:41 AM',role:'ListItem'},{name:'Maya , ok , 23:42',role:'ListItem'},{name:'Omar (direct message), Online',role:'Hyperlink'},{name:'Message @Maya',role:'Edit',x:200,y:900,w:500,h:50}];
+const who=name=>plain(box.discordRecipients(chat,name)).map(c=>c.name);
+assert.deepEqual(who('Maya'),['Maya (direct message), Idle']);assert.deepEqual(who('May'),[],'Part of a name is not a match');
+assert.equal(box.discordRecipients([{name:'Maya, maya_one',role:'ListItem'},{name:'Maya, maya_two',role:'ListItem'}],'Maya').length,2,'Two people still need a choice');
+assert(!plain(box.discordControls(chat,{recipient:'Maya',text:'hi'})).some(c=>/Omar|see you later/.test(c.name)),'Other chats stay on this PC');
+const route=action=>plain(box.discordStep(action,{app:'discord',message:{recipient:'Maya',text:'hi'}},{controls:chat}));
+assert.deepEqual(route({tool:'control',arguments:{name:'Find or start a conversation'}}),{tool:'key',arguments:{key:'Ctrl+K'}});
+assert.deepEqual(route({tool:'click',arguments:{x:50,y:10}}),{tool:'key',arguments:{key:'Ctrl+K'}});
+assert.deepEqual(route({tool:'click',arguments:{x:300,y:920}}),{tool:'control',arguments:{name:'Message @Maya'}});
 
 // "Send it" approves exactly the message on screen, once.
 for(const words of ['send it','Send it.','yes, send it','send it now','Sophie, send it please']){

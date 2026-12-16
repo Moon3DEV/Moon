@@ -71,7 +71,10 @@ pub fn body(model:&str,turns:&[Value],plan:bool,action:bool,limit:u32)->Result<V
         body["reasoning_effort"]=json!("none");body["reasoning_format"]=json!("hidden");
     }
     if action{
-        body["tools"]=json!([function(crate::desktop_plan::action_definition())]);
+        let mut tool=function(crate::desktop_plan::action_definition());
+        // Groq refuses the whole reply when a required field is missing. Moon checks the rest itself.
+        tool["function"]["parameters"]["required"]=json!(["tool","arguments","expected"]);
+        body["tools"]=json!([tool]);
         body["tool_choice"]=json!({"type":"function","function":{"name":"desktop_action"}});
     }else if plan{
         body["tools"]=json!([function(crate::desktop_plan::definition())]);

@@ -72,11 +72,19 @@ internal static partial class InputControl {
         if(buttons.Length!=1)throw new Exception("The browser does not expose a unique close button for this tab.");
         var r=buttons[0].Current.BoundingRectangle;Guide.Outline(new System.Drawing.Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height),buttons[0].Current.Name,"mouse");Guide.Glide((int)(r.Left+r.Width/2),(int)(r.Top+r.Height/2));Delay(35);Check();if(Selected(match[0])!=false)throw new Exception("The active tab changed.");ClickScreenPoint(bound,(int)(r.Left+r.Width/2),(int)(r.Top+r.Height/2));
     }
+    // A long Discord chat fills the list before its message box, direct messages and newest messages.
+    static IEnumerable<AutomationElement> Limit(this IEnumerable<AutomationElement> found,string process){
+        if(!process.Equals("discord",StringComparison.OrdinalIgnoreCase))return found.Take(100);
+        var all=found.ToArray();if(all.Length<=100)return all;
+        var first=all.Where(e=>e.Current.ControlType==ControlType.Edit).Take(10)
+            .Concat(all.Where(e=>e.Current.ControlType==ControlType.Hyperlink).Take(40)).ToArray();
+        return first.Concat(all.Take(60).Except(first)).Concat(all.Skip(Math.Max(60,all.Length-40)).Except(first)).ToArray();
+    }
     static object[] Tree(){
         try{
             var root=AutomationElement.FromHandle(bound);var types=new[]{ControlType.Edit,ControlType.Button,ControlType.Hyperlink,ControlType.Text,ControlType.ListItem,ControlType.TabItem,ControlType.Document};System.Drawing.Rectangle client;var origin=new Point();if(!GetClientRect(bound,out client)||!ClientToScreen(bound,ref origin))return new object[0];
             return root.FindAll(TreeScope.Descendants,new OrCondition(types.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray())).Cast<AutomationElement>()
-            .Where(e=>!e.Current.IsOffscreen&&!e.Current.IsPassword&&e.Current.IsEnabled&&!String.IsNullOrWhiteSpace(e.Current.Name)).Take(100)
+            .Where(e=>!e.Current.IsOffscreen&&!e.Current.IsPassword&&e.Current.IsEnabled&&!String.IsNullOrWhiteSpace(e.Current.Name)).Limit(ProcessName())
             .Select(e=>{var r=e.Current.BoundingRectangle;return (object)new{name=e.Current.Name.Substring(0,Math.Min(160,e.Current.Name.Length)),role=e.Current.ControlType.ProgrammaticName,focused=e.Current.HasKeyboardFocus,selected=Selected(e),x=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.X-origin.x)*1000/client.Width))),y=r.IsEmpty?-1:Math.Max(0,Math.Min(1000,(int)((r.Y-origin.y)*1000/client.Height))),w=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Width*1000/client.Width))),h=r.IsEmpty?0:Math.Max(0,Math.Min(1000,(int)(r.Height*1000/client.Height)))};}).ToArray();
         }catch(InvalidOperationException){return new object[0];}
     }

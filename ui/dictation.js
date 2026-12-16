@@ -14,6 +14,9 @@ function dictationRecipient(value){
 }
 function dictatedMessage(raw){
   let words=String(raw||'').trim().replace(/\s+/g,' '),discord=false;
+  // "To: Maya  Send: I'll be late"
+  const form=/^to\s*:\s*(.+?)[\s,;]+(?:send|message|say|text)\s*:\s*(.+)$/iu.exec(words);
+  if(form)return finishDictation(form[1].replace(new RegExp('\\s+'+discordPhrase+'$','iu'),''),form[2],true);
   const take=(pattern,value='')=>{const next=words.replace(pattern,value);if(next!==words){words=next;return true;}return false;};
   if(take(new RegExp('^(?:'+discordPhrase+'|(?:open|go to)\\s+discord)(?:\\s*,\\s*|\\s+)(?:and\\s+)?(?:then\\s+)?','iu')))discord=true;
   let rest='',recipient='',m;
@@ -53,10 +56,43 @@ function dictatedMessage(raw){
 }
 function finishDictation(name,body,discord){
   const recipient=dictationRecipient(name);
-  const text=String(body||'').trim().replace(/^(?:saying|that|and say)\s+/iu,'').replace(/^["“]|["”]$/g,'').trim();
+  // A closing "and send it" is an instruction. The draft is still shown first.
+  const text=String(body||'').trim().replace(/^(?:saying|that|and say)\s+/iu,'').replace(/[\s,]+and\s+(?:then\s+)?send\s+it(?:\s+now)?[.!]?$/iu,'').replace(/^["“]|["”]$/g,'').trim();
   // "... while I'm away" starts Away mode instead.
   if(!recipient||!text||new RegExp('^'+discordPhrase+'$','iu').test(text)||/^(?:while|when)\s+i(?:['’]m| am)\s+away\b/iu.test(text))return null;
   return {recipient,text,discord};
+}
+
+// Replies such as "continue" answer Sophie. They are never someone's name.
+const replyCommand=/^(?:continue|go on|go ahead|resume|retry|try again|again|stop|cancel|never ?mind|forget it|wait|help|yes|yeah|yep|no|nope|ok|okay|sure|thanks|thank you|hello|hi|hey|done|next|back|send|send it|clear|undo|skip)$/i;
+
+// The people Discord offers for this name. A chat also lists every message and author
+// by name, so those are left out. An existing direct message is the clearest match.
+function discordRecipients(controls,recipient){
+  const wanted=recipient.toLowerCase(),named=(controls||[]).filter(c=>/button|listitem|hyperlink/i.test(c.role||'')).filter(c=>{
+    const name=String(c.name||'').trim().toLowerCase();
+    return name===wanted||name.startsWith(wanted+' (')||name.startsWith(wanted+',')||name.startsWith(wanted+' ,');
+  }).filter(c=>!/\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?\s*$/i.test(c.name));
+  const direct=named.filter(c=>/\(direct message\)/i.test(c.name));
+  return direct.length?direct:named;
+}
+function discordComposer(control,recipient){
+  return /edit/i.test(control.role||'')&&['message @'+recipient.toLowerCase(),'message '+recipient.toLowerCase()].includes(String(control.name||'').trim().toLowerCase());
+}
+const quickSwitcher=/^(?:find or start a conversation|quick switcher)$/i;
+// Only what this message needs goes to the model, not the rest of the chat.
+function discordControls(controls,message){
+  const people=discordRecipients(controls,message.recipient);
+  return (controls||[]).filter(c=>c.focused||/edit/i.test(c.role||'')||people.includes(c)||quickSwitcher.test(String(c.name||'').trim())||String(c.name||'').includes(message.text));
+}
+// Opening the switcher by its button or by a point on it is the same as Ctrl+K.
+function discordStep(action,scope,obs){
+  if(scope.app!=='discord'||!scope.message||!action?.arguments)return action;
+  const {tool,arguments:args}=action;
+  let name=tool==='control'?args.name:'';
+  if(tool==='click')name=(obs.controls||[]).find(c=>args.x>=c.x&&args.x<=c.x+c.w&&args.y>=c.y&&args.y<=c.y+c.h&&(quickSwitcher.test(c.name)||discordComposer(c,scope.message.recipient)||discordRecipients(obs.controls,scope.message.recipient).includes(c)))?.name||'';
+  if(quickSwitcher.test(String(name).trim()))return {...action,tool:'key',arguments:{key:'Ctrl+K'}};
+  return tool==='click'&&name?{...action,tool:'control',arguments:{name}}:action;
 }
 
 // Saying "send it" after the draft is shown approves that one message, once.

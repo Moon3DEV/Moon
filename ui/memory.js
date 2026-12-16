@@ -315,10 +315,12 @@ function memoryIntent(raw,text,skipObservation=false){
     const c=working.choice,selected=c.names.find(n=>n.toLowerCase()===text.toLowerCase())||c.names[({'first':1,'second':2,'the first one':1,'the second one':2}[text.toLowerCase()]||Number(text))-1];
     if(selected)return {reply:setDraft(selected,c.text)};
     const named=/^(?:to )?(my [\p{L}-]+|[\p{L}\d_@.-]{1,50})$/iu.exec(text);
-    if(!c.names.length&&named){
+    if(!c.names.length&&named&&!replyCommand.test(text)){
       const people=contactsFor(named[1]);
       return {reply:people.length===1?setDraft(people[0],c.text):'I don’t know who that is yet. What is their Discord name?'};
     }
+    // Any other request drops the question, so a later word is not taken as the answer.
+    if(!replyCommand.test(text)){working.choice=null;storeWorking();}
   }
   const fix=draftCorrection.exec(requestLead(raw));
   if(fix&&working.draft)return {reply:setDraft(working.draft.person,fix[1])};

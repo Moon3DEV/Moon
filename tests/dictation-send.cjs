@@ -36,6 +36,16 @@ async function dictate(heard,person,text,options={}){
     ['@'+person+' draft',[{name:label,role:'Edit',focused:true}],'send',{}],
     ['@'+person+' sent',shown(),'done',{}]
   ];
+  if(options.busy){
+    // A real Discord window: long chat, direct messages and the recipient's chat already open.
+    const chat=[{name:'Find or start a conversation',role:'Button'},{name:person+' (direct message), Idle',role:'Hyperlink'},{name:person,role:'Button'},...Array.from({length:60},(_,i)=>({name:person+' , otherchat '+i+' , 11:'+(10+i%50)+' AM',role:'ListItem'}))];
+    const field=focused=>({name:label,role:'Edit',focused});
+    scenes.splice(0,scenes.length,
+      ['@'+person,[...chat,field(false)],'control',{name:options.busy==='link'?person+' (direct message), Idle':label}],
+      ['@'+person+' ready',[...chat,field(true)],'type',{text}],['@'+person+' draft',[...chat,field(true)],'send',{}],
+      ['@'+person+' sent',[...chat,{name:'Me , '+text+' , 11:59 AM',role:'ListItem'},field(true)],'done',{}]);
+  }
+  let failures=options.toolErrors||0;
   box.native=async(command,args)=>{
     if(command==='controls')return {level:options.level||'Trusted',enabled:['Manage windows','Screen snapshot',options.groq?'Groq API':'Claude API','Open apps',...(options.noSend?[]:['Send messages'])]};
     if(command==='agent_begin'){assert.equal(args.groq,!!options.groq);return 'lease';}
@@ -48,7 +58,7 @@ async function dictate(heard,person,text,options={}){
   const voice=source('conversation');
   run(voice.slice(voice.indexOf('function normalizeVoice('),voice.indexOf('async function speechPacket(')));
   byId('groq-model').value='fixture';const requests=[];
-  box.modelCall=async request=>{requests.push(request);return JSON.stringify({tool:scenes[stage][2],arguments:scenes[stage][3],expected:'Step '+stage,verified:stage>0,evidence:scenes[stage][0]});};
+  box.modelCall=async request=>{requests.push(request);if(failures-->0)throw Error('The Groq model did not return a usable action. Try again or choose another model.');return JSON.stringify({tool:scenes[stage][2],arguments:scenes[stage][3],expected:'Step '+stage,verified:stage>0,evidence:scenes[stage][0]});};
   const say=async words=>{question.value=box.normalizeVoice(words);await submit({target:byId('chat-form'),preventDefault(){},stopImmediatePropagation(){}});};
   await say(heard);
   assert(replies.at(-1).includes(text),'The draft is shown: '+replies.at(-1));assert.equal(tools.length,0,'Nothing happens in Discord before approval');
@@ -81,6 +91,11 @@ async function dictate(heard,person,text,options={}){
   assert.equal(groq.sent().length,1,groq.replies.join(' / '));assert.deepEqual(groq.questions,[]);
   assert(groq.requests.length>=6&&groq.requests.every(r=>r.groq===true&&r.cloud===true&&r.structuredAction===true&&r.model==='fixture'));
   if(process.env.MOON_TEST_SIZES)console.log('Request characters:',groq.requests.map(r=>r.messages[0].content.length).join(' '),'· images:',groq.requests.filter(r=>r.snapshot).length);
+  for(const busy of ['open','link'])for(const person of ['Maya','KJ']){
+    const task=await dictate('tell '+person+' on discord hi there',person,'hi there',{groq:true,busy,toolErrors:1});
+    assert.equal(task.sent().length,1,busy+' '+person+': '+task.replies.join(' / '));
+    assert(task.requests.every(r=>!r.messages[0].content.includes('otherchat ')),'Other messages are not sent to the model');
+  }
   console.log('PASS dictated Discord message from speech to one approved send, without a click in Trusted.');
   process.exit(0);
 })().catch(error=>{console.error(error);process.exit(1);});
