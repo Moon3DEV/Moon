@@ -2229,7 +2229,7 @@ dependencies = [
 
 [[package]]
 name = "moon"
-version = "0.44.16"
+version = "0.44.17"
 dependencies = [
  "base64 0.22.1",
  "jsonwebtoken",
