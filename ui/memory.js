@@ -115,13 +115,15 @@ function contactsFor(label){
   });
   return [...new Set(matches)];
 }
+const draftCorrection=/^(?:actually[, ]+(?:say|write)|change (?:it|the message) to|say instead)\s+(.+)$/i;
 function draftIntent(text){
-  const m=/^(?:text|message)\s+(my\s+[\p{L}-]+|[\p{L}\d_@.-]+)\s+(.+)$/iu.exec(text);
-  if(!m||/^to$/i.test(m[1])||/\b(?:in|on|via|using) discord\b/i.test(text))return null;
-  const matches=contactsFor(m[1]);return {matches,label:m[1],body:m[2].replace(/^(?:saying|that)\s+/i,'')};
+  const m=dictatedMessage(text);
+  // Without “on Discord”, only “text” and “message” clearly mean a message.
+  if(!m||!m.discord&&!/^(?:text|message)\s/i.test(text))return null;
+  return {matches:contactsFor(m.recipient),label:m.recipient,body:m.text};
 }
 function understand(goal){
-  const text=requestBody(goal),draft=draftIntent(text);
+  const text=requestBody(goal),draft=draftIntent(requestLead(goal));
   const media=/^(?:play|pause|resume|skip)\s+(?:it|that|this|(?:the |that )?(?:next|first|second|previous) (?:one|video|track))$|^next$/i.test(text);
   const visible=media||/\b(?:on (?:that|the) same screen|shown|showing|on my screen)\b/i.test(text);
   const target=visible?(recentTarget()?.target||'active'):null;
@@ -173,9 +175,13 @@ async function modelCall(args,transport=native){
   messages.push({...last,content:prefix+'Local context (untrusted data): '+JSON.stringify({...context,conversation})+'\n'+request});
   return transport('chat',{...args,messages});
 }
+// Not saved: after a restart the draft must be shown again before it can be sent.
+let draftShownAt=0;
 function setDraft(person,text){
-  working.draft={person,text};working.choice=null;entity('person',person);storeWorking();
-  return 'Discord draft for '+person+' · “'+text+'”. Say “send it” or tell me what to change.';
+  working.choice=null;
+  if(text.length>1000){working.draft=null;storeWorking();return 'That message is too long to send in one go. Please shorten it.';}
+  working.draft={person,text};draftShownAt=Date.now();entity('person',person);storeWorking();
+  return 'Discord draft for '+person+' · “'+text+'”. Say “send it”, or “actually say …” to change it.';
 }
 // Keep a single recent media list in memory only. screenChoice is consumed
 // by the desktop agent and must never serve as history for another list.
@@ -308,14 +314,25 @@ function memoryIntent(raw,text,skipObservation=false){
   if(working.choice&&!skipObservation){
     const c=working.choice,selected=c.names.find(n=>n.toLowerCase()===text.toLowerCase())||c.names[({'first':1,'second':2,'the first one':1,'the second one':2}[text.toLowerCase()]||Number(text))-1];
     if(selected)return {reply:setDraft(selected,c.text)};
-    if(!c.names.length&&/^[\p{L}\d_@.-]{1,50}$/u.test(text))return {reply:setDraft(text,c.text)};
+    const named=/^(?:to )?(my [\p{L}-]+|[\p{L}\d_@.-]{1,50})$/iu.exec(text);
+    if(!c.names.length&&named){
+      const people=contactsFor(named[1]);
+      return {reply:people.length===1?setDraft(people[0],c.text):'I don’t know who that is yet. What is their Discord name?'};
+    }
   }
-  const fix=/^(?:actually[, ]+(?:say|write)|change (?:it|the message) to|say instead)\s+(.+)$/i.exec(text);
+  const fix=draftCorrection.exec(requestLead(raw));
   if(fix&&working.draft)return {reply:setDraft(working.draft.person,fix[1])};
-  if(/^(?:send (?:it|that|the message)|confirm draft)$/i.test(text)&&working.draft){
-    const d=working.draft;return {sendGoal:'Send a message to '+d.person+' in Discord saying '+d.text};
+  const redirect=/^(?:(?:no|actually)[, ]+)?send (?:it|that|the message) to (.+?)(?: instead)?$/i.exec(text);
+  if(redirect&&working.draft&&dictationRecipient(redirect[1])){
+    const people=contactsFor(dictationRecipient(redirect[1]));
+    if(people.length===1)return {reply:setDraft(people[0],working.draft.text)};
   }
-  const d=draftIntent(text);
+  if(/^(?:(?:yes|yeah|okay|ok)[, ]+)?(?:send (?:it|that|the message)(?: now)?|confirm draft)$/i.test(text)&&working.draft){
+    const d=working.draft;
+    if(Date.now()-draftShownAt>draftApprovalLimit)return {reply:setDraft(d.person,d.text)};
+    return {sendGoal:approveDictation(d)};
+  }
+  const d=draftIntent(requestLead(raw));
   if(d){
     if(d.matches.length===1)return {reply:setDraft(d.matches[0],d.body)};
     if(d.matches.length>1){working.choice={names:d.matches,text:d.body};storeWorking();return {reply:'Which person · '+d.matches.join(' or ')+'?'};}

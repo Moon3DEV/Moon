@@ -132,6 +132,10 @@ function replayHistory(rows,task){const trail=rows.filter(r=>r.thumb&&r.marker&&
 function messageContract(task){
   task=task.trim();
   const m=/\b(?:send\s+(?:a\s+)?message\s+to|message(?:\s+to)?|tell|find)\s+([\p{L}\d_@. -]+?)(?:,?\s+and\s+(?:tell|message)\s+(?:her|him|them)\s+|\s+(?:that|saying)\s+|:\s*|,\s*["“])(.+)$/iu.exec(task);
+  const spoken=dictatedMessage(task);
+  // Plain “tell” is ordinary chat unless the request names Discord.
+  if(spoken&&(spoken.discord||/^(?:text|message|dm|send)\b/i.test(task)))return {recipient:spoken.recipient,text:spoken.text};
+  if(m&&!dictationRecipient(m[1].replace(/\s+(?:in|on|via|using)\s+discord$/i,'')))return null;
   return m?{recipient:m[1].trim().replace(/\s+(?:in|on|via|using)\s+discord$/i,'').replace(/^@/,''),text:m[2].trim().replace(/^["“]|["”]$/g,'')}:null;
 }
 const agentTools={
@@ -662,6 +666,8 @@ async function runDesktopAgent(target,task,id,invoke=native){
     if(access.level==='Lockdown'||!access.enabled.includes(kind))throw Error('Enable '+kind+' in Permissions.');
   }
   const app=displayName.toLowerCase(),scope={goal:task,app,browser:browserTask,readOnly:app.includes('roblox'),game:app.includes('minecraft'),message:app==='discord'?messageContract(task):null};
+  const approval=takeDictationApproval(task);
+  if(approval&&app==='discord')scope.message={recipient:approval.recipient,text:approval.text};
   if(app==='discord'&&/\b(tell|message|send)\b/i.test(task)&&!scope.message)throw Error('What exact message should I send, and to whom?');
   if(scope.game&&/multiplayer|public server/i.test(task))throw Error('Minecraft input is limited to a verified private single-player world.');
   if(scope.message&&scope.message.text===scope.message.recipient)throw Error('Please specify a distinct message and recipient.');
@@ -860,7 +866,8 @@ async function runDesktopAgent(target,task,id,invoke=native){
         const send=a.tool==='send',trusted=(await invoke('controls')).level==='Trusted'&&agentTrusted.value.toLowerCase().split(',').map(s=>s.trim()).includes(binding.process.toLowerCase());
         if(send){await agentPermission('Send messages');args={...scope.message};}
         const effect=protectedEffect(scope,a,obs);if(effect)await agentPermission(effect.permission);
-        if(!dry&&(send||effect)&&!trusted){
+        const spokenApproval=send&&!effect&&!!approval&&args.recipient===approval.recipient&&args.text===approval.text;
+        if(!dry&&(send||effect)&&!trusted&&!spokenApproval){
           const details=effect?effect.detail:send?'Recipient: '+args.recipient+'\nMessage: '+args.text:binding.title+'\n'+a.expected+'\n'+a.tool+' '+JSON.stringify(args);
           if(!await agentQuestion(send?'Send this message?':'Allow this action?',details))throw Error('Action cancelled.');
           check();await tool('resume');const now=await tool('observe');
@@ -873,6 +880,8 @@ async function runDesktopAgent(target,task,id,invoke=native){
         }
         const changesPage=!effect&&!dry&&(['navigate','click','control'].includes(a.tool)||a.tool==='key'&&args.key==='Enter');
         const before=changesPage?await browserContext(null,args.url):null;
+        // Forget the draft first: an unconfirmed delivery must not be sent twice.
+        if(send&&!dry){working.draft=null;storeWorking();}
         if(effect)args.effect=effect.permission;args.step=step;const result=await tool(a.tool,args,send||!!effect);
         if(before)await browserContext(before,args.url);
         working.counters=working.counters||{steps:0,images:0,tokens:0};working.counters.steps++;storeWorking();if(a.tool==='clipboardRead'&&!result?.dry){turn('assistant',result.text||'Clipboard is empty.');return 'shown locally';}if(result?.ok===false)throw Error(result.error||'The media session declined the action.');

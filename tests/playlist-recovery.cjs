@@ -94,7 +94,7 @@ async function fixture(scenario) {
   }
   box.native = invoke;
   vm.createContext(box);
-  for (const file of ['chatgpt','jobs','context','screen-items','agent']) {
+  for (const file of ['chatgpt','dictation','jobs','context','screen-items','agent']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui',file+'.js'),'utf8'),box,{filename:file+'.js'});
   }
   box.rememberTarget(original,'YouTube',true,true);

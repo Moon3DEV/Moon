@@ -34,7 +34,7 @@ run("const historyKey='sophie-agent-history';");
 }
 const jobs=source('jobs');
 run(jobs.slice(jobs.indexOf('function requestBody('),jobs.indexOf('function desktopStep(')));
-for(const name of ['memory','screen-items','task-router','requests'])run(source(name));
+for(const name of ['dictation','memory','screen-items','task-router','requests'])run(source(name));
 box.modelCall=async args=>{assert.equal(args.desktopTools,false);calls.push(args.snapshot?'vision':'explanation');return 'The disk is full.';};
 async function say(text){
   calls.length=0;question.value=text;let handled=false;

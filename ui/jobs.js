@@ -23,15 +23,19 @@ const desktopVerbs='switch to|bring up|launch|start|open|close|quit|exit|focus|m
 const actionPrefix=new RegExp('^('+desktopVerbs+')\\s+(.+)$','i');
 const nextAction=new RegExp('(?:\\s*,?\\s+(?:and then|then|and)|[,;]\\s*)\\s*(?=(?:please\\s+)?(?:'+desktopVerbs+')\\b)','i');
 function requestBody(raw){
+  return requestLead(raw)
+    .replace(/\bweb(?:roswer|rowser|brower)\b/ig,'web browser')
+    .replace(/\s+(?:for me|please)(?:[.!?]+)?$/i,'').replace(/[.!?]+$/,'').trim();
+}
+// Removes the name and polite opening only, so a dictated message keeps its ending.
+function requestLead(raw){
   const names=['moon','sophia',typeof assistantName==='function'?assistantName():''].filter(Boolean);
   let text=raw.trim().replace(/^(?:yeah|okay|alright)[, ]+(?=(?:can|could|would|will) you )/i,'');
   for(const name of names){
     const head=text.match(/^(?:hey\s+|okay\s+)?([^,\s]+)[,\s]+/i);
     if(head && head[1].toLowerCase()===name.toLowerCase()){text=text.slice(head[0].length);break;}
   }
-  return text.replace(/^(?:please[,\s]+)?(?:(?:can|could|would|will) you(?: please)?\s+|(?:i(?:'d| would) like|i want|i need) you to\s+)?(?:go ahead and\s+)?(?:please[,\s]+)?/i,'')
-    .replace(/\bweb(?:roswer|rowser|brower)\b/ig,'web browser')
-    .replace(/\s+(?:for me|please)(?:[.!?]+)?$/i,'').replace(/[.!?]+$/,'').trim();
+  return text.replace(/^(?:please[,\s]+)?(?:(?:can|could|would|will) you(?: please)?\s+|(?:i(?:'d| would) like|i want|i need) you to\s+)?(?:go ahead and\s+)?(?:please[,\s]+)?/i,'').trim();
 }
 function desktopStep(operation,input){
   let op=operation.toLowerCase().replace('mise','mize');

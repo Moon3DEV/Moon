@@ -320,7 +320,7 @@ document.addEventListener('submit',async e=>{
     if(remembered.windowStep){await runJob([remembered.windowStep]);return;}
     if(remembered.resumePlan){const p=remembered.resumePlan;originalTask=p.goal;interpretation=understand(p.goal);await runJob(p.steps,p.next);return;}
     if(remembered.repeat){originalTask=remembered.repeat.goal;interpretation=understand(originalTask);await runJob(remembered.repeat.steps);return;}
-    if(remembered.sendGoal){originalTask=remembered.sendGoal;await runJob([plannedStep('interact','Discord')]);return;}
+    if(remembered.sendGoal){originalTask=remembered.sendGoal;try{await runJob([plannedStep('interact','Discord')]);}finally{dictationApproval=null;}return;}
     if(remembered.assumption)turn('assistant',remembered.assumption);
     await runJob([plannedStep('interact',remembered.observe)]);return;
   }
