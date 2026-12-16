@@ -345,6 +345,19 @@ jobs:
           if-no-files-found: ignore
           compression-level: 0
 
+      - name: Check that no native title bar shows behind the island
+        shell: pwsh
+        run: |
+          $release = Join-Path $PWD 'src-tauri/target/release'
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2FrameProfile'
+          New-Item -ItemType Directory -Force -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
+          $app = Start-Process -FilePath (Join-Path $release 'moon.exe') -WorkingDirectory $release -PassThru
+          try {
+            ./tests/island-native-frame.ps1 -ProcessId $app.Id
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Install Inno Setup
         if: inputs.webview_test_only != true
         shell: pwsh
