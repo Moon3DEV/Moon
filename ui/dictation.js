@@ -93,7 +93,7 @@ function discordRecipientLabels(value){
     .replace(/\s*\((?:direct message|mensagem direta|mensagem privada|mensaje directo|message directe|message direct)\)\s*/gi,' ')
     .replace(/\s*,\s*(?:online|offline|idle|away|do not disturb|invisible|ausente|inativo|ocupado|desconectado|disponivel|nao perturbe)\s*$/i,'')
     .replace(/[\p{Extended_Pictographic}\u200d\ufe0e\ufe0f]/gu,' ')
-    .split(/\r?\n|\s*[·|]\s*/)
+    .split(/\r?\n|\s*,\s*|\s*[·|]\s*/)
     .map(part=>part.replace(/[^\p{L}\p{N}._@-]+/gu,' ').trim().replace(/^@/,''))
     .map(part=>part.split(/\s+/).filter(word=>word&&!statuses.has(word)).join(' '))
     .filter(Boolean))];
