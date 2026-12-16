@@ -486,12 +486,18 @@ function failedTargetKey(action,obs){
   return JSON.stringify([obs.window,obs.title,obs.url,action.tool,Object.entries(args).sort(([a],[b])=>a.localeCompare(b)),geometry]);
 }
 
+function liveState(entry,state,label){
+  if(!entry||typeof entry!=='object')return;
+  if(entry.dataset)entry.dataset.state=state;
+  const badge=entry.agentStepStatus||entry.querySelector?.('.agent-step-state');
+  if(badge)badge.textContent=label;
+}
+
 async function agentLoop(scope,io){
   const refreshed=new Set();
   const missed=new Map(),investigated=new Set();
   let usedFieldFallback=false,waited=false;
   let previous=null,baseline=null,failures=0,ignoredScreenNote=false;const priorBlock=typeof working!=='undefined'&&working.pendingBlockedAction?.goal===scope.goal?working.pendingBlockedAction:null,records=priorBlock?[{rejected:'Previously blocked action: '+priorBlock.detail}]:[];const deadline=Date.now()+180000;let liveEntry=null;
-  const liveState=(entry,state,label)=>{if(!entry||typeof entry!=='object')return;if(entry.dataset)entry.dataset.state=state;const badge=entry.agentStepStatus||entry.querySelector?.('.agent-step-state');if(badge)badge.textContent=label;};
   if(priorBlock){delete working.pendingBlockedAction;storeWorking();}
   for(let i=0;i<18;i++){
     io.check();if(Date.now()>deadline)throw Error('Task time limit reached.');
@@ -976,7 +982,11 @@ async function runDesktopAgent(target,task,id,invoke=native){
   }
   turn('assistant',verified);
   return dry?{status:'preview',message:verified}:verified;
-  }catch(e){if(scope.message&&!scope.submitted&&!dry)e.unsentMessage={person:scope.message.recipient,text:scope.message.text};if(id===jobId)saveStep('Stopped',String(e.message||e),'');throw e;}
+  }catch(error){
+    const e=error instanceof Error?error:Object.assign(new Error(String(error??'Desktop task failed.')),typeof error==='object'&&error?error:{});
+    if(scope.message&&!scope.submitted&&!dry)e.unsentMessage={person:scope.message.recipient,text:scope.message.text};
+    if(id===jobId)saveStep('Stopped',String(e.message||e),'');throw e;
+  }
   finally{
     if(activeAgentLease===lease){agentRunning=false;activeAgentLease='';}
     const release=Promise.resolve().then(()=>invoke('agent_end',{id:lease}));

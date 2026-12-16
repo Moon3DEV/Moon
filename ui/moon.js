@@ -91,7 +91,7 @@ async function syncShape() {
     shapeQueued = true;
     return shapeRequest;
   }
-  const dialogs = Array.from(pill.querySelectorAll(':scope > dialog[open]'))
+  const dialogs = Array.from(pill.querySelectorAll('dialog[open]'))
     .filter(dialog => dialog.getClientRects().length);
   const elements = dialogs.length ? dialogs : [pillSurface];
   const surfaces = elements.flatMap(element => {

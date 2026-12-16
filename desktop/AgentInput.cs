@@ -284,7 +284,7 @@ internal static partial class InputControl {
     }
     static string ComposerDraft(string recipient){
         var field=AutomationElement.FocusedElement;if(field==null||field.Current.ProcessId!=AutomationElement.FromHandle(bound).Current.ProcessId||field.Current.IsPassword)throw new Exception("Cannot verify the focused composer.");
-        var label=field.Current.Name.Trim();if(!new[]{"Message @"+recipient,"Message "+recipient}.Any(s=>s.Equals(label,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot confirm the recipient from the focused message field.");
+        var label=field.Current.Name.Trim();var name=recipient.Trim().TrimStart('@');if(!new[]{"Message @"+name,"Message "+name,"Conversar em @"+name,"Conversar em "+name,"Conversar com @"+name,"Conversar com "+name,"Mensagem para @"+name,"Mensagem para "+name,"Enviar mensagem para @"+name,"Enviar mensagem para "+name}.Any(s=>s.Equals(label,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot confirm the recipient from the focused message field.");
         object v;string draft=null;if(field.TryGetCurrentPattern(ValuePattern.Pattern,out v))draft=((ValuePattern)v).Current.Value;
         else if(field.TryGetCurrentPattern(TextPattern.Pattern,out v))draft=((TextPattern)v).DocumentRange.GetText(-1);
         return draft==null?null:draft.TrimEnd('\r','\n');

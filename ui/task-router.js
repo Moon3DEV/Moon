@@ -136,9 +136,14 @@ function decideRequest(text,raw,command){
   // A local operation already has a permission and execution path. Only an
   // explicit player reference should follow a previously bound media window.
   const bound=working.screenSubject?.window&&['video','song','playlist','mix','live'].includes(working.screenSubject.type)&&/^(?:pause|resume|unpause|play) (?:it|that|this)$/i.test(text);
+  // For short playback follow-ups, the current visible browser page is more
+  // reliable than the Windows media session on systems without one (or when
+  // the player does not publish a session). Keep system volume on its native path.
+  const recent=recentTarget(),browserPlayback=recent?.site&&['pause','resume','next','previous'].includes(local.playback)?recent:null;
   const remembered=memoryIntent(raw,text,!!local.playback||!!local.screen||!!local.frame||!!local.exp||!!bound);
   if(remembered)return {kind:'memory',goal,remembered};
   if(bound)return {kind:'memory',goal,remembered:{observe:working.screenSubject.window}};
+  if(browserPlayback)return {kind:'memory',goal,remembered:{observe:browserPlayback.target}};
   if(/^(?:what does (?:that|it|this) mean|explain (?:that|your last (?:reply|answer))|say that more simply)$/i.test(text)){
     const last=dialogue.messages.at(-1);
     if(working.at&&last?.role==='assistant')return {kind:'explain',goal,review:review?.message===last?review:null,reply:short(last.content,1200)};
