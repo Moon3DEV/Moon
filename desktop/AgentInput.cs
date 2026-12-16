@@ -287,7 +287,12 @@ internal static partial class InputControl {
         var label=field.Current.Name.Trim();var name=recipient.Trim().TrimStart('@');if(!new[]{"Message @"+name,"Message "+name,"Conversar em @"+name,"Conversar em "+name,"Conversar com @"+name,"Conversar com "+name,"Mensagem para @"+name,"Mensagem para "+name,"Enviar mensagem para @"+name,"Enviar mensagem para "+name}.Any(s=>s.Equals(label,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot confirm the recipient from the focused message field.");
         object v;string draft=null;if(field.TryGetCurrentPattern(ValuePattern.Pattern,out v))draft=((ValuePattern)v).Current.Value;
         else if(field.TryGetCurrentPattern(TextPattern.Pattern,out v))draft=((TextPattern)v).DocumentRange.GetText(-1);
-        return draft==null?null:draft.TrimEnd('\r','\n');
+        if(draft==null)return null;
+        draft=draft.TrimEnd('\r','\n');
+        // Some Discord UI Automation providers expose the editor placeholder
+        // through TextPattern even while the visible composer is empty.
+        if(draft.Trim().Length==0||draft.Trim().Equals(label,StringComparison.OrdinalIgnoreCase))return "";
+        return draft;
     }
     static void VerifyDraft(string recipient,string text){
         if(ComposerDraft(recipient)!=text)throw new Exception("The draft differs from the approved text.");

@@ -98,7 +98,9 @@ async function syncShape() {
     const {left,top,right,bottom,width,height} = element.getBoundingClientRect();
     if (!width || !height) return [];
     const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
-    const bridge=window.moonSurface?.bridge(element,height);
+    // The ChatGPT account notice is a standalone modal, not a dropdown from
+    // the island. Keep its native click region aligned with the painted panel.
+    const bridge=element.id==='chatgpt-notice'?null:window.moonSurface?.bridge(element,height);
     if (bridge) {
       // Leave antialiasing room on both sides of the SVG rim.
       const center=(left+right)/2,cap=top+bridge.cap,base=top+bridge.base;

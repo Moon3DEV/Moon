@@ -39,6 +39,7 @@
   }
   // Match the native hit region to the two lobes and their connecting neck.
   function bridge(el,h){
+    if(el.id==='chatgpt-notice')return null;
     const pill=el.parentElement;
     const main=el.id==='pill-surface';
     if(main&&(pill.dataset.mode!=='open'||pill.hasAttribute('data-preview')))return null;
