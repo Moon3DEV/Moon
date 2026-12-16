@@ -18,6 +18,41 @@ pub fn initialize(app:&AppHandle){
         if revision!=saved && revision==REVISION.load(Ordering::Relaxed){flush(&app);saved=revision;}
     }});
 }
+// Undocumented messages the Windows theme service uses to draw a caption.
+const WM_NCUAHDRAWCAPTION: u32 = 0x00AE;
+const WM_NCUAHDRAWFRAME: u32 = 0x00AF;
+
+unsafe extern "system" fn frameless_proc(
+    hwnd: windows_sys::Win32::Foundation::HWND, message: u32, wparam: usize, lparam: isize,
+    _id: usize, _data: usize,
+) -> isize {
+    use windows_sys::Win32::UI::{
+        Shell::DefSubclassProc,
+        WindowsAndMessaging::{WM_NCACTIVATE, WM_NCPAINT},
+    };
+    match message {
+        WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => 0,
+        // Tauri still needs this message to track focus. An lparam of -1 tells
+        // DefWindowProc to update the active state without repainting the frame.
+        WM_NCACTIVATE => DefSubclassProc(hwnd, message, wparam, -1),
+        _ => DefSubclassProc(hwnd, message, wparam, lparam),
+    }
+}
+
+// An undecorated Tauri window keeps its WS_CAPTION style. Giving it a custom
+// region turns off DWM frame rendering, so Windows can paint a classic title bar
+// that shows through the transparent pixels around the island.
+// Call this on the main thread, before the window is shown. The fault is only
+// cosmetic, so a failure here must not stop Moon from starting.
+pub fn suppress_native_frame(window: &WebviewWindow) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
+    let installed = unsafe {
+        windows_sys::Win32::UI::Shell::SetWindowSubclass(hwnd, Some(frameless_proc), 1, 0)
+    };
+    if installed == 0 { return Err("Could not hide the native window frame.".into()); }
+    Ok(())
+}
+
 pub fn moved(label:&str,pos:&PhysicalPosition<i32>){
     if !PLACED.lock().unwrap().iter().any(|v|v==label){return;}
     if pos.x<=-32000 || pos.y<=-32000{return;}

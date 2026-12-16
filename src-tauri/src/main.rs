@@ -156,7 +156,7 @@ fn main() {
     }
     std::env::set_var("WEBVIEW2_DEFAULT_BACKGROUND_COLOR","00000000");
     tauri::Builder::default()
-        .setup(|app| { windows::initialize(app.handle()); app.get_webview_window("main").unwrap().set_title(env!("ASSISTANT_NAME"))?; safety::start(app.handle().clone()); skills::start(); Ok(()) })
+        .setup(|app| { windows::initialize(app.handle()); let main = app.get_webview_window("main").unwrap(); let _ = windows::suppress_native_frame(&main); main.set_title(env!("ASSISTANT_NAME"))?; safety::start(app.handle().clone()); skills::start(); Ok(()) })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
