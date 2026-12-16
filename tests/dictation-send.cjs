@@ -21,7 +21,7 @@ async function dictate(heard,person,text,options={}){
     pill:byId('pill'),originalTask:'',listening:false,dialog:{open:false},launchTarget:'',mediaIntent:'',cleanTimer:0,
     screenImage:'',fileAttachment:null,sequence:0,frameNames:[],numbers:{},activeSkillReport:null,mode(){},openFrame(){},
     busy(on){window.sophiaBusy=on;},statusText(){},turn(role,words){replies.push(words);},assistantName:()=>'Sophie',providerName:()=>'Fixture',
-    isClaude:()=>true,provider:{value:'claude'},claudeModel:{value:'fixture'},consent:async()=>true,wordCommand:()=>null,isVersionQuestion:()=>false,skillRequest:()=>null,
+    isClaude:()=>!options.groq,provider:{value:options.groq?'groq':'claude'},claudeModel:{value:'fixture'},consent:async()=>true,wordCommand:()=>null,isVersionQuestion:()=>false,skillRequest:()=>null,
     cleanConversation(){},finishClean(){},stopCurrentActivity:()=>false,lastWindow:'',newestSite:'',providerReady:Promise.resolve(),conversationalIntent:()=>null,
     plannedStep:(op,target)=>({op,target,label:target,kind:'Manage windows'})
   });
@@ -37,8 +37,8 @@ async function dictate(heard,person,text,options={}){
     ['@'+person+' sent',shown(),'done',{}]
   ];
   box.native=async(command,args)=>{
-    if(command==='controls')return {level:options.level||'Trusted',enabled:['Manage windows','Screen snapshot','Claude API','Open apps',...(options.noSend?[]:['Send messages'])]};
-    if(command==='agent_begin')return 'lease';
+    if(command==='controls')return {level:options.level||'Trusted',enabled:['Manage windows','Screen snapshot',options.groq?'Groq API':'Claude API','Open apps',...(options.noSend?[]:['Send messages'])]};
+    if(command==='agent_begin'){assert.equal(args.groq,!!options.groq);return 'lease';}
     if(command!=='agent_tool')return {};
     const state={window:'window:70:80',title:scenes[stage][0],process:'Discord',url:'',width:600,height:500,image:'image-'+stage,controls:scenes[stage][1]};
     if(['bind','observe','resume'].includes(args.tool))return state;
@@ -47,13 +47,14 @@ async function dictate(heard,person,text,options={}){
   for(const name of ['chatgpt','dictation','jobs','context','memory','screen-items','agent','task-router','requests'])run(source(name));
   const voice=source('conversation');
   run(voice.slice(voice.indexOf('function normalizeVoice('),voice.indexOf('async function speechPacket(')));
-  box.modelCall=async()=>JSON.stringify({tool:scenes[stage][2],arguments:scenes[stage][3],expected:'Step '+stage,verified:stage>0,evidence:scenes[stage][0]});
+  byId('groq-model').value='fixture';const requests=[];
+  box.modelCall=async request=>{requests.push(request);return JSON.stringify({tool:scenes[stage][2],arguments:scenes[stage][3],expected:'Step '+stage,verified:stage>0,evidence:scenes[stage][0]});};
   const say=async words=>{question.value=box.normalizeVoice(words);await submit({target:byId('chat-form'),preventDefault(){},stopImmediatePropagation(){}});};
   await say(heard);
   assert(replies.at(-1).includes(text),'The draft is shown: '+replies.at(-1));assert.equal(tools.length,0,'Nothing happens in Discord before approval');
   await say('send it');
   const sent=()=>tools.filter(t=>t.tool==='send').map(plain);
-  return {say,sent,questions,replies,draft:()=>run('working.draft')};
+  return {say,sent,requests,questions,replies,draft:()=>run('working.draft')};
 }
 (async()=>{
   // Punctuation at the end is what the precise speech engine returns most often.
@@ -76,6 +77,10 @@ async function dictate(heard,person,text,options={}){
   assert.deepEqual(guarded.questions,['Allow screen access for this task?']);assert.equal(guarded.sent().length,0,'Guarded still needs its click');assert.match(guarded.replies.join(' '),/Screen access cancelled/);
   const allowed=await dictate('tell maya on discord hi there','maya','hi there',{level:'Guarded',click:'yes'});
   assert.deepEqual(allowed.questions,['Allow screen access for this task?']);assert.equal(allowed.sent().length,1);
+  const groq=await dictate('tell maya on discord hi there','maya','hi there',{groq:true});
+  assert.equal(groq.sent().length,1,groq.replies.join(' / '));assert.deepEqual(groq.questions,[]);
+  assert(groq.requests.length>=6&&groq.requests.every(r=>r.groq===true&&r.cloud===true&&r.structuredAction===true&&r.model==='fixture'));
+  if(process.env.MOON_TEST_SIZES)console.log('Request characters:',groq.requests.map(r=>r.messages[0].content.length).join(' '),'· images:',groq.requests.filter(r=>r.snapshot).length);
   console.log('PASS dictated Discord message from speech to one approved send, without a click in Trusted.');
   process.exit(0);
 })().catch(error=>{console.error(error);process.exit(1);});

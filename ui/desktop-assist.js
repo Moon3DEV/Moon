@@ -122,7 +122,7 @@ async function moveResult(target,id){
   if(id!==jobId)return;
   const result=await native('launch',{operation:'move-display',target:name+'|'+display,confirmed:true});if(result)lastWindow=result;
 }
-function hasPlanner(){return provider.value==='chatgpt'||isClaude()||provider.value==='code'||!!localModel.value.trim();}
+function hasPlanner(){return provider.value==='chatgpt'||provider.value==='groq'||isClaude()||provider.value==='code'||!!localModel.value.trim();}
 async function modelChoice(pending,input){
   const {permission,request:ai}=selectedAI();const {model}=ai;
   if(!hasPlanner()||!model)return null;

@@ -2,7 +2,7 @@ use std::{fs, io::{BufRead, BufReader, Read, Seek, SeekFrom, Write}, os::windows
 use serde_json::{json,Value};
 use tauri::{AppHandle,Manager};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
-const TYPES: [&str;14] = ["ChatGPT","Local AI","Open apps","Media","Delete files","Send messages","Payments","Shell","Claude API","Screen snapshot","Microphone","Manage windows","Coding assistant","Read-only skills"];
+const TYPES: [&str;15] = ["ChatGPT","Local AI","Open apps","Media","Delete files","Send messages","Payments","Shell","Claude API","Groq API","Screen snapshot","Microphone","Manage windows","Coding assistant","Read-only skills"];
 struct State { level:String, enabled:Vec<String>, history:Vec<Value>, job:Option<Child>, generation:u64 }
 static STATE: Mutex<Option<State>>=Mutex::new(None);
 struct Watch { child:Option<Child>, epoch:u64, latest:Value }
@@ -240,12 +240,16 @@ fn desktop_worker()->Result<Command,String>{
     let mut command=Command::new(path);command.creation_flags(0x08000000);Ok(command)
 }
 #[tauri::command]
-pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,chatgpt:Option<bool>,cloud:Option<bool>,bridge:Option<bool>,snapshot:Option<String>,attachment:Option<Value>,profile:Option<Value>,desktop_tools:Option<bool>,agent_brain:Option<bool>,item_stage:Option<String>,web_search:Option<bool>,report_summary:Option<bool>,word_result:Option<Value>,structured_action:Option<bool>,stream:tauri::ipc::Channel<String>)->Result<Value,String>{
+pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,chatgpt:Option<bool>,groq:Option<bool>,cloud:Option<bool>,bridge:Option<bool>,snapshot:Option<String>,attachment:Option<Value>,profile:Option<Value>,desktop_tools:Option<bool>,agent_brain:Option<bool>,item_stage:Option<String>,web_search:Option<bool>,report_summary:Option<bool>,word_result:Option<Value>,structured_action:Option<bool>,stream:tauri::ipc::Channel<String>)->Result<Value,String>{
     let gpt=chatgpt==Some(true);
     if gpt&&(cloud!=Some(true)||bridge==Some(true)||web_search==Some(true)||word_result.is_some()||report_summary==Some(true)||structured_action==Some(true)){
         return Err("This request type is unavailable with ChatGPT.".into())
     }
-    let bridge=bridge.unwrap_or(false);let cloud=cloud.unwrap_or(false)&&!bridge;let kind=if gpt{"ChatGPT"}else if bridge{"Coding assistant"}else if cloud{"Claude API"}else{"Local AI"};
+    let groq=groq==Some(true);
+    if groq&&(gpt||cloud!=Some(true)||bridge==Some(true)||web_search==Some(true)||word_result.is_some()||report_summary==Some(true)){
+        return Err("This request type is unavailable with Groq.".into())
+    }
+    let bridge=bridge.unwrap_or(false);let cloud=cloud.unwrap_or(false)&&!bridge;let kind=if gpt{"ChatGPT"}else if groq{"Groq API"}else if bridge{"Coding assistant"}else if cloud{"Claude API"}else{"Local AI"};
     let structured_action=structured_action==Some(true);
     if model.is_empty()||model.len()>128||messages.is_empty()||messages.len()>16{return Err("Choose an installed model and enter a message.".into())}
     if structured_action&&(!cloud||agent_brain!=Some(true)||web_search==Some(true)||report_summary==Some(true)||word_result.is_some()){
@@ -325,6 +329,13 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
                         crate::chatgpt::Purpose::Answer
                     };
                     crate::chatgpt::config(&bearer,&model,turns,purpose)?
+                }else if groq{
+                    let key=crate::groq::read()?;
+                    let limit=if structured_action{1800}else if item_stage.as_deref()==Some("inventory"){2400}else if item_stage.is_some(){500}else{1400};
+                    let body=crate::groq::body(&model,&turns,offer_tools,structured_action,limit)?;
+                    // Groq limits requests per minute. curl waits for the time Groq asks for.
+                    cmd.args(["--proto","=https","--retry","2","--retry-max-time","40","--config","-",crate::groq::CHAT]);
+                    crate::groq::config(&key,&body)
                 }else{
                 let system=turns.remove(0);let key=crate::claude::read()?;
                 cmd.args(["--proto","=https","--config","-","-H","anthropic-version: 2023-06-01","https://api.anthropic.com/v1/messages"]);
@@ -369,7 +380,11 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
         let mut error=None;
         let mut sources=Vec::new();
         let mut search_succeeded=false;
-        for line in std::io::BufReader::new(reader.take(2_000_000)).lines() {
+        let lines:Box<dyn Iterator<Item=std::io::Result<String>>>=if groq{
+            let mut body=String::new();let _=reader.take(2_000_000).read_to_string(&mut body);
+            Box::new(crate::groq::events(&body).into_iter().map(|event|Ok(event.to_string())))
+        }else{Box::new(std::io::BufReader::new(reader.take(2_000_000)).lines())};
+        for line in lines {
             let line=line.map_err(|e|e.to_string());
             let Ok(line)=line else {break};
             let payload=if cloud{line.strip_prefix("data: ").unwrap_or(&line)}else{&line};
@@ -389,7 +404,7 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
                 }
                 continue;
             }
-            if cloud{usage.observe(&v);}
+            if cloud&&!groq{usage.observe(&v);}
             if search{
                 if v["content_block"]["type"]=="web_search_tool_result" &&
                     v["content_block"]["content"].as_array().is_some_and(|rows|rows.iter().any(|row|row["type"]=="web_search_result")){
@@ -427,7 +442,7 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
             }else if offer_tools && cloud{
                 if plan_stream_error.is_none(){if let Err(e)=plan.accept(&v){plan_stream_error=Some(e);}}
             }
-            if v.get("error").is_some(){error=Some(if cloud{crate::claude::reply(&v).unwrap_err()}else{"Local model request failed. For desktop planning, choose an Ollama model with tool support.".to_string()});break;}
+            if v.get("error").is_some(){error=Some(if groq{crate::groq::error(&v)}else if cloud{crate::claude::reply(&v).unwrap_err()}else{"Local model request failed. For desktop planning, choose an Ollama model with tool support.".to_string()});break;}
             if let Some(text)=v.pointer(if cloud{"/delta/text"}else{"/message/content"}).and_then(Value::as_str){
                 answer.push_str(text);if !search&&!structured_action&&(cloud||!offer_tools){let _=stream.send(text.to_owned());}
             }
@@ -438,7 +453,7 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
                 if body.get("steps").is_some(){match crate::desktop_plan::validate(&body){Ok(p)=>other_plan=Some(p),Err(e)=>error=Some(e)}}
             }
         }
-        let saved_usage=if cloud&&!gpt{usage.save(&app,&model)}else{Ok(())};
+        let saved_usage=if cloud&&!gpt&&!groq{usage.save(&app,&model)}else{Ok(())};
         let mut g=STATE.lock().unwrap();let s=g.as_mut().unwrap();if s.generation!=epoch{return Err("Stopped".into())}
         let mut job=s.job.take().unwrap();if !complete{let _=job.kill();}
         let process_status=job.wait().ok();
@@ -579,10 +594,10 @@ fn clear_agent(){
     if let Some(run)=AGENT.lock().unwrap().take(){let _=fs::remove_file(run.file);}
 }
 #[tauri::command]
-pub fn agent_begin(app:AppHandle,target:String,dry:bool,confirmed:bool,chatgpt:Option<bool>)->Result<String,String>{
+pub fn agent_begin(app:AppHandle,target:String,dry:bool,confirmed:bool,chatgpt:Option<bool>,groq:Option<bool>)->Result<String,String>{
     if target.trim().is_empty()||target.len()>160||target.chars().any(char::is_control){return Err("Name the target app.".into());}
     let state=STATE.lock().unwrap();
-    allow_agent_session(state.as_ref().unwrap(),confirmed,chatgpt==Some(true))?;
+    allow_agent_session(state.as_ref().unwrap(),confirmed,if chatgpt==Some(true){"ChatGPT"}else if groq==Some(true){"Groq API"}else{"Claude API"})?;
     create_agent_lease(&app,target,dry,false,"task".into(),Vec::new(),180,0)
 }
 #[tauri::command]
@@ -614,8 +629,7 @@ fn create_agent_lease(app:&AppHandle,target:String,dry:bool,away:bool,away_mode:
     let file=dir.join(format!(".agent-{id}"));fs::write(&file,b"active").map_err(|e|e.to_string())?;
     *guard=Some(AgentLease{id:id.clone(),app:target,window:String::new(),process:String::new(),file,dry,away,away_mode,allowed_contacts,max_seconds,max_replies,replies:0,started:std::time::Instant::now(),actions:0,busy:false});Ok(id)
 }
-fn allow_agent_session(s:&State,confirmed:bool,chatgpt:bool)->Result<(),String>{
-    let provider=if chatgpt {"ChatGPT"} else {"Claude API"};
+fn allow_agent_session(s:&State,confirmed:bool,provider:&str)->Result<(),String>{
     for kind in ["Manage windows","Screen snapshot",provider]{
         match s.rule(kind){
             "Blocked"=>return Err(format!("Enable {kind} in Permissions.")),
@@ -885,11 +899,12 @@ mod permission_tests{
             let saved=json!({"level":level,"enabled":["Manage windows","Screen snapshot","Claude API"],"history":[null,[1,"Saved"]]});
             let s=initial_state(Ok(saved.to_string().into_bytes()));
             assert_eq!(s.history,vec![json!([1,"Saved"])]);
-            assert_eq!(allow_agent_session(&s,false,false).is_ok(),level=="Trusted");
-            assert_eq!(allow_agent_session(&s,true,false).is_ok(),level!="Lockdown");
+            assert_eq!(allow_agent_session(&s,false,"Claude API").is_ok(),level=="Trusted");
+            assert_eq!(allow_agent_session(&s,true,"Claude API").is_ok(),level!="Lockdown");
+            assert!(allow_agent_session(&s,true,"Groq API").is_err(),"Groq needs its own permission");
         }
         let partial=initial_state(Ok(br#"{"level":"Trusted","enabled":["Manage windows"]}"#.to_vec()));
-        assert!(allow_agent_session(&partial,true,false).is_err());
+        assert!(allow_agent_session(&partial,true,"Claude API").is_err());
     }
 }
 #[cfg(test)]
@@ -914,7 +929,7 @@ mod memory_payload_test{
                 let mut turns=call["messages"].as_array().unwrap().clone();
                 let last=turns.last_mut().unwrap();
                 if call["snapshot"].is_string(){last["content"]=json!([{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":call["snapshot"]}},{"type":"text","text":last["content"]}]);}
-                *call=claude_body(call["model"].as_str().unwrap(),&json!(system),turns,false);
+                *call=claude_body(call["model"].as_str().unwrap(),&json!(system),turns,false,false);
             }
         }
         std::fs::write(std::env::var("MOON_TEST_MEMORY_OUTPUT").unwrap(),serde_json::to_vec_pretty(&cases).unwrap()).unwrap();

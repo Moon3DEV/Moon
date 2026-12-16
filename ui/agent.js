@@ -659,7 +659,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
   if(agentDry.checked&&appIsDiscordDry(displayName,task)){await runDiscordDry(task,id);return {status:'preview'};}
   if(typeof providerReady!=='undefined'){await providerReady;check();}
   const {permission,request:ai}=selectedAI();
-  if(!ai.cloud)throw Error('Select ChatGPT plan or Claude API in AI & usage.');
+  if(!ai.cloud)throw Error('Select ChatGPT plan, Claude API or Groq API in AI & usage.');
   if(!ai.model)throw Error('Connect '+permission+' and choose a model with vision in AI & usage.');
   const access=await invoke('controls');check();
   for(const kind of ['Manage windows','Screen snapshot',permission]){
@@ -683,7 +683,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
     displayName+' · '+task+'\n'+assistantName()+' will read this window and send its contents to '+permission+' to carry out this request.');
   if(access.level==='Guarded'&&!confirmed)throw Error('Screen access cancelled.');
   check();
-  const lease=await invoke('agent_begin',{target,dry,confirmed,chatgpt:ai.chatgpt});
+  const lease=await invoke('agent_begin',{target,dry,confirmed,chatgpt:ai.chatgpt,groq:!!ai.groq});
   if(id!==jobId||signal?.aborted){void invoke('agent_end',{id:lease}).catch(()=>{});check();}
   activeAgentLease=lease;agentRunning=true;
   let binding;
@@ -757,7 +757,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
       return null;
     }
   }
-  const callObservedModel=(args)=>step('Model response',args.snapshot?'vision':'model',()=>modelCall(args,invoke));
+  const callObservedModel=(args)=>step('Model response',args.snapshot?'vision':'model',()=>modelCall(args,invoke),ai.groq?75000:undefined);
   try{
     progress('Looking for '+displayName+'…');
     const bindArgs={task,...(site?{site:site.name}:{}),...(displayHint?{displayHint}:{})};
@@ -890,7 +890,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
       }
     };
   let verified;
-  if(!ai.chatgpt)try{taskApiStart=apiUsageTokenTotal(await step('Read usage','system',()=>invoke('api_usage'),1500));}catch{}
+  if(!ai.chatgpt&&!ai.groq)try{taskApiStart=apiUsageTokenTotal(await step('Read usage','system',()=>invoke('api_usage'),1500));}catch{}
   try{verified=await agentLoop(scope,io);}
   catch(error){
     if(/\b(?:timeout|timed out|time limit)\b/i.test(String(error)))throw error;

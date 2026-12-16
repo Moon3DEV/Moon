@@ -76,6 +76,7 @@ function parseJob(raw){
 }
 let pendingJob=null;
 let desktopJob=null;
+// Groq can ask for a wait between steps, so its tasks get longer. The native lease ends at 180 seconds.
 const desktopJobLimit=120000;
 function waitForDesktopTask(work,signal,ms=0,label='Desktop action'){
   return new Promise((resolve,reject)=>{
@@ -264,7 +265,7 @@ async function runJob(steps,start=0,invoke=native){
   }
   const session={id,controller,startedAt,current:null};
   desktopJob=session;
-  const deadline=setTimeout(()=>{if(desktopJob===session)cancelWorkflow('The desktop task reached its time limit. Ready for your next request.','failed');},desktopJobLimit);
+  const deadline=setTimeout(()=>{if(desktopJob===session)cancelWorkflow('The desktop task reached its time limit. Ready for your next request.','failed');},provider.value==='groq'?175000:desktopJobLimit);
   const wait=work=>waitForDesktopTask(work,controller.signal);
   const call=(command,args)=>wait(invoke(command,args));
   busy(true);
@@ -516,8 +517,9 @@ let sharePermission='';
 async function screenProvider(){
   await providerReady;
   const ai=selectedAI();
-  if(!ai.request.cloud||!ai.request.model)throw Error('Choose a ChatGPT or Claude model with vision in AI & usage.');
-  if(!ai.request.chatgpt&&!await native('has_key'))throw Error('Save your Claude API key first.');
+  if(!ai.request.cloud||!ai.request.model)throw Error('Choose a ChatGPT, Claude or Groq model with vision in AI & usage.');
+  if(ai.request.groq){if(!await native('groq_has_key'))throw Error('Save your Groq API key first.');}
+  else if(!ai.request.chatgpt&&!await native('has_key'))throw Error('Save your Claude API key first.');
   const permissions=await native('controls');
   for(const kind of [ai.permission,'Screen snapshot']){
     if(permissions.level==='Lockdown'||!permissions.enabled.includes(kind))throw Error('Enable '+kind+' in Permissions.');

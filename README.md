@@ -36,6 +36,8 @@ Enable Open apps under Permissions. Type “open Notepad”, an exact Start menu
 
 In AI model, choose Anthropic, save your API key to Windows Credential Manager and load the available models. The key stays in the same Windows Credential Manager entry used by earlier releases. Provider and model selections are also saved outside WebView storage. Enable Claude API in Permissions. Local conversation is available with an installed Ollama model. Time, timer, reminders and arithmetic work offline. New installs start in Trusted with Media, Open apps and Local AI enabled. Automatic player pop-ups are on by default. On upgrade, existing permission and frame preferences carry over. Select Trusted, enable Media and choose Automatic in Frames for hands-free playback. Pausing or changing tracks updates an open player. Click a player that appeared automatically to keep it open.
 
+To use Groq, choose Groq API in AI & usage, save a key from console.groq.com and enable Groq API in Permissions. The key is stored separately in Windows Credential Manager. Groq can be used for chat, planning, screen questions and desktop tasks. Desktop tasks need a model that supports tools, and image input is recommended. When Groq limits requests, Moon waits for the time Groq asks for, up to 40 seconds, so longer tasks can be slow on a small plan. PDFs, web research, skill summaries, game comments and Away replies still need Claude.
+
 ## Window control
 
 Enable Manage windows under Permissions. Type “minimize Notepad”, “maximize Notepad”, “restore Notepad” or “switch to Notepad”. You can also use the exact main-window title.

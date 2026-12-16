@@ -8,11 +8,13 @@ const provider=byId('provider'),keyField=byId('api-key');
 provider.value=localStorage.getItem('sophia-provider')==='claude'?'claude':'device';
 const isClaude=()=>provider.value==='claude';
 initChatGPT();
-const providerName=()=>provider.value==='chatgpt'?'ChatGPT':provider.value==='code'?'Claude Code':isClaude()?'Claude API':byId('model').value.trim()?'Local Ollama':'On-device basics';
+initGroq();
+const providerName=()=>provider.value==='chatgpt'?'ChatGPT':provider.value==='code'?'Claude Code':provider.value==='groq'?'Groq API':isClaude()?'Claude API':byId('model').value.trim()?'Local Ollama':'On-device basics';
 function providerUI(){
   const gpt=provider.value==='chatgpt';
   byId('chatgpt-options').hidden=!gpt;
   if(gpt&&!byId('chatgpt-model').value)void chatGPTAccount('status');
+  byId('groq-options').hidden=provider.value!=='groq';
   byId('claude-options').hidden=!isClaude();byId('model').parentElement.hidden=provider.value!=='device';byId('code-options').hidden=provider.value!=='code';if(provider.value==='code')checkCode(false);statusText(providerName());}
 const claudeModel=byId('claude-model'),localModel=byId('model');
 const dialog=byId('settings'),confirmBox=byId('confirm');
@@ -51,7 +53,7 @@ function savePreferences(){
   pendingPreferences=pendingPreferences.then(()=>native('provider_settings',{preferences:prefs,change:true}))
     .catch(e=>statusText(String(e)));
 }
-provider.onchange=()=>{savePreferences();keyField.value='';providerUI()};
+provider.onchange=()=>{savePreferences();keyField.value='';byId('groq-key').value='';providerUI()};
 claudeModel.onchange=savePreferences;localModel.onchange=savePreferences;
 window.addEventListener('sophia-preferences-changed',e=>{
   if(!e.detail?.key||['sophia-provider','sophia-claude-model','sophia-model'].includes(e.detail.key)){
@@ -102,20 +104,21 @@ safetyButton.onclick=async()=>{
     fill(await native('controls'));
     if(!dialog.open)return;
     providerUI();
-    await keyState();
+    await Promise.all([keyState(),groqKeyState()]);
   }catch(e){statusText(String(e));}
 };
 dialog.addEventListener('close',()=>{
   if(dialog.open)return;
   settingsMotion?.cancel();settingsMotion=undefined;
   delete dialog.dataset.departing;
-  keyField.value='';lastShape='';followAnimation();
+  keyField.value='';byId('groq-key').value='';lastShape='';followAnimation();
 });
 byId('done').onclick=async()=>{
   try{
     if(isClaude()&&keyField.value.trim())await storeKey();
+    if(provider.value==='groq'&&byId('groq-key').value.trim())await storeGroqKey();
     await pendingPreferences;closeSettingsSurface();statusText(providerName());return true;
-  }catch(e){byId('key-state').textContent=String(e);}
+  }catch(e){byId(provider.value==='groq'?'groq-state':'key-state').textContent=String(e);}
 };
 byId('preview').onclick=async()=>{const kind=byId('kind').value;const result=await native('preview',{kind});fill(await native('controls'));byId('kind').value=kind;byId('result').textContent=kind+' · '+result};
 async function consent(kind,detail){
@@ -129,7 +132,11 @@ async function consent(kind,detail){
     byId('prompt').textContent='Send to ChatGPT?';
     byId('detail').textContent='OpenAI receives this request and relevant recent context. Uses your ChatGPT plan or credits.'+(screenImage||window.sophiaScreenShare?.active()?' Includes a screen image.':'');
   }
-  if(fileAttachment && ['ChatGPT','Claude API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
+  if(kind==='Groq API'){
+    byId('prompt').textContent='Send to Groq?';
+    byId('detail').textContent='Groq receives this message and relevant recent context. Usage counts toward your Groq limits.'+(screenImage||window.sophiaScreenShare?.active()?' Includes a screen image.':'');
+  }
+  if(fileAttachment && ['ChatGPT','Claude API','Groq API','Local AI'].includes(kind))byId('detail').textContent+=' Attached file: '+fileAttachment.name;
   if(kind==='Claude API'&&screenImage)byId('detail').textContent+=' This request includes the attached screen image.';
   if(kind==='Screen snapshot'){byId('prompt').textContent='Capture the primary screen?';byId('detail').textContent='Review the single image before sending. It stays in memory until removed or sent.';}
   if(kind==='Open apps'){byId('prompt').textContent='Open this destination?';byId('detail').textContent=launchTarget;}
@@ -164,6 +171,7 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   const {cloud,bridge,model,chatgpt}=ai;
   if(cloud&&!model)throw Error('Connect '+permission+' and choose a model in AI & usage.');
   if(chatgpt&&fileAttachment?.mime==='application/pdf')throw Error('ChatGPT supports images and text here. Remove the PDF.');
+  if(ai.groq&&fileAttachment?.mime==='application/pdf')throw Error('Groq supports images and text here. Remove the PDF.');
   if(fileAttachment&&!model)throw Error('Choose an AI model in Settings to read a file.');
   if(bridge && (fileAttachment||screenImage))throw Error('Use Claude API for attachments or screen images.');
   if(fileAttachment?.data&&!cloud)throw Error('Choose Claude for PDF or image attachments.');
@@ -227,7 +235,7 @@ let screenImage='',mediaIntent='';
 function clearScreen(){screenImage='';byId('screen-preview').hidden=true;byId('screen-preview').querySelector('img').removeAttribute('src')}
 byId('screen-preview').onclick=clearScreen;
 byId('capture').onclick=async()=>{if(window.sophiaBusy)return;const my=++sequence;busy(true);try{
-  if(!selectedAI().request.cloud)throw Error('Select ChatGPT or Claude in Settings to ask about a screen.');
+  if(!selectedAI().request.cloud)throw Error('Select ChatGPT, Claude or Groq in Settings to ask about a screen.');
   if(!await consent('Screen snapshot')||my!==sequence)return;
   const p=await native('desktop',{action:'screen',confirmed:true});if(my!==sequence)return;
   screenImage=p.image;byId('screen-preview').querySelector('img').src='data:image/jpeg;base64,'+screenImage;byId('screen-preview').hidden=false;statusText('Screen attached · ask a question');
