@@ -197,8 +197,13 @@ pub fn skill_clear_history()->Result<(),String>{
     Ok(())
 }
 
+pub fn running()->bool{RUNNING.load(Ordering::SeqCst)}
 pub fn wait_for_parent(){
     let Some(pid)=std::env::args().nth(1).and_then(|arg|arg.strip_prefix("--skill-relaunch=").and_then(|n|n.parse::<u32>().ok())) else{return;};
+    wait_for_exit(pid,8000);
+}
+/// True once the process is gone. A process that cannot be found has already closed.
+pub fn wait_for_exit(pid:u32,milliseconds:u32)->bool{
     #[link(name="kernel32")]
     extern "system" {
         fn OpenProcess(access:u32, inherit:i32, pid:u32)->*mut std::ffi::c_void;
@@ -207,7 +212,8 @@ pub fn wait_for_parent(){
     }
     unsafe {
         let handle=OpenProcess(0x00100000,0,pid);
-        if !handle.is_null(){WaitForSingleObject(handle,8000);CloseHandle(handle);}
+        if handle.is_null(){return true;}
+        let gone=WaitForSingleObject(handle,milliseconds)==0;CloseHandle(handle);gone
     }
 }
 

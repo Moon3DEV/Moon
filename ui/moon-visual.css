@@ -436,9 +436,12 @@ dialog.moon-surface[open], #tool-shell.moon-surface, #remote.moon-surface {
 
 body header > svg.little-moon {display:block!important; width:23px!important;height:23px!important;flex:none;pointer-events:none;stroke:none;order:-5}
 :is(#remote,#tool-shell,dialog) > header > strong {margin-right:auto}
-#chatgpt-notice {width:min(360px,95vw);padding:16px 18px 24px}
-#chatgpt-notice p {line-height:1.45;color:var(--dim)}
-#chatgpt-accept {background:var(--accent);color:var(--night)}
+#chatgpt-notice, #update-notice {width:min(360px,95vw);padding:16px 18px 24px}
+#chatgpt-notice p, #update-notice p {line-height:1.45;color:var(--dim)}
+#chatgpt-accept, #update-now {background:var(--accent);color:var(--night)}
+.update-actions {display:flex;flex-wrap:wrap;gap:8px}
+.update-actions > [hidden] {display:none}
+#update-status + .update-actions {margin-top:6px}
 #pill #greeting > .moon-face {display:none}
 #mini-track {display:none;flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) {--pill-width:278px}

@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Automatic updates inside Moon (priority 2). The installer script and the build workflow stay untouched. | Khodor-Jarkas | `feat/in-app-updates` | `src-tauri/src/updates.rs` (new), `src-tauri/src/main.rs`, `src-tauri/src/chatgpt.rs` (shares two helpers), `ui/updates.js`, the update panel in `ui/index.html`, `tests/updates.cjs` (new), `tests/run-offline.cjs` |
+| Automatic updates inside Moon (priority 2). The installer script and the build workflow stay untouched. | Khodor-Jarkas | `feat/in-app-updates` | `src-tauri/src/updates.rs` (new), `src-tauri/src/main.rs`, `src-tauri/src/chatgpt.rs` (shares two helpers), `src-tauri/src/skills.rs` (shares one), `ui/updates.js`, the update panel in `ui/index.html`, a few lines in `ui/moon-visual.css`, `tests/updates.cjs` (new), `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
