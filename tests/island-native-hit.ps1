@@ -30,6 +30,7 @@ public static class MoonNativeHitProbe
 
     const uint GA_ROOT = 2;
     const uint WS_POPUP = 0x80000000;
+    const uint WS_EX_TOPMOST = 0x00000008;
     const uint WS_EX_NOACTIVATE = 0x08000000;
     const uint WS_EX_TOOLWINDOW = 0x00000080;
     const uint SWP_NOACTIVATE = 0x0010;
@@ -48,6 +49,7 @@ public static class MoonNativeHitProbe
         int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr init);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter,
         int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int length);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr window);
     [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] static extern int GetRgnBox(IntPtr region, out Rect rect);
@@ -93,9 +95,10 @@ public static class MoonNativeHitProbe
                 throw new InvalidOperationException("The native input region does not match the visible island bounds.");
 
             // Put a real input surface directly below Moon. This never moves the pointer
-            // or dispatches a click and neither window's focus is changed.
+            // or dispatches a click. It is topmost like Moon, so another window on the
+            // machine, such as the GitHub runner's terminal, cannot sit between them. Neither window's focus is changed.
             int fixtureWidth = outer.Right - outer.Left, fixtureHeight = outer.Bottom - outer.Top;
-            fixture = CreateWindowEx(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "BUTTON", "",
+            fixture = CreateWindowEx(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, "BUTTON", "",
                 WS_POPUP, outer.Left, outer.Top, fixtureWidth, fixtureHeight,
                 IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (fixture == IntPtr.Zero || !SetWindowPos(fixture, moon, outer.Left, outer.Top,
@@ -110,8 +113,12 @@ public static class MoonNativeHitProbe
                 var hit = GetAncestor(WindowFromPoint(point), GA_ROOT);
                 var expected = inside ? moon : fixture;
                 if (hit != expected)
+                {
+                    var title = new System.Text.StringBuilder(200);
+                    GetWindowText(hit, title, 200);
                     throw new InvalidOperationException(label + " did not hit the expected " +
-                        (inside ? "Moon window." : "fixture behind Moon."));
+                        (inside ? "Moon window" : "fixture behind Moon") + ". It hit: " + title);
+                }
             }
 
             double centerX = (x0 + x1) / 2, centerY = (y0 + y1) / 2;
