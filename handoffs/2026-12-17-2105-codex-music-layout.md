@@ -19,11 +19,13 @@
 - `node tests/lyrics.cjs` passed.
 - `node --check ui/island.js`, `node --check ui/music-view.js` and `git diff --check` passed.
 - Reviewed the compact preview’s CSS row and padding budget at its 150 px height.
+- GitHub WebView-only run [#50158110979](https://github.com/Moon3DEV/Moon/actions/runs/50158110979): island transparency and native hit tests passed; detached layout passed at 100%, 125% and 150%; player transport checks passed.
 
 ## Not tested, or broken
 
-- Did not render the modified branch in a live Windows WebView or test real music playback, lyrics lookup, and display scaling at 100%, 125% and 150%.
-- Did not build an installer locally. GitHub Actions handles builds.
+- The workflow failed afterward at the known `tests/memory-webview.cjs:28` assertion: four model calls were observed where the test expects one. This is listed in `PLAN.md` and does not involve the Music layout changes.
+- GitHub artifact uploads were blocked by the repository’s storage quota, so no WebView screenshots were available.
+- The WebView run did not exercise the Music peek or Lyrics panel with real playback. Installer packaging was skipped; no installer was built locally.
 
 ## Still in progress (files to leave alone)
 
