@@ -2,7 +2,7 @@
 
 const updateButton=byId('check-updates');
 const updateStatus=byId('update-status');
-const updateWorkflow='https://github.com/Moon3DEV/Moon/actions/workflows/build-windows.yml';
+const updatePage='https://github.com/Moon3DEV/Moon/releases/latest';
 
 native('moon_version').then(version=>{
   byId('moon-version').textContent=version;
@@ -12,15 +12,15 @@ native('moon_version').then(version=>{
 
 updateButton.addEventListener('click',async()=>{
   updateButton.disabled=true;
-  updateStatus.textContent='Opening the private Moon build page…';
+  updateStatus.textContent='Opening the newest Moon version…';
   try{
-    launchTarget='Open Moon’s private GitHub Actions page to check for a newer build';
+    launchTarget='Open Moon’s private download page to check for a newer version';
     if(!await consent('Open apps')){
       updateStatus.textContent='Update check cancelled.';
       return;
     }
-    await native('launch',{target:updateWorkflow,confirmed:true,operation:null});
-    updateStatus.textContent='GitHub Actions opened in your browser. Sign in if needed, then download Sophia-Windows-Installer from the latest successful run.';
+    await native('launch',{target:updatePage,confirmed:true,operation:null});
+    updateStatus.textContent='The newest version opened in your browser. Sign in to GitHub if needed, compare the version number, then download Moon-x64-Setup.exe.';
   }catch(error){
     updateStatus.textContent=String(error?.message||error);
   }finally{

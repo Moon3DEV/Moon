@@ -1,6 +1,6 @@
 {
   "productName": "Moon",
-  "version": "0.44.17",
+  "version": "0.45.0",
   "identifier": "app.mooncompanion.desktop",
   "build": {
     "frontendDist": "../ui"
