@@ -14,8 +14,6 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Midnight Flow V2, shared motion and game views. Draft PR 11 builds on PR 10. | Codex | `design/midnight-flow-v2` | `ui/moon-surface.js`, `ui/moon-flow.css`, `ui/moon-frames.css`, `ui/player.css`, `ui/moon.js`, `ui/tool.js` |
-| Sophie's face: expressions, and headphones while music plays. Kept in one file, so it stays when the interface changes. | Khodor-Jarkas | `feat/sophie-face` | `ui/moon-face.js`, `ui/motion.js`, `ui/buddy.js`, `ui/buddy.css`, one line each in `ui/frames.js` and `ui/jobs.js`, `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -28,7 +26,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
 2. ~~Automatic updates inside Moon~~ Done, see **Details**.
 3. **Better speech**, French and English. Sophie answers in English for now.
-4. **Small improvements:** lyrics that match, saving a picture with its source and license, opening and closing "my station".
+4. **Small improvements:** ~~lyrics that match~~ (done), saving a picture with its source and license, opening and closing "my station".
 5. **Let the AI understand requests itself**, in small steps. Keeps Moon's purpose and every permission check. Covers shorter answers, follow-up questions, documents and screen help.
 6. **Control center:** screenshot, QR, color picker, Wi-Fi, Bluetooth, volume, command box, file drop zone.
 7. **Phone**, Android first, from anywhere: files first, then the PC screen. Needs its own plan for security before any code.
@@ -85,7 +83,7 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 
 ### 4. Small improvements, one pull request each
 
-- Lyrics (`ui/music-view.js`): clean the song title, search more widely, add a timing offset. Likely cause: it searches with the raw video title and needs the length within 2 seconds.
+- ~~Lyrics~~ Done: cleans the title, checks song and artist, has timing buttons, and stays visible while the mic is on.
 - "Download it" (`ui/pictures.js`): save a picture in a new folder, with its source and license in a text file.
 - "Open / close my station": saved groups of apps, sites and folders. Closing lets apps ask to save work.
 
@@ -115,6 +113,8 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
+- Sophie's face and the Midnight Flow V2 design with real music and a real microphone.
+- The new lyrics inside Moon with real playback. The matching was tried with 20 real titles.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
@@ -160,3 +160,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Full plan (PR 5)
 - Smaller installer and automatic publishing (PR 6)
 - Automatic updates inside Moon (PR 7). One PC updated itself from 0.45.104 to 0.45.106 on 17 December 2026.
+- Plan update (PR 8)
+- Lyrics that match, timing buttons, and lyrics while the mic is on (PR 9)
+- Sophie's face: expressions, and headphones while music plays (PR 10)
+- Midnight Flow V2 design (PR 11)

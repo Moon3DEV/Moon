@@ -444,9 +444,9 @@ body header > svg.little-moon {display:block!important; width:23px!important;hei
 #update-status + .update-actions {margin-top:6px}
 #pill #greeting > .moon-face {display:none}
 #mini-track {display:none;flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) {--pill-width:278px}
-#pill:not([data-activity],[data-job],[data-listening]):has(#mini-track:not(:empty)) #compact :is(#compact-name,#compact:not(.counting) > #clock) {display:none}
-#pill:not([data-activity],[data-job],[data-listening]) #mini-track:not(:empty) {display:block}
+#pill[data-mode=idle]:not([data-activity],[data-job]):has(#mini-track:not(:empty)) {--pill-width:278px}
+#pill:not([data-activity],[data-job]):has(#mini-track:not(:empty)) #compact :is(#compact-name,#compact:not(.counting) > #clock) {display:none}
+#pill:not([data-activity],[data-job]) #mini-track:not(:empty) {display:block}
 #pill #p-music .track {grid-template-columns:minmax(0,1fr);grid-template-areas:"metadata" "timeline" "transport";gap:6px}
 #pill #p-music .track[data-lyrics] {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"metadata lyrics" "timeline lyrics" "transport lyrics"}
 #pill[data-page=music][data-mode=open]:has(.track[data-lyrics]) {--frame-width:min(448px,95vw)}
@@ -462,13 +462,18 @@ body header > svg.little-moon {display:block!important; width:23px!important;hei
 .lyrics div {max-height:90px;white-space:pre-line;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
 .lyrics :is(span,strong) {display:block;margin:4px 0}
 .lyrics strong {color:white;font-size:12px}
-.lyrics small {margin-top:5px;color:var(--accent)}
+.lyrics small {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;margin-top:5px;color:var(--accent)}
+.lyrics .lyrics-timing:not([hidden]) {display:inline-flex;align-items:center;gap:3px;margin:0}
+.lyrics .lyrics-timing[hidden] {display:none}
+.lyrics-timing output {min-width:38px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.lyrics-timing button {width:20px;height:20px;padding:0;border-radius:6px;line-height:1;color:var(--dim);background:var(--item)}
+.lyrics-timing button:hover {color:var(--accent);background:var(--hover)}
 body[data-motion-level=full] .lyrics strong {animation:surface-arrive .25s ease-out}
 
 .record {position:relative;overflow:hidden}
 .record img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #compact img {display:none;width:24px;height:24px;border-radius:6px}
-#pill:not([data-activity],[data-job],[data-listening]) #compact:has(#mini-track:not(:empty)) img:not([hidden]) {display:block;flex:none;object-fit:cover}
+#pill:not([data-activity],[data-job]) #compact:has(#mini-track:not(:empty)) img:not([hidden]) {display:block;flex:none;object-fit:cover}
 
 /* Onde — shared navigation, rounded wells and compact tools. */
 #pill #expanded > header {height:32px;gap:3px;padding:0 2px}
@@ -537,8 +542,8 @@ body[data-motion-level=full] #quick-links {animation:surface-arrive .22s ease-ou
 #remote {grid-template-rows:50px minmax(40px,1fr) 13px 34px;gap:4px;padding-bottom:15px}
 .moon-surface .surface-wave {shape-rendering:geometricPrecision}
 #pill #compact:has(#mini-track[data-cue]) :is(img,.mini-signal) {display:none!important}
-#pill[data-mode=idle]:not([data-activity],[data-job],[data-listening]):has(#mini-track[data-cue]) {--pill-width:min(330px,94vw);--pill-height:62px}
-#pill:not([data-activity],[data-job],[data-listening]) #mini-track[data-cue]:not(:empty) {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;line-height:16px;font-size:13px;font-weight:600;color:#e4efff}
+#pill[data-mode=idle]:not([data-activity],[data-job]):has(#mini-track[data-cue]) {--pill-width:min(330px,94vw);--pill-height:62px}
+#pill:not([data-activity],[data-job]) #mini-track[data-cue]:not(:empty) {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;line-height:16px;font-size:13px;font-weight:600;color:#e4efff}
 #p-music .lyrics div {max-height:155px}
 .lyrics strong {font-size:14px;line-height:1.35}
 .lyrics span {color:#b4c6e4}
