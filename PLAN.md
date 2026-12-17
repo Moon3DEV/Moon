@@ -15,6 +15,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | What | Who | Branch | Files |
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
+| Priority 1: smaller installer and automatic publishing | Khodor-Jarkas | `feat/small-installer-auto-publish` | `packaging/`, `.github/workflows/`, `voice/prepare.ps1`, `ui/updates.js`, the update panel in `ui/index.html` |
 
 ## Urgent: GitHub's build storage is full
 
