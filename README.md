@@ -28,7 +28,7 @@ Type “remind me Friday at 6pm to call Alex”, “remind me tomorrow at 4pm to
 
 ## Attachments and opening destinations
 
-Drop a file onto the island, then ask a question. Text and DOCX work with a configured local Ollama or Claude model. PDFs, PNG, JPEG and WebP require a compatible Claude model. The maximum file size is 4 MB and extracted text must fit within 12,000 UTF-8 bytes. Trusted uses your saved Claude permission when you send a file. Guarded asks on each send. Click the file label to remove it before sending.
+Drop a file onto the island, then ask a question. Text and DOCX work with a configured local Ollama or Claude model. PDFs, PNG, JPEG and WebP require a compatible Claude model. The maximum file size is 20 MB. Extracted PDF text is capped at 48,000 bytes; other extracted text must fit within 12,000 UTF-8 bytes. Trusted uses your saved Claude permission when you send a file. Guarded asks on each send. Click the file label to remove it before sending.
 
 Enable Open apps under Permissions. Type “open Notepad”, an exact Start menu shortcut name, or “open example.com”. Website links open in the default browser. When Windows brings a matching destination window forward, a pulsing blue border highlights it. The border passes clicks through. Guarded asks before launch and Trusted allows enabled launches immediately.
 
