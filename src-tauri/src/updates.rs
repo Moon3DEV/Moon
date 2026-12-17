@@ -22,8 +22,8 @@ use std::{
 use tauri::{AppHandle, Manager};
 use url::Url;
 
-/// The GitHub App's client ID. It is public, not a secret. Updates stay off while it is empty.
-const CLIENT_ID: &str = "";
+/// The client ID of the GitHub App "Moon3DEV-Moon-updates". It is public, not a secret.
+const CLIENT_ID: &str = "Iv23ligEIHbSaqeMMr57";
 const REPO: &str = "Moon3DEV/Moon";
 const ASSET: &str = "Moon-x64-Setup.exe";
 const MAX_SIZE: u64 = 400_000_000;

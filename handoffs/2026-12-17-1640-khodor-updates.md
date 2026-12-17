@@ -5,7 +5,7 @@
 
 ## Done
 - Automatic updates inside Moon: GitHub sign-in with a code, background download, checksum, "Restart now / Later", and going back one version. See **Details**, 2 in `PLAN.md`.
-- It stays off while `CLIENT_ID` in `src-tauri/src/updates.rs` is empty, so merging it changes nothing for now.
+- The GitHub app exists and its client ID is in `updates.rs`.
 - Recorded that only Moon3DEV and Khodor-Jarkas use Moon.
 
 ## Tested, and how

@@ -48,18 +48,11 @@ How it works now:
 - To try a branch, run **Build Windows installer** by hand on that branch. The result is a draft release called "Test build", one per branch, visible only to people with write access.
 - Setup downloads WebView2 only on PCs without it, so those PCs need internet.
 
-### 2. Automatic updates inside Moon (built, waiting for the GitHub app)
+### 2. Automatic updates inside Moon
 
-The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. It stays off until the client ID below is filled in. Until then, "Check for updates" opens the download page.
+The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. Everyone installs the first version with it by hand once, then chooses **Connect GitHub** under Control panel → Island → Moon updates.
 
-**Moon3DEV does this once, in the browser:**
-1. Open [this prefilled page](https://github.com/settings/apps/new?name=Moon3DEV-Moon-updates&description=Lets%20Moon%20download%20its%20own%20updates&url=https%3A%2F%2Fgithub.com%2FMoon3DEV%2FMoon&public=true&webhook_active=false&contents=read).
-2. Check that **Contents** is read-only, Webhook is off and "Any account" is selected at the bottom. The repo stays private: that choice only lets other accounts use the app itself. With "Only on this account", GitHub's documentation says people who do not own it cannot sign in.
-3. Tick **Enable Device Flow**. The link cannot do that. Leave "Expire user authorization tokens" on.
-4. Create the app, then choose **Install App** and select only the Moon repo.
-5. Share the **Client ID** (not the App ID). It is not a secret. Do not create a client secret or a private key.
-
-Then put the client ID in `CLIENT_ID` at the top of `updates.rs`. Everyone installs that version by hand once and chooses **Connect GitHub** in Moon.
+The sign-in uses the GitHub app [Moon3DEV-Moon-updates](https://github.com/apps/moon3dev-moon-updates). Khodor-Jarkas owns it and can transfer it to Moon3DEV. It must be installed on the Moon repo by Moon3DEV, with read-only access. "Any account" has to stay selected, or collaborators cannot sign in. Device Flow has to stay on. Moon needs no client secret or private key, so do not create one.
 
 How it works:
 - Checks 45 seconds after start, every four hours and from the button. Drafts are never offered.
@@ -154,7 +147,6 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 ## Questions to answer
 
 - Which AI do you use in Moon (Groq, ChatGPT, Claude or local)? Needed before speech and the AI work.
-- What is the client ID of the GitHub app? See **Details**, 2. Needed to turn on automatic updates.
 
 ## Done
 
