@@ -8,7 +8,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const YT_DLP_PIN: &str = "2026.11.23";
 const CREATE_NO_WINDOW: u32 = 0x08000000;
