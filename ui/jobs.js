@@ -379,6 +379,7 @@ async function runJob(steps,start=0,invoke=native){
     if(interpretation?.media&&steps.every(s=>s.op==='interact')||steps.every(s=>['clock','usage','frame','calculate','graph','focus','navigate'].includes(s.op)))working.lastSafe={goal:task,steps};
     else working.lastSafe=null;
     storeWorking();updateTaskProgress(completed,steps.length,'All steps finished');
+    window.sophieFace?.set({mood:'happy'});
     traceDesktopTask(id,'Task complete',completed+' steps completed',{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     if(Date.now()-startedAt>=30000)window.sophiaAlerts?.notify('task','Task finished','Completed '+completed+' steps for “'+String(task||'your task').slice(0,100)+'”.');
     if(id===jobId && !['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');

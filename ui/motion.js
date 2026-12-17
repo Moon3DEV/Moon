@@ -25,6 +25,9 @@ window.addEventListener('sophia-preferences-changed',e=>{if(!e.detail?.key||['so
 window.addEventListener('storage',e=>{if(!e.key||['sophia-theme','sophia-motion-level'].includes(e.key))applyAppearance();});
 applyAppearance();
 window.setSophiaCoreState=(state,caption)=>{
+  // An approval outside a request ends in "thinking" with nothing running: do not leave the face thinking.
+  const calm=state==='idle'||state==='thinking'&&!window.sophiaBusy;
+  window.sophieFace?.set({mood:calm?(document.getElementById('pill')?.hasAttribute('data-listening')?'listening':'idle'):state});
   const core=document.getElementById('sophia-core'),text=document.getElementById('core-caption');if(!core)return;
   if(!sophiaAppearanceTools.states.includes(state))state='idle';
   if(core.dataset.state!==state)core.dataset.state=state;
