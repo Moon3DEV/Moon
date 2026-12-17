@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Fix Music opening, peek/player sizing, timer shortcut visibility and the lyrics control/layout. | Codex | `fix/music-peek-lyrics-layout` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css` |
+| Fix Music opening and hover state, preview sizing/tooltip, Timer shortcut visibility and the Lyrics control/layout. | Codex | `fix/music-peek-lyrics-layout` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 

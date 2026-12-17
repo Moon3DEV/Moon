@@ -31,7 +31,7 @@ for(const [button,key,title] of [[back,'ask',localStorage.getItem('assistant-dis
   button.title=title;
   button.setAttribute('aria-label',title);
 }
-const musicLink=iconButton('music','Music',()=>openFrame('music'));
+const musicLink=iconButton('music','Music',()=>openMusic());
 const timerLink=iconButton('timer','Timer',()=>openFrame('timer'));
 musicLink.id='quick-music';
 timerLink.id='quick-timer';
@@ -53,6 +53,12 @@ const question=byId('question');question.oninput=()=>byId('send').classList.togg
 question.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();byId('chat-form').requestSubmit();}});
 byId('chat-form').addEventListener('submit',()=>setTimeout(question.oninput,0));
 let hoverTimer,leaveTimer,peek=false;
+function clearMusicPeek(){
+  peek=false;
+  clearTimeout(hoverTimer);clearTimeout(leaveTimer);
+  pill.removeAttribute('data-music-peek');
+}
+function openMusic(){clearMusicPeek();openFrame('music');}
 function showMidnight(voice) {
   if (window.sophiaBusy || pill.matches('[data-activity], [data-working], [data-watching]') ||
       question.value || fileAttachment || screenImage || document.querySelector('dialog[open]')) return false;
@@ -61,7 +67,7 @@ function showMidnight(voice) {
   expandedFrame.inert = true;
   byId('midnight-preview').inert = false;
   byId('preview-title').textContent = voice ? 'Listening…' : 'Ready';
-  byId('preview-main').title = 'Click to write · drag to move';
+  byId('preview-main').removeAttribute('title');
   byId('preview-main').setAttribute('aria-label', 'Open ' + assistantName());
   window.moonSurface?.refresh();
   return true;
@@ -96,10 +102,14 @@ pill.addEventListener('pointerenter',e=>{
   },220);
 });
 byId('compact').addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
-pill.addEventListener('pointerdown',()=>{peek=false;clearTimeout(hoverTimer);clearTimeout(leaveTimer)});
+pill.addEventListener('pointerdown',()=>{
+  const wasCollapsed=pill.dataset.mode==='idle';
+  peek=false;clearTimeout(hoverTimer);clearTimeout(leaveTimer);
+  if(wasCollapsed)pill.removeAttribute('data-music-peek');
+});
 pill.addEventListener('pointerleave',()=>{
   if(peek)leaveTimer=setTimeout(()=>{
-    if(peek&&!dialog.open&&!question.value&&!window.sophiaBusy){peek=false;mode('idle');}
+    if(peek&&!dialog.open&&!question.value&&!window.sophiaBusy){clearMusicPeek();mode('idle');}
   },350);
 });
 
@@ -125,17 +135,13 @@ window.addEventListener('DOMContentLoaded',()=>{
     return b;
   };
   const head=expandedFrame.querySelector('header');
-  const more=iconButton('next','Open full player',()=>{peek=false;pill.removeAttribute('data-music-peek');});
+  const more=iconButton('next','Open full player',clearMusicPeek);
   more.id='expand-player';
   head.append(more);
   const musicPreview=byId('p-music').querySelector('.track-head');
   musicPreview.addEventListener('click',event=>{
     if(!event.target.closest('button'))more.click();
   });
-  const lyricKey=iconButton('music','Show or hide lyrics',()=>byId('p-music').querySelector('.lyrics-toggle').click());
-  lyricKey.id='header-lyrics';
-  lyricKey.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#music"/></svg>';
-  head.insertBefore(lyricKey,toolsToggle);
   const inline=document.createElement('div');
   inline.id='inline-track';inline.hidden=true;
   const info=document.createElement('button');
