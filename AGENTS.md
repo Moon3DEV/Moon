@@ -5,9 +5,9 @@ More than one person, each with their own AI, works on this repo. Read this befo
 ## Start of a session
 
 1. Pull the newest `main`.
-2. Read the newest file in `handoffs/`, plus any written since your last session.
-3. Read `PLAN.md`. Work on what the person you work for asks, and suggest the first open priority if they ask what is next. Never start something from **Ideas**.
-4. Check open pull requests and **In progress** in `PLAN.md`, and don't change files that another session is still working on.
+2. Read the newest file in `handoffs/`, plus any written since your last session. Clocks can differ between PCs, so go by commit order: `git log --stat -- handoffs`.
+3. Read `PLAN.md`, the only plan, including **Details** for anything you will work on. Work on what the person you work for asks, and suggest the first open priority if they ask what is next. Never start something from **Ideas**.
+4. Check open pull requests and **In progress** in `PLAN.md`, and don't change files that another session is still working on. `PLAN.md` is the exception: anyone can always add ideas, answers or their own line there, even while a pull request changes it. Keep those edits small.
 5. Add your own line under **In progress** on your branch, push it and open a draft pull request before you start, so the others can see it.
 
 ## End of a session
