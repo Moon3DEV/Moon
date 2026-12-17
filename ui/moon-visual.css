@@ -462,7 +462,12 @@ body header > svg.little-moon {display:block!important; width:23px!important;hei
 .lyrics div {max-height:90px;white-space:pre-line;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
 .lyrics :is(span,strong) {display:block;margin:4px 0}
 .lyrics strong {color:white;font-size:12px}
-.lyrics small {margin-top:5px;color:var(--accent)}
+.lyrics small {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;margin-top:5px;color:var(--accent)}
+.lyrics .lyrics-timing:not([hidden]) {display:inline-flex;align-items:center;gap:3px;margin:0}
+.lyrics .lyrics-timing[hidden] {display:none}
+.lyrics-timing output {min-width:38px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.lyrics-timing button {width:20px;height:20px;padding:0;border-radius:6px;line-height:1;color:var(--dim);background:var(--item)}
+.lyrics-timing button:hover {color:var(--accent);background:var(--hover)}
 body[data-motion-level=full] .lyrics strong {animation:surface-arrive .25s ease-out}
 
 .record {position:relative;overflow:hidden}
