@@ -113,7 +113,7 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
-- Signing in to GitHub from Moon, and renewing that sign-in after eight hours. Both need the GitHub app.
+- **Connect GitHub** inside Moon. The same sign-in and its renewal worked from a separate script, with a collaborator account.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
