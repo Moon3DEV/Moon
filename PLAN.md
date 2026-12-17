@@ -16,6 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
+| Automatic updates inside Moon (priority 2). The installer script and the build workflow stay untouched. | Khodor-Jarkas | `feat/in-app-updates` | `src-tauri/src/updates.rs` (new), `src-tauri/src/main.rs`, `src-tauri/src/chatgpt.rs` (shares two helpers), `ui/updates.js`, the update panel in `ui/index.html`, `tests/updates.cjs` (new), `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
@@ -132,13 +133,13 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 ## Decisions
 
 - The repo stays private.
+- Only Moon3DEV and Khodor-Jarkas use Moon, so updates come from the private repo through a GitHub sign-in.
 - Ask before sending or sharing anything. Trusted mode opens apps without asking, Guarded asks.
 - No stored passwords. Phone screen sharing only when asked, with pairing.
 - Version numbers are set by the build.
 
 ## Questions to answer
 
-- Does anyone outside the team use Moon? Needed before automatic updates inside Moon.
 - Which AI do you use in Moon (Groq, ChatGPT, Claude or local)? Needed before speech and the AI work.
 
 ## Done
