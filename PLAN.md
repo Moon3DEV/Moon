@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Lyrics layout, 20 MB file limit, music controls, shared shortcuts, liquid animation and moon eyes. | Codex | `fix/lyrics-pdf-music-controls` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css`, `ui/moon-surface.js`, `ui/moon-face.js`, `src-tauri/src/pdf.rs`, `README.md` |
+| Fix Music opening, peek/player sizing, timer shortcut visibility and the lyrics control/layout. | Codex | `fix/music-peek-lyrics-layout` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -169,3 +169,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Player controls, microphone layout, long lyrics, local PDF chat context and unused Rust import fixed (PR 13)
 - Lyrics measurement now works in the offline test VM (PR 14)
 - Compact island clicks open chat while drag-to-move remains available (PR 15)
+- Lyrics, 20 MB files, music controls, shortcuts, liquid motion and white moon eyes (PR 16)
