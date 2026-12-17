@@ -137,7 +137,7 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
     const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
     const label=current.playing?(cue||title):'';
     if(miniText.textContent!==label){
-      miniText.textContent=label;mini.title=label;mini.dataset.long=String(label.length>36);
+      miniText.textContent=label;mini.title=label;mini.setAttribute('data-long',String(label.length>36));
       mini.replaceChildren();if(label)mini.append(miniText);
       scheduleMiniMeasure();
     }
