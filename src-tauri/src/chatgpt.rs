@@ -48,7 +48,7 @@ fn file() -> R<PathBuf> {
     fs::create_dir_all(&root).map_err(|_| "Cannot open the local Moon profile.")?;
     Ok(root.join("account.dpapi"))
 }
-fn protect(bytes: &[u8], encrypt: bool) -> R<Vec<u8>> {
+pub(crate) fn protect(bytes: &[u8], encrypt: bool) -> R<Vec<u8>> {
     use std::ptr::{null, null_mut};
     let input = CRYPT_INTEGER_BLOB {
         cbData: bytes
@@ -242,7 +242,7 @@ fn callback(listener: TcpListener, state: &str, previous: Option<&str>) -> R<(St
     }
     Err("ChatGPT sign-in timed out. Try again.".into())
 }
-fn open_sign_in_browser(url: &Url) -> R<()> {
+pub(crate) fn open_sign_in_browser(url: &Url) -> R<()> {
     // Use the registered HTTPS handler and pass the full OAuth URL as one target.
     #[link(name = "shell32")]
     extern "system" {

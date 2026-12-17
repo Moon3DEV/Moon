@@ -16,6 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
+| Automatic updates inside Moon (priority 2). The installer script and the build workflow stay untouched. | Khodor-Jarkas | `feat/in-app-updates` | `src-tauri/src/updates.rs` (new), `src-tauri/src/main.rs`, `src-tauri/src/chatgpt.rs` (shares two helpers), `src-tauri/src/skills.rs` (shares one), `ui/updates.js`, the update panel in `ui/index.html`, a few lines in `ui/moon-visual.css`, `tests/updates.cjs` (new), `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
@@ -49,13 +50,19 @@ How it works now:
 
 ### 2. Automatic updates inside Moon
 
-- "Connect GitHub" once with a code in the browser: a GitHub App with read-only access to this repo. The sign-in is stored encrypted by Windows, like the ChatGPT sign-in. No key is built into Moon.
-- Check at start, every few hours and from the button. Download in the background, check the size and SHA-256 that GitHub reports, then ask "Restart now / Later". Never during a task.
-- Silent setup does not reopen Moon (`skipifsilent`), so the updater must.
-- Keep the previous installer, so a bad update can be undone.
-- Moon3DEV does once: create the GitHub App, install it on this repo only, and install the first version with the updater by hand.
-- Check first: can other team members sign in through a private GitHub App?
-- GitHub access also shows the source code. If people outside the team use Moon, they need another way to update.
+The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. Everyone installs the first version with it by hand once, then chooses **Connect GitHub** under Control panel → Island → Moon updates.
+
+The sign-in uses the GitHub app [Moon3DEV-Moon-updates](https://github.com/apps/moon3dev-moon-updates). Khodor-Jarkas owns it and can transfer it to Moon3DEV. It must be installed on the Moon repo by Moon3DEV, with read-only access. "Any account" has to stay selected, or collaborators cannot sign in. Device Flow has to stay on. Moon needs no client secret or private key, so do not create one.
+
+How it works:
+- Checks 45 seconds after start, every four hours and from the button. Drafts are never offered.
+- Downloads in the background and compares the size and SHA-256 with what GitHub reports. The file is checked again right before setup runs.
+- Asks "Restart now / Later" once per version. Blocked during a task, a skill or a timer. No message over full screen apps.
+- Setup does not reopen Moon after a silent install. A copy of Moon (`MoonUpdater.exe`) waits for Moon to close, runs setup, and opens Moon again even if setup failed.
+- The sign-in is encrypted by Windows and never reaches the page or the download server.
+- "Go back" installs the version from before the last update. That newer version is then not offered until someone presses the button.
+- Files are in `%LOCALAPPDATA%\Moon\Updates`, with setup's log. Only the current and previous installers are kept.
+- Portable and development copies do not update themselves.
 
 ### 3. Better speech
 
@@ -106,7 +113,7 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
-- The first automatic release from `main`. Everything else in the build was tested from a branch.
+- **Connect GitHub** inside Moon. The same sign-in and its renewal worked from a separate script, with a collaborator account.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
@@ -132,13 +139,13 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 ## Decisions
 
 - The repo stays private.
+- Only Moon3DEV and Khodor-Jarkas use Moon, so updates come from the private repo through a GitHub sign-in.
 - Ask before sending or sharing anything. Trusted mode opens apps without asking, Guarded asks.
 - No stored passwords. Phone screen sharing only when asked, with pairing.
 - Version numbers are set by the build.
 
 ## Questions to answer
 
-- Does anyone outside the team use Moon? Needed before automatic updates inside Moon.
 - Which AI do you use in Moon (Groq, ChatGPT, Claude or local)? Needed before speech and the AI work.
 
 ## Done
