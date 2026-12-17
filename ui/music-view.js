@@ -86,7 +86,11 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   mini.id='mini-track';
   miniText.className='lyric-text';
   document.querySelector('#clock')?.before(mini);
-  new ResizeObserver(()=>mini.style.setProperty('--lyric-travel',Math.max(0,miniText.scrollWidth-mini.clientWidth)+'px')).observe(mini);
+  const measureMini=()=>mini.style?.setProperty?.('--lyric-travel',Math.max(0,(miniText.scrollWidth||0)-(mini.clientWidth||0))+'px');
+  const miniResizeObserver=typeof window.ResizeObserver==='function'?new window.ResizeObserver(measureMini):null;
+  miniResizeObserver?.observe(mini);
+  if(!miniResizeObserver&&typeof window.addEventListener==='function')window.addEventListener('resize',measureMini);
+  const scheduleMiniMeasure=()=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(measureMini):measureMini();
   const cover=new Image(),small=new Image();
   cover.alt=small.alt='';
   cover.hidden=small.hidden=true;
@@ -133,9 +137,9 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
     const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
     const label=current.playing?(cue||title):'';
     if(miniText.textContent!==label){
-      miniText.textContent=label;mini.title=label;mini.dataset.long=String(label.length>36);
+      miniText.textContent=label;mini.title=label;mini.setAttribute('data-long',String(label.length>36));
       mini.replaceChildren();if(label)mini.append(miniText);
-      requestAnimationFrame(()=>mini.style.setProperty('--lyric-travel',Math.max(0,miniText.scrollWidth-mini.clientWidth)+'px'));
+      scheduleMiniMeasure();
     }
   }
   async function lookup(){
