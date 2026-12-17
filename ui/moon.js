@@ -187,7 +187,7 @@ for (const tab of tabs) {
   tab.addEventListener('keydown', e => moveTabFocus(e,tab));
 }
 const openCompanion = () => openFrame('ask');
-byId('compact').onclick = () => openFrame('ask');
+byId('compact').onclick = e => { if(e.target.closest('button,input,textarea,select,[role=button]'))return;openFrame('ask'); };
 let lastToastKind='info';
 byId('toast-open').onclick = () => openFrame(lastToastKind==='reminder'?'ask':lastToastKind==='download'?'ask':'timer');
 byId('toast-snooze').onclick=()=>window.sophiaAlerts?.snooze(3600000);
@@ -347,6 +347,7 @@ new MutationObserver(records => {
 let pull=null;
 function dragHeader(e){
   if(e.button!==0 || e.target.closest('button,input,textarea,select'))return;
+  if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,.little-moon'))return;
   e.preventDefault();native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
@@ -354,7 +355,7 @@ for (const handle of [byId('compact'), byId('preview-main')]) {
   handle.title='Click to write · drag to move';
   let dragStart=null,suppressClick=false;
   handle.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;
+    if(e.button!==0||e.target.closest('button,input,textarea,select,[role=button]'))return;
     dragStart=[e.screenX,e.screenY];pull=dragStart;suppressClick=false;
     handle.setPointerCapture(e.pointerId);
   });

@@ -82,9 +82,11 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   box.innerHTML='<div></div><small>LRCLIB<span class="lyrics-timing" hidden><button type="button" title="Show the lyrics half a second earlier" aria-label="Lyrics earlier">−</button><output></output><button type="button" title="Show the lyrics half a second later" aria-label="Lyrics later">+</button></span></small>';
   panel.append(box);
   const timing=box.querySelector('.lyrics-timing'),offsetText=timing.querySelector('output');
-  const lines=box.firstChild,mini=document.createElement('span');
+  const lines=box.firstChild,mini=document.createElement('span'),miniText=document.createElement('span');
   mini.id='mini-track';
+  miniText.className='lyric-text';
   document.querySelector('#clock')?.before(mini);
+  new ResizeObserver(()=>mini.style.setProperty('--lyric-travel',Math.max(0,miniText.scrollWidth-mini.clientWidth)+'px')).observe(mini);
   const cover=new Image(),small=new Image();
   cover.alt=small.alt='';
   cover.hidden=small.hidden=true;
@@ -130,7 +132,11 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
     // Keep the original metadata for lookup and the expanded player.
     const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
     const label=current.playing?(cue||title):'';
-    if(mini.textContent!==label)mini.textContent=label;
+    if(miniText.textContent!==label){
+      miniText.textContent=label;mini.title=label;mini.dataset.long=String(label.length>36);
+      mini.replaceChildren();if(label)mini.append(miniText);
+      requestAnimationFrame(()=>mini.style.setProperty('--lyric-travel',Math.max(0,miniText.scrollWidth-mini.clientWidth)+'px'));
+    }
   }
   async function lookup(){
     request?.abort();

@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Reference UI implemented and compared with five boards. Draft PR #12 awaits visual review and Windows checks. | Codex | `design/sophie-reference` | `ui/moon-surface.js`, `ui/moon-visual.css`, `ui/music-view.js`, `ui/island.js`, `ui/moon.js`, `ui/tool.js`, `ui/calculator.js`, `ui/games-local.js` |
+| Fix player controls, microphone clipping and long lyrics. Extract PDF text locally so an attached document can be discussed through the selected provider. Remove unused Rust import. Compile check passed. | Codex | `fix/player-controls-lyrics-pdf` | `ui/moon-visual.css`, `ui/moon.js`, `ui/player.js`, `ui/music-view.js`, `ui/island.js`, `ui/sophia.js`, `src-tauri/src/pdf.rs`, `src-tauri/src/main.rs`, `src-tauri/src/music.rs`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -165,3 +165,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Lyrics that match, timing buttons, and lyrics while the mic is on (PR 9)
 - Sophie's face: expressions, and headphones while music plays (PR 10)
 - Midnight Flow V2 design (PR 11)
+- Reference UI implemented and compared with five boards (PR 12)

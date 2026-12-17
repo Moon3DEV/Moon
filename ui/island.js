@@ -193,8 +193,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     const file=browse.files[0];browse.value='';
     if(file)takeFile(file).catch(err=>statusText(err.message));
   };
-  const drop=button('file','Drop a file to ask '+assistantName(),()=>browse.click());
+  const drop=button('file','Choose or drop a file',()=>browse.click());
   drop.id='file-drop';
+  drop.title='Choose or drop a PDF, Word document, text file or image';
+  drop.innerHTML=icon('file')+'<span><strong>Choose or drop a file</strong><small>PDF · Word · text · images · up to 4 MB</small></span>';
   launcher.append(actions,drop,browse);
   byId('tools-tabs').after(launcher);
   // Keep the original tabs (and their keyboard navigation) available as a second row.
@@ -381,22 +383,27 @@ setInterval(()=>{
   saveReminders();
   window.sophiaAlerts?.notify('reminder','Reminder',due.map(r=>r.text).join(' · '));
 },500);
-let fileAttachment=null,fileEpoch=0,launchTarget='';
-const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove attachment';fileButton.onclick=()=>setFile(null);byId('chat-form').before(fileButton);
-function setFile(file){if(file&&typeof entity==='function'){entity('file',file.name);recordAction('Attach file',file.name);}fileEpoch++;fileAttachment=file;fileButton.hidden=!file;fileButton.textContent=file?'Remove · '+file.name:'';}
+let fileAttachment=null,conversationPdf=null,fileEpoch=0,launchTarget='';
+const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove document from this chat';fileButton.onclick=()=>setFile(null);byId('chat-form').before(fileButton);
+function renderFileButton(){const file=fileAttachment||conversationPdf;fileButton.hidden=!file;fileButton.dataset.pdf=String(file?.mime==='application/pdf');fileButton.textContent=!file?'':conversationPdf&&!fileAttachment?'PDF conversation · '+file.name+' · Remove':'Remove · '+file.name;fileButton.title=conversationPdf&&!fileAttachment?'Remove the PDF and its conversation context':'Remove attachment';}
+function setFile(file){if(file&&typeof entity==='function'){entity('file',file.name);recordAction('Attach file',file.name);}fileEpoch++;fileAttachment=file;conversationPdf=file?.mime==='application/pdf'&&file.text?file:null;renderFileButton();}
 async function takeFile(file){
   if(window.sophiaBusy)return;
   const epoch=++fileEpoch;openFrame('ask',false);
   const mime=file.type,ext=file.name.split('.').pop().toLowerCase();
   if(file.size>4*1024*1024)throw Error('Choose a file under 4 MB.');
   let item={name:file.name,mime};
-  if(['application/pdf','image/jpeg','image/png','image/webp'].includes(mime)){
+  if(mime==='application/pdf'||ext==='pdf'){
+    const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read the PDF file.'));r.readAsDataURL(file);});
+    const extracted=await native('extract_pdf_text',{data:String(data).split(',')[1]});
+    item={name:file.name,mime:'application/pdf',text:extracted.text,pages:extracted.pages,truncated:extracted.truncated};
+  }else if(['image/jpeg','image/png','image/webp'].includes(mime)){
     const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read file.'));r.readAsDataURL(file);});item.data=data.split(',')[1];
   }else if(ext==='docx'){item.text=await docxText(file);}
   else if(mime.startsWith('text/')||['txt','md','csv','json','log','js','py','rs','yaml','yml'].includes(ext)){item.text=await file.text();}
   else throw Error('Drop a PDF, DOCX, text file, PNG, JPEG or WebP.');
-  if(item.text!==undefined && (!item.text.trim()||new TextEncoder().encode(item.text).length>12000))throw Error('Choose a document with 1–12,000 bytes of text.');
-  if(epoch===fileEpoch){clearScreen();setFile(item);statusText('File attached · ask a question');}
+  if(item.text!==undefined && (!item.text.trim()||(item.mime!=='application/pdf'&&new TextEncoder().encode(item.text).length>12000)))throw Error('Choose a document with readable text under 12,000 bytes.');
+  if(epoch===fileEpoch){clearScreen();setFile(item);statusText(item.mime==='application/pdf'?'PDF text extracted on this PC · ask Sophie a question':'File attached · ask a question');}
 }
 async function docxText(file){
   const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);

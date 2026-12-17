@@ -44,6 +44,6 @@ animateFrame(document.querySelector('#remote'));
 channel.postMessage('ready');
 setInterval(tick, 500);
 document.querySelector('header').onpointerdown = event => {
-  if (event.button === 0 && !event.target.closest('button')) invoke('move_window', {horizontal: false});
+  if (event.button === 0 && event.target.closest('.little-moon,header strong') && !event.target.closest('button')) invoke('move_window', {horizontal: false});
 };
 document.querySelector('#dismiss').onclick = () => invoke('close_player');
