@@ -14,8 +14,6 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Midnight Flow V2, shared motion and game views. Draft PR 11 builds on PR 10. | Codex | `design/midnight-flow-v2` | `ui/moon-surface.js`, `ui/moon-flow.css`, `ui/moon-frames.css`, `ui/player.css`, `ui/moon.js`, `ui/tool.js` |
-| Sophie's face: expressions, and headphones while music plays. Kept in one file, so it stays when the interface changes. | Khodor-Jarkas | `feat/sophie-face` | `ui/moon-face.js`, `ui/motion.js`, `ui/buddy.js`, `ui/buddy.css`, one line each in `ui/frames.js` and `ui/jobs.js`, `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -115,6 +113,7 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
+- Sophie's face and the Midnight Flow V2 design with real music and a real microphone.
 - The new lyrics inside Moon with real playback. The matching was tried with 20 real titles.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
@@ -163,3 +162,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Automatic updates inside Moon (PR 7). One PC updated itself from 0.45.104 to 0.45.106 on 17 December 2026.
 - Plan update (PR 8)
 - Lyrics that match, timing buttons, and lyrics while the mic is on (PR 9)
+- Sophie's face: expressions, and headphones while music plays (PR 10)
+- Midnight Flow V2 design (PR 11)
