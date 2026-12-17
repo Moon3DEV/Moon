@@ -8,8 +8,11 @@ using System.Text;
 // installation are read; the model, runtime, and transcripts are never copied.
 internal sealed class Parakeet : IDisposable {
     const string Library = "sherpa-onnx-c-api.dll";
-    const string SherpaHash = "300E0C88400903FC4CFC88BE88A8AE587A24CC658653E0E1FD1C2B8DBBC68557";
-    const string OrtHash = "7F66F939A881BAF4F46A2216496798EDF4A1429878B646D12674AA62F27D8A25";
+    const string ProvidersHash = "3EF52275F70976FD0AC83F6A4E516CAD045622851D5D4CE692F0926333CC8062";
+    const string SherpaHash = "2557F6B3828176556D68F418DE1448FF9F8A336DC5D01929EE6FA06C38380D67";
+    const string OrtHash = "9AB1E925C610B42410B1EBACC61306436282522221BF3B3C6EA5950D000D44BE";
+    const string LegacySherpaHash = "300E0C88400903FC4CFC88BE88A8AE587A24CC658653E0E1FD1C2B8DBBC68557";
+    const string LegacyOrtHash = "7F66F939A881BAF4F46A2216496798EDF4A1429878B646D12674AA62F27D8A25";
     IntPtr recognizer;
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
@@ -43,26 +46,33 @@ internal sealed class Parakeet : IDisposable {
         using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
         using(var hash=SHA256.Create()){
             if(!BitConverter.ToString(hash.ComputeHash(f)).Replace("-","").Equals(expected,StringComparison.Ordinal))return false;
-            return LoadLibraryEx(path,IntPtr.Zero,0x800)!=IntPtr.Zero; // System32 dependency search.
+            return LoadLibraryEx(path,IntPtr.Zero,0x900)!=IntPtr.Zero; // DLL directory plus System32; never search the current directory.
         }
     }
     public static Parakeet TryOpen(){
-        string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Capri");
-        if(!Directory.Exists(root))root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"AppData","Local","Capri");
-        string model=Path.Combine(root,"ears","parakeet-tdt-0.6b-ultra-int8");
-        string runtime=Path.Combine(root,"voice","capri-voice-1");
-        string[] values={Path.Combine(model,"encoder.int8.onnx"),Path.Combine(model,"decoder.int8.onnx"),Path.Combine(model,"joiner.int8.onnx"),Path.Combine(model,"tokens.txt"),"cpu","nemo_transducer"};
-        for(int i=0;i<4;i++)if(!File.Exists(values[i]))return null;
-        var pointers=new IntPtr[values.Length];
-        try{
-            if(!LoadVerified(Path.Combine(runtime,"onnxruntime.dll"),OrtHash) || !LoadVerified(Path.Combine(runtime,Library),SherpaHash))return null;
-            if(Marshal.PtrToStringAnsi(SherpaOnnxGetVersionStr())!="1.13.8")return null;
-            for(int i=0;i<values.Length;i++)pointers[i]=Utf8(values[i]);
-            var config=new Config {SampleRate=16000,FeatureDim=80,Encoder=pointers[0],Decoder=pointers[1],Joiner=pointers[2],Tokens=pointers[3],Provider=pointers[4],ModelType=pointers[5],Threads=Math.Min(4,Math.Max(1,Environment.ProcessorCount/2))};
-            var r=SherpaOnnxCreateOfflineRecognizer(ref config);
-            return r==IntPtr.Zero?null:new Parakeet{recognizer=r};
-        }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}catch(DllNotFoundException){return null;}catch(EntryPointNotFoundException){return null;}catch(BadImageFormatException){return null;}
-        finally{foreach(var p in pointers)if(p!=IntPtr.Zero)Marshal.FreeHGlobal(p);}
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var candidates=new[]{
+            new{Model=Path.Combine(local,"Moon","speech","parakeet-v3"),Runtime=Path.Combine(local,"Moon","speech","sherpa-onnx-1.13.8"),Ort=OrtHash,Sherpa=SherpaHash,Providers=ProvidersHash},
+            new{Model=Path.Combine(local,"Capri","ears","parakeet-tdt-0.6b-ultra-int8"),Runtime=Path.Combine(local,"Capri","voice","capri-voice-1"),Ort=LegacyOrtHash,Sherpa=LegacySherpaHash,Providers=""},
+            new{Model=Path.Combine(profile,"AppData","Local","Capri","ears","parakeet-tdt-0.6b-ultra-int8"),Runtime=Path.Combine(profile,"AppData","Local","Capri","voice","capri-voice-1"),Ort=LegacyOrtHash,Sherpa=LegacySherpaHash,Providers=""}
+        };
+        foreach(var candidate in candidates){
+            string[] values={Path.Combine(candidate.Model,"encoder.int8.onnx"),Path.Combine(candidate.Model,"decoder.int8.onnx"),Path.Combine(candidate.Model,"joiner.int8.onnx"),Path.Combine(candidate.Model,"tokens.txt"),"cpu","nemo_transducer"};
+            bool complete=true;for(int i=0;i<4;i++)if(!File.Exists(values[i])){complete=false;break;}
+            if(!complete)continue;
+            var pointers=new IntPtr[values.Length];
+            try{
+                if((candidate.Providers.Length>0&&!LoadVerified(Path.Combine(candidate.Runtime,"onnxruntime_providers_shared.dll"),candidate.Providers)) || !LoadVerified(Path.Combine(candidate.Runtime,"onnxruntime.dll"),candidate.Ort) || !LoadVerified(Path.Combine(candidate.Runtime,Library),candidate.Sherpa))continue;
+                if(Marshal.PtrToStringAnsi(SherpaOnnxGetVersionStr())!="1.13.8")continue;
+                for(int i=0;i<values.Length;i++)pointers[i]=Utf8(values[i]);
+                var config=new Config {SampleRate=16000,FeatureDim=80,Encoder=pointers[0],Decoder=pointers[1],Joiner=pointers[2],Tokens=pointers[3],Provider=pointers[4],ModelType=pointers[5],Threads=Math.Min(4,Math.Max(1,Environment.ProcessorCount/2))};
+                var r=SherpaOnnxCreateOfflineRecognizer(ref config);
+                if(r!=IntPtr.Zero)return new Parakeet{recognizer=r};
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}catch(BadImageFormatException){}
+            finally{foreach(var p in pointers)if(p!=IntPtr.Zero)Marshal.FreeHGlobal(p);}
+        }
+        return null;
     }
     public string Transcribe(byte[] pcm,int bytes){
         if(bytes<3200)return "";

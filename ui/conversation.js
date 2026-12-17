@@ -66,12 +66,21 @@ function normalizeVoice(text){
   return text.trim().replace(/[.!?]+$/,'').replace(/^(?:hey[, ]+)?(?:moon|sophia|sophie)[, ]+/i,'').replace(/^please\s+/i,'').replace(/\s+please[.!?]?$/i,'')
     .replace(/^(open|launch) (?:your to|you too|you to) (?=(?:and then |then |and )?play\s)/i,'$1 YouTube ').replace(/\bnote pad\b/ig,'Notepad').replace(/\byou tube\b/ig,'YouTube').replace(/\bspot if i\b/ig,'Spotify');
 }
+async function previewSpokenRequest(words,epoch){
+  openFrame('ask',false);question.value=words;question.oninput();
+  statusText('Heard: '+words+' · acting in 1 second');
+  await delayVoice(1000);
+  if(epoch!==listenEpoch||!listening)return false;
+  if(question.value.trim()!==words){statusText('Transcript edited. Press Send when ready.');return false;}
+  statusText('');return true;
+}
 async function speechPacket(packet,epoch){
   if(epoch!==listenEpoch||!listening)return;
   if('level' in packet){updateMeter(packet.level);return;}
   if(packet.ended){++listenEpoch;indicate(false);statusText('Microphone disconnected. Check the selected Windows input.');return;}
   if(packet.ready){
     microphoneReady=true;byId('personality').textContent='Listening…';
+    byId('speech-engine-status').textContent='Using '+(packet.engine||'Windows speech recognition')+' locally';
     statusText('');
     // Listening never replaces the composer or changes the current panel.
     window.moonSurface?.setLevel(0);
@@ -88,16 +97,16 @@ async function speechPacket(packet,epoch){
     const words=normalizeVoice(packet.text);
     if(/^(stop listening|microphone off|mute microphone)$/i.test(words)){await stopListening();return;}
     if(/^stop watching(?: my screen)?$/i.test(words)){endWatch('Screen watching stopped.');return;}
-    if(!words){statusText('Listening…');return;}
-    const command=requestBody(words);
-    if(timerCommand(command))return;
-    if(/^(?:stop|cancel) (?:what you['’]?re doing|what you are doing|the task|the current task)$/i.test(command)){
+    if(/^(?:stop|cancel) (?:what you['’]?re doing|what you are doing|the task|the current task)$/i.test(requestBody(words))){
       stopCurrentActivity();return;
     }
+    if(!words){statusText('Listening…');return;}
     if(window.sophiaBusy||dialog.open||confirmBox.open||question.value.trim()||fileAttachment||screenImage){
       statusText('Finish the current draft or dialog to send by voice.');return;
     }
-    openFrame('ask',false);question.value=words;question.oninput();
+    if(!await previewSpokenRequest(words,epoch))return;
+    const command=requestBody(words);
+    if(timerCommand(command)){question.value='';question.oninput();return;}
     byId('chat-form').requestSubmit();
     await delayVoice(50);
     while(epoch===listenEpoch&&window.sophiaBusy)await delayVoice(120);

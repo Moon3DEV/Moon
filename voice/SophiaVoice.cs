@@ -11,6 +11,8 @@ internal static class SophiaVoice {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         try {
             if(args.Length==2&&args[0]=="--fixture")return English.Run(System.IO.Path.GetFullPath(args[1]),-1);
+            if(args.Length==2&&args[0]=="--fixture-vosk")return English.Run(System.IO.Path.GetFullPath(args[1]),-1,"vosk");
+            if(args.Length==2&&args[0]=="--fixture-parakeet")return English.Run(System.IO.Path.GetFullPath(args[1]),-1,"parakeet");
             if(args.Length==2&&args[0]=="en-offline")return English.Run(null,int.Parse(args[1]));
             if(args.Length==1&&args[0]=="--devices"){Emit(Enumerable.Range(0,NAudio.Wave.WaveIn.DeviceCount).Select(i=>NAudio.Wave.WaveIn.GetCapabilities(i).ProductName).ToArray());return 0;}
             if(args.Length==2 && args[0]=="--media"){ Desktop.Media(args[1]); return 0; }

@@ -1,0 +1,13 @@
+{
+  "format": "sophie-speech-benchmark-v1",
+  "commands": [
+    { "id": "open-discord", "speaker": "speaker-1", "expected": "open Discord" },
+    { "id": "ask-open-discord", "speaker": "speaker-1", "expected": "can you open Discord" },
+    { "id": "too-little-too-late", "speaker": "speaker-1", "expected": "play Too Little Too Late" },
+    { "id": "music-jane", "speaker": "speaker-1", "expected": "play the music Jane" },
+    { "id": "blender-video", "speaker": "speaker-1", "expected": "find a video about making a 3D model in Blender" },
+    { "id": "send-kj", "speaker": "speaker-1", "expected": "send KJ a message in Discord saying hello" },
+    { "id": "screen-help", "speaker": "speaker-1", "expected": "can you see this" },
+    { "id": "pc-error", "speaker": "speaker-1", "expected": "I have an error on my PC can you see it" }
+  ]
+}

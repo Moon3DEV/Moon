@@ -105,22 +105,24 @@ internal static class English {
         return 0;
     }
 
-    public static int Run(string wav,int device){
+    public static int Run(string wav,int device){return Run(wav,device,"auto");}
+    public static int Run(string wav,int device,string engine){
         // A relative ASCII model path also works when the user's install path contains Unicode.
         Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
-        var model=vosk_model_new("english-model");if(model==IntPtr.Zero)throw new IOException("Model unavailable");
-        var rec=vosk_recognizer_new(model,16000);if(rec==IntPtr.Zero){vosk_model_free(model);throw new IOException("Recognizer unavailable");}
-        try{
-            if(wav!=null){
-                using(var precise=Parakeet.TryOpen()){
-                    if(precise!=null){
-                        using(var input=new WaveFileReader(wav))using(var pcm=new WaveFormatConversionStream(new WaveFormat(16000,16,1),input))using(var audio=new MemoryStream()){
-                            pcm.CopyTo(audio);var text=precise.Transcribe(audio.GetBuffer(),(int)audio.Length);
-                            Emit(new{text=text,engine="Parakeet"});return text.Length>0?0:1;
-                        }
+        if(wav!=null && engine!="vosk"){
+            using(var precise=Parakeet.TryOpen()){
+                if(precise!=null){
+                    using(var input=new WaveFileReader(wav))using(var pcm=new WaveFormatConversionStream(new WaveFormat(16000,16,1),input))using(var audio=new MemoryStream()){
+                        pcm.CopyTo(audio);var text=precise.Transcribe(audio.GetBuffer(),(int)audio.Length);
+                        Emit(new{text=text,engine="Parakeet"});return text.Length>0?0:1;
                     }
                 }
             }
+            if(engine=="parakeet"){Emit(new{error="Parakeet is not installed. Add its local model and matching sherpa-onnx runtime before benchmarking."});return 2;}
+        }
+        var model=vosk_model_new("english-model");if(model==IntPtr.Zero)throw new IOException("Model unavailable");
+        var rec=vosk_recognizer_new(model,16000);if(rec==IntPtr.Zero){vosk_model_free(model);throw new IOException("Recognizer unavailable");}
+        try{
             vosk_recognizer_set_max_alternatives(rec,3);string[] choices=new string[0];
             if(wav!=null){
                 using(var input=new WaveFileReader(wav))using(var pcm=new WaveFormatConversionStream(new WaveFormat(16000,16,1),input)){
@@ -136,7 +138,7 @@ internal static class English {
             }
             if(choices.Length==0)choices=Choices(vosk_recognizer_final_result(rec));
             if(choices.Length==0){Emit(new{error="No clear English speech heard. Check your Windows input device and try again."});return 1;}
-            Emit(new{text=choices[0],alternatives=choices});return 0;
+            Emit(new{text=choices[0],alternatives=choices,engine="Vosk"});return 0;
         }finally{vosk_recognizer_free(rec);vosk_model_free(model);}
     }
 }
