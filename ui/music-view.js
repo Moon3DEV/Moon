@@ -117,7 +117,8 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
     const time=playbackPosition(current,stamp)-offset;
     const i=cues.findLastIndex(c=>c.time<=time);
     if(i!==index&&cues.length){
-      lines.replaceChildren(...[i-1,i,i+1].map(n=>{
+      const visible=panel.id!=='remote'&&cues.length>=5?[i-2,i-1,i,i+1,i+2]:[i-1,i,i+1];
+      lines.replaceChildren(...visible.map(n=>{
         const el=document.createElement(n===i?'strong':'span');
         el.textContent=cues[n]?.text||'';
         return el;

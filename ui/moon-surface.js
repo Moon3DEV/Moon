@@ -18,8 +18,8 @@
     el.classList.add('moon-surface');
     const svg=node('svg',{'class':'surface-wave','aria-hidden':'true','focusable':'false'}),path=node('path',{'class':'surface-fill'}),line=node('path',{'class':'surface-rim'});
     const gradient=node('linearGradient',{id:'onde-'+el.id,x2:0,y2:1});
-    for(const [offset,color] of [[0,'#0b1120'],[.22,'#04070f'],[.78,'#080e20'],[1,'#17254a']])
-      gradient.append(node('stop',{offset,'stop-color':color}));
+    for(const [offset,color] of [[0,'#141c31'],[.12,'#080d19'],[.55,'#060915'],[.86,'#0d152b'],[1,'#192b52']])
+      gradient.append(node('stop',{offset,'stop-color':color,'stop-opacity':.965}));
     const rim=node('linearGradient',{id:'rim-'+el.id,x2:0,y2:1});
     for(const [offset,color] of [[0,'#6e83aa'],[.65,'#374f7e'],[1,'#adcaff']])
       rim.append(node('stop',{offset,'stop-color':color}));
@@ -72,19 +72,46 @@
     for(const el of document.querySelectorAll('#pill-surface,dialog,#remote,#tool-shell'))attach(el);
     refresh();
   }
+  // A shaped playback progress bar, using the player's actual elapsed fraction.
+  // The decorative bars are not an audio analyser or a seek control.
+  const progress=document.getElementById('song-progress');
+  if(progress){
+    const wave=node('svg',{viewBox:'0 0 360 28',preserveAspectRatio:'none','class':'track-wave','aria-hidden':'true'});
+    const fill=node('linearGradient',{id:'played'});
+    const elapsed=node('stop',{'stop-color':'#99d6ff'}),remaining=node('stop',{'stop-color':'#455a88'});
+    fill.append(elapsed,remaining);
+    wave.append(fill);
+    let bars='';
+    for(let i=0;i<80;i++){
+      const height=2+Math.abs(Math.sin(i*.47)*Math.cos(i*.13))*8+Math.sin(i*1.25)**2*2;
+      bars+='M'+(2+i*4.5)+' '+(14-height)+'v'+height*2;
+    }
+    wave.append(node('path',{d:bars,stroke:'url(#played)','stroke-width':2.6,'stroke-linecap':'round'}));
+    progress.after(wave);
+    const sync=()=>{
+      const value=progress.value/progress.max;
+      for(const stop of [elapsed,remaining])stop.setAttribute('offset',value);
+    };
+    new MutationObserver(sync).observe(progress,{attributes:true,attributeFilter:['value','max']});
+    sync();
+  }
   // Match the native hit region to the two lobes and their connecting neck.
-  function bridge(el,h){
+  function bridge(el,h,age=Infinity){
     if(el.id==='chatgpt-notice')return null;
     const pill=el.parentElement;
     const main=el.id==='pill-surface';
-    if(main&&(pill.dataset.mode!=='open'||pill.hasAttribute('data-preview')))return null;
+    if(main&&(pill.dataset.mode!=='open'||pill.matches('[data-preview],[data-review],[data-music-peek]')))return null;
     const header=main?null:el.querySelector(':scope > header');
     if(!main&&!header?.offsetHeight)return null;
-    const cap=main?46:header.offsetTop+header.offsetHeight+5;
-    const base=cap+(el.id==='remote'?16:24);
+    const cap=main?50:header.offsetTop+header.offsetHeight+5;
+    // Utility cards grow from the same drop, then close the gap into one
+    // continuous sheet. Their native hit area uses the settled outline.
+    const sheet=el.id==='settings'||main&&pill.matches('[data-page=calculator],[data-page=timer],[data-page=notes],:has(#tools-toggle[aria-expanded=true])');
+    if(sheet&&age>=.52)return null;
+    const base=cap+(el.id==='remote'?16:el.id==='tool-shell'?24:20);
     const handle=main?document.querySelector('#expanded > header'):null;
     const inset=handle?Math.max(0,(el.clientWidth-handle.offsetWidth)/2-11):0;
-    return h>=base+20?{cap,base,inset}:null;
+    return h>=base+20?{cap,base,inset,seal:sheet?Math.max(0,(age-.29)/.23):0}:null;
   }
   function paint(now){
     frame=0;
@@ -122,7 +149,7 @@
       const pulse=animate&&age<.46?Math.sin(Math.PI*age/.46):0;
       let d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} ${r} V${Math.max(r,bottom-r)} Q${w-pad} ${bottom} ${w-r} ${bottom}`;
       let left=r, end=` Q${pad} ${bottom} ${pad} ${Math.max(r,bottom-r)} V${r} Q${pad} ${pad} ${r} ${pad}Z`;
-      const join=bridge(el,h);
+      const join=bridge(el,h,animate?age:Infinity);
       if(join){
         const c=w/2,{cap,base,inset}=join;
         const mid=cap/2;
@@ -133,17 +160,20 @@
         const depth=animate?1-(1-Math.min(1,age/.34))**3:1;
         bottom=base+Math.min(bottom-base,12)+(Math.max(0,bottom-base-12))*depth;
         const bounce=animate&&age<.7?Math.sin(20*age)*Math.exp(-5*age):0;
-        const waist=11+7*bounce;
-        const shoulder=56+5*bounce;
+        const seal=join.seal**2*(3-2*join.seal);
+        const waist=(6+8*bounce)*(1-seal)+(c-pad)*seal;
+        const corner=r*(1-seal)+pad*seal;
+        const shoulder=Math.min(43+7*bounce,c*.65)*(1-seal)+(c-corner)*seal;
         const edge=pad+Math.max(0,c-32-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
+        const upper=Math.min(corner,curve);
         left=edge+curve;
-        const neck=Math.min(shoulder,c-left);
-        d=`M${inset+r} ${pad} H${w-inset-r} Q${w-inset-pad} ${pad} ${w-inset-pad} ${mid} Q${w-inset-pad} ${cap} ${w-inset-r} ${cap}
+        const neck=Math.min(shoulder,c-edge-upper);
+        d=`M${inset+r} ${pad} H${w-inset-r} Q${w-inset-pad} ${pad} ${w-inset-pad} ${mid} Q${w-inset-pad} ${cap} ${w-inset-corner} ${cap}
           H${c+shoulder} C${c+waist} ${cap} ${c+waist} ${base} ${c+neck} ${base}
-          H${w-left} Q${w-edge} ${base} ${w-edge} ${base+curve} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
-        end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+curve} Q${edge} ${base} ${left} ${base}
-          H${c-neck} C${c-waist} ${base} ${c-waist} ${cap} ${c-shoulder} ${cap} H${inset+r} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
+          H${w-edge-upper} Q${w-edge} ${base} ${w-edge} ${base+upper} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
+        end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+upper} Q${edge} ${base} ${edge+upper} ${base}
+          H${c-neck} C${c-waist} ${base} ${c-waist} ${cap} ${c-shoulder} ${cap} H${inset+corner} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
       }
       // The envelope stays inside the native rounded region at every animation phase.
       const samples=Math.max(2,Math.ceil((w-2*left)/5));
@@ -151,9 +181,10 @@
       let prevX=w-left,prevY=bottom;
       for(let i=samples;i>=0;i--){
         const u=i/samples,x=left+(w-2*left)*u,env=Math.min(1,Math.sin(u*Math.PI)*3);
-        const wave=(2.2+activity)*Math.sin(u*17-phase*2.7)*Math.sin(u*6+phase*.8);
+        const wave=(4.1+activity)*Math.sin(u*12-phase*2.7)+activity*.45*Math.cos(u*21+phase);
         const distance=(x-w*s.x)/Math.min(38,w*.11);
-        const pointer=animate?s.pull*(1.3*Math.exp(-(distance**2)/1.1)-.32*Math.exp(-(distance**2)/5)):0;
+        const pointer=animate?s.pull*(1.45*Math.exp(-(distance**2)/.68)-.36*Math.exp(-(distance**2)/4)
+          +.018*speed*Math.cos(5*distance)*Math.exp(-(distance**2)/8)):0;
         // A single droplet spreads across the rim, inside the native click region.
         const drop=pulse*(12*Math.exp(-(((u-.5)/(.055+age*.25))**2))-4+2*Math.cos(30*u-age*18));
         const y=bottom+env*Math.max(-6,Math.min(7,wave*.75+pointer+drop));
@@ -163,7 +194,7 @@
       d+=' L'+left+' '+bottom+end;
       // Keep game boards and text inside the spreading drop during entry.
       const content=el.id==='pill-surface'?document.getElementById('pill-content'):el;
-      if(content&&join&&animate&&age<.4){
+      if(content&&join&&animate&&age<.52){
         content.style.clipPath='path("'+d.replace(/\s+/g,' ')+'")';
         s.clipped=true;
       }else if(content&&s.clipped){
@@ -175,9 +206,15 @@
     const canvas=document.getElementById('preview-signal');
     if(canvas&&visible(canvas)){
       const c=canvas.getContext('2d'),g=c.createLinearGradient(0,0,480,0);g.addColorStop(0,'#548bf4');g.addColorStop(.5,'#b3dcff');g.addColorStop(1,'#548bf4');
-      c.clearRect(0,0,480,70);c.strokeStyle=g;c.lineWidth=5;c.lineCap='round';c.beginPath();
+      c.clearRect(0,0,480,70);c.strokeStyle=g;c.lineWidth=16;c.lineCap='round';c.beginPath();
       const rect=canvas.getBoundingClientRect(),at=(mouse.x-rect.left)/rect.width;
-      for(let i=0;i<48;i++){const u=i/47,p=Math.abs(Math.sin(u*22-t*2)*Math.cos(u*11+t*1.7));const height=2+(5+level*21)*p+(!animate?0:8*Math.exp(-(((u-at)/.1)**2)));c.moveTo(i*10+4,35-height);c.lineTo(i*10+4,35+height)}c.stroke();
+      for(let i=0;i<11;i++){
+        const u=i/10,peak=Math.exp(-(((u-.5)/.25)**2));
+        const pulse=animate?Math.sin(u*17-t*6):0;
+        const height=Math.min(26,3+(15+level*10+5*pulse)*peak+(animate?6*Math.exp(-(((u-at)/.1)**2)):0));
+        c.moveTo(i*45+15,35-height);c.lineTo(i*45+15,35+height);
+      }
+      c.stroke();
     }
     speed*=.8;
     if(moving)frame=requestAnimationFrame(paint);
@@ -206,7 +243,7 @@
       if(r.target.dataset.mode!=='idle')state.start=performance.now();
     }
     if(changed)refresh();
-  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','aria-pressed','data-page','data-game','data-mode','data-preview','data-motion-level','data-music','data-lyrics']});
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','aria-pressed','data-page','data-game','data-mode','data-preview','data-motion-level','data-music','data-lyrics','data-view','data-review','data-music-peek']});
   document.addEventListener('change',event=>{
     if(!event.target.matches('#mate-depth,.game-toolbar select,.word-setup select'))return;
     const el=event.target.closest('dialog,#tool-shell')||document.getElementById('pill-surface');

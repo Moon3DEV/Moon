@@ -61,10 +61,10 @@ if(typeof document!=='undefined'){
   function button(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;return b;}
   const gameNames={chess:'Chess',wordle:'Wordle',snake:'Snake',minesweeper:'Minesweeper',typing:'Typing speed'};
   const gamePaths={
-    chess:'M12 3v4m-2-2h4M7.5 9c-2-2-4 0-3 2l3 5h9l3-5c1-2-1-4-3-2-1-3-8-3-9 0ZM7.5 19h9',
-    wordle:'M4 5h16M8 5v14m8-14v14M4 19h16',
+    chess:'M4 21h16l-1-3H5zM7 17c0-3 5-4 5-8l-5 3-3-2 5-6 3-1 1-2 2 3c5 2 4 9 3 13M9 7h.5',
+    wordle:'M3 5l4 14 5-12 5 12 4-14',
     snake:'M7 6h8a3.5 3.5 0 0 1 0 7h-5a3 3 0 0 0 0 6h7m1-3 3 3-3 3M5 6h.01',
-    minesweeper:'M12 4v3m0 10v3m-8-8h3m10 0h3m-13-5 2 2m6 6 2 2M7 17l2-2m6-6 2-2M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    minesweeper:'M5 22V2l15 5-15 6',
     typing:'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm3 4h.01m3.3 0h.01m3.3 0h.01m3.3 0h.01M7 14h.01m3.3 0H17',
     back:'m14 6-6 6 6 6m-6-6h11',
     close:'m6 6 12 12M18 6 6 18',

@@ -142,6 +142,7 @@ toolsToggle.onclick = () => {
 function mode(next, focus = false, immediate = false) {
   clearTimeout(toastTimeout);
   pill.removeAttribute('data-preview');
+  pill.removeAttribute('data-music-peek');
   byId('midnight-preview').inert = true;
   pill.toggleAttribute('data-instant-mode', immediate);
   pill.toggleAttribute('data-collapsing', !immediate && next === 'idle' && pill.dataset.mode === 'open' &&
@@ -292,8 +293,15 @@ byId('note-form').onsubmit = e => {
   addSessionNote(value);field.value='';byId('announce').textContent='Note added';field.focus();
 };
 function addSessionNote(value){
-  const item = document.createElement('li'); item.textContent = value;
-  byId('note-list').prepend(item);localStorage.setItem('session-notes',JSON.stringify([...byId('note-list').children].map(el=>el.textContent))); byId('notes-empty').hidden=true;
+  const item = document.createElement('li'),check=document.createElement('input');
+  check.type='checkbox';check.setAttribute('aria-label','Mark note complete');
+  check.onchange=saveSessionNotes;
+  item.append(check,document.createTextNode(value));
+  byId('note-list').prepend(item);saveSessionNotes();byId('notes-empty').hidden=true;
+}
+function saveSessionNotes(){
+  const notes=[...byId('note-list').children].map(el=>({text:el.textContent,done:el.firstChild.checked}));
+  localStorage.setItem('session-notes',JSON.stringify(notes));
 }
 byId('personality').textContent = window.moonPersonality.introduction;
 deadline=Number(localStorage.getItem('session-timer'))||0;renderTime(); setInterval(renderTime,250);
@@ -365,4 +373,8 @@ toolChannel.onmessage=({data})=>{
     changeTimer(data.timer?'start':'stop',data.timer*60000);
   }else if(['pause','resume'].includes(data?.timerAction))changeTimer(data.timerAction);
   else if(typeof data?.note==='string'&&data.note.trim()&&data.note.length<=300)addSessionNote(data.note.trim());
+  else if(Number.isInteger(data?.noteIndex)&&typeof data.done==='boolean'){
+    const row=byId('note-list').children[data.noteIndex];
+    if(row&&row.textContent===data.expected){row.firstChild.checked=data.done;saveSessionNotes();}
+  }
 };
