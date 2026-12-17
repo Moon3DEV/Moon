@@ -14,6 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
+| Sophie's face: expressions, and headphones while music plays. Kept in one file, so it stays when the interface changes. | Khodor-Jarkas | `feat/sophie-face` | `ui/moon-face.js`, `ui/motion.js`, `ui/buddy.js`, `ui/buddy.css`, one line each in `ui/frames.js` and `ui/jobs.js`, `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
