@@ -16,7 +16,6 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Automatic updates inside Moon (priority 2). The installer script and the build workflow stay untouched. | Khodor-Jarkas | `feat/in-app-updates` | `src-tauri/src/updates.rs` (new), `src-tauri/src/main.rs`, `src-tauri/src/chatgpt.rs` (shares two helpers), `src-tauri/src/skills.rs` (shares one), `ui/updates.js`, the update panel in `ui/index.html`, a few lines in `ui/moon-visual.css`, `tests/updates.cjs` (new), `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
@@ -25,7 +24,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 ## Priorities, in order
 
 1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
-2. **Automatic updates inside Moon.** Moon finds, checks and installs new versions, and asks before restarting.
+2. ~~Automatic updates inside Moon~~ Done, see **Details**.
 3. **Better speech**, French and English. Sophie answers in English for now.
 4. **Small improvements:** lyrics that match, saving a picture with its source and license, opening and closing "my station".
 5. **Let the AI understand requests itself**, in small steps. Keeps Moon's purpose and every permission check. Covers shorter answers, follow-up questions, documents and screen help.
@@ -35,7 +34,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 
 ## Details
 
-Checked against the code at `3c605aa` on 16 December 2026, and against `04855e8` on 17 December. Sizes are measured, except where it says estimate. Only the first one is done.
+Checked against the code at `3c605aa` on 16 December 2026, and against `04855e8` on 17 December. Sizes are measured, except where it says estimate. The first two are done.
 
 ### 1. Smaller installer and automatic publishing (done)
 
@@ -48,7 +47,7 @@ How it works now:
 - To try a branch, run **Build Windows installer** by hand on that branch. The result is a draft release called "Test build", one per branch, visible only to people with write access.
 - Setup downloads WebView2 only on PCs without it, so those PCs need internet.
 
-### 2. Automatic updates inside Moon
+### 2. Automatic updates inside Moon (done)
 
 The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. Everyone installs the first version with it by hand once, then chooses **Connect GitHub** under Control panel → Island → Moon updates.
 
@@ -74,10 +73,11 @@ Today the built-in voice model is English only. Sending voice to an online servi
 | French and English in one sentence | Not confirmed, test it | Supported, but not in their SDKs yet |
 | Keeps audio | Not by default, except some logs for up to 30 days | Yes, by default |
 
-1. Test Groq with real French, English and mixed sentences. If mixed sentences fail, use ElevenLabs.
-2. Check the Groq account's own limits page. One Groq page shows 100 requests a day, which would mean about 100 phrases.
-3. The PC still detects when a phrase ends (`voice/English.cs`). Only that phrase is sent, by Moon itself, so the key never reaches the helper. The voice model on the PC stays as fallback.
-4. Optional, and off until chosen. Change the microphone message (`ui/sophia.js`) and the README, which say audio stays on the PC.
+1. **First test the free model that is already in Moon.** Parakeet v3 runs on the PC, is optional (`voice/install-parakeet.ps1`) and lists French and English. Try real French, English and mixed sentences from both people. If it is good enough, no online service is needed.
+2. If it is not, test Groq with the same sentences. If mixed sentences fail there too, use ElevenLabs.
+3. If Groq is used, check the Groq account's own limits page. One Groq page shows 100 requests a day, which would mean about 100 phrases.
+4. With an online service, the PC still detects when a phrase ends (`voice/English.cs`). Only that phrase is sent, by Moon itself, so the key never reaches the helper. The voice model on the PC stays as fallback.
+5. An online service is optional, and off until chosen. Change the microphone message (`ui/sophia.js`) and the README, which say audio stays on the PC.
 
 Limit: Moon's instant commands are English word rules. French talk can go to the AI, but many French commands will only work after priority 5.
 
@@ -113,7 +113,6 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
-- **Connect GitHub** inside Moon. The same sign-in and its renewal worked from a separate script, with a collaborator account.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
@@ -158,3 +157,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Faster check for a launched app, on `main`
 - Full plan (PR 5)
 - Smaller installer and automatic publishing (PR 6)
+- Automatic updates inside Moon (PR 7). One PC updated itself from 0.45.104 to 0.45.106 on 17 December 2026.
