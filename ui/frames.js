@@ -75,6 +75,7 @@ playerChannel.onmessage=async({data})=>{
 window.addEventListener('player-closed',()=>{remoteMusic=false;void restartMusic();});
 function showTrack(track){
   if(buddyVisible)localStorage.setItem("buddy-playing",String(!!track?.playing));
+  window.sophieFace?.set({music:track?.playing});
   window.currentTrack=track;window.trackUpdated=Number.isFinite(track?.sampledAt)?track.sampledAt:Date.now();
   window.musicView?.(track,window.trackUpdated);
   if(remoteMusic)publishTrack();
@@ -147,6 +148,7 @@ musicSetting.onchange=async()=>{
   }
   localStorage.setItem('music-frame',musicSetting.value);restartMusic();
 };
+window.sophieFace?.set({mood:'idle',music:false});
 window.addEventListener('DOMContentLoaded',restartMusic);
 window.addEventListener('sophia-stop',()=>{monitorEpoch++;watching=false;musicApproved=false;showTrack(null);});
 let manualVisible=false;

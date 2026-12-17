@@ -18,14 +18,49 @@
     el.classList.add('moon-surface');
     const svg=node('svg',{'class':'surface-wave','aria-hidden':'true','focusable':'false'}),path=node('path',{'class':'surface-fill'}),line=node('path',{'class':'surface-rim'});
     const gradient=node('linearGradient',{id:'onde-'+el.id,x2:0,y2:1});
-    for(const [offset,color] of [[0,'#010204'],[.62,'#02040a'],[1,'#0c1e41']])
+    for(const [offset,color] of [[0,'#0b1120'],[.22,'#04070f'],[.78,'#080e20'],[1,'#17254a']])
       gradient.append(node('stop',{offset,'stop-color':color}));
+    const rim=node('linearGradient',{id:'rim-'+el.id,x2:0,y2:1});
+    for(const [offset,color] of [[0,'#6e83aa'],[.65,'#374f7e'],[1,'#adcaff']])
+      rim.append(node('stop',{offset,'stop-color':color}));
+    line.style.setProperty('--flow-rim','url(#'+rim.id+')');
     path.style.fill='url(#'+gradient.id+')';
-    svg.append(gradient,path,line);el.prepend(svg);
-    const drops=Array.from({length:4},()=>node('circle',{fill:'#82b8ed',r:0}));
-    svg.append(...drops);
-    const state={svg,path,line,drops,x:.5,pull:0,start:performance.now()};surfaces.set(el,state);
+    svg.append(gradient,rim,path,line);el.prepend(svg);
+    const state={svg,path,line,x:.5,pull:0,start:performance.now()};
+    surfaces.set(el,state);
+    if(el.matches('#pill-surface,#remote'))followArtwork(el,gradient.lastElementChild);
     new ResizeObserver(()=>{refresh();}).observe(el);
+  }
+  // Sample only the local cover that the existing player has already decoded.
+  // Keep the tint dark for legibility and reset it when leaving Music.
+  function followArtwork(el,stop){
+    const cover=document.querySelector('#p-music .record img,#remote .record img');
+    if(!cover)return;
+    let tint='#17254a';
+    const apply=()=>{
+      const music=el.id==='remote'||el.parentElement.matches('[data-page=music][data-mode=open],[data-mode=idle]:has(#mini-track:not(:empty))');
+      stop.setAttribute('stop-color',music&&!cover.hidden?tint:'#17254a');
+    };
+    const sample=()=>{
+      tint='#17254a';
+      if(cover.naturalWidth&&cover.currentSrc.startsWith('data:image/')){
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=1;
+        const ctx=canvas.getContext('2d');
+        if(ctx){
+          ctx.drawImage(cover,0,0,1,1);
+          const [red,green,blue]=ctx.getImageData(0,0,1,1).data;
+          tint=`rgb(${12+red*.2} ${20+green*.18} ${44+blue*.2})`;
+        }
+      }
+      apply();
+    };
+    cover.addEventListener('load',sample);
+    cover.addEventListener('error',sample);
+    const observer=new MutationObserver(apply);
+    observer.observe(cover,{attributes:true,attributeFilter:['hidden']});
+    if(el.id==='pill-surface')observer.observe(el.parentElement,{attributes:true,attributeFilter:['data-mode','data-page']});
+    if(cover.complete)sample();
   }
   function discover(){
     for(const head of document.querySelectorAll('#expanded > header,dialog > header,#remote > header,#tool-shell > header')){
@@ -55,27 +90,35 @@
     frame=0;
     if(document.hidden)return;
     const animate=!reduced();
+    if(now&&now-lastPaint<8){frame=requestAnimationFrame(paint);return;}
     const active=[...surfaces].filter(([el])=>visible(el));
-    if(animate&&active.length)frame=requestAnimationFrame(paint);
-    if(now&&now-lastPaint<15)return;
     lastPaint=now;
     const t=animate?(now||performance.now())/1000:0;
+    const playing=document.getElementById('moon-face-mark')?.hasAttribute('data-music');
+    let moving=false;
     for(const [el,s] of active){
-      const rect=el.getBoundingClientRect(),w=rect.width,h=rect.height;
+      const rect=el.getBoundingClientRect(),w=el.clientWidth,h=el.clientHeight;
       if(w<6||h<6)continue;
       const radius=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||22,w/2,h/2)-1;
-      const r=Math.max(2,radius),pad=1.5,bottom=h-9;
-      const near=Math.max(0,1-Math.abs(mouse.y-(rect.bottom-8))/90);
+      const r=Math.max(2,radius),pad=1.5;
+      let bottom=h-9;
+      const near=Math.max(0,1-Math.abs(mouse.y-(rect.bottom-8))/Math.min(135,h+30));
       const over=mouse.x>=rect.left&&mouse.x<=rect.right&&mouse.y>=rect.top-10&&mouse.y<=rect.bottom+12;
       const target=over?Math.max(.05,Math.min(.95,(mouse.x-rect.left)/w)):.5;
-      s.x+=(target-s.x)*.22;
-      s.pull+=((animate&&over?near*(8+Math.min(speed,14)*.6):0)-s.pull)*.18;
+      const dt=Math.min(50,Math.max(1,(now||performance.now())-(s.last||0)));
+      s.last=now||performance.now();
+      s.x+=(target-s.x)*(1-Math.exp(-dt/52));
+      const desired=animate&&over?near*7:0;
+      s.pull+=(desired*(1+Math.min(speed,14)*.04)-s.pull)*(1-Math.exp(-dt/85));
       if(s.width!==w||s.height!==h){
         s.svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
         s.width=w;s.height=h;
       }
-      const activity=level*1.6+(el.id==='pill-surface'&&el.parentElement.dataset.mode==='idle'?0:1);
+      const activity=level*2.5+(playing?1.6:0);
       const age=Math.max(0,t-s.start/1000);
+      const tracking=Math.abs(s.pull-desired)>.03||desired>0&&Math.abs(target-s.x)*w>.2;
+      const live=animate&&(age<.7||activity>.02||tracking||el.parentElement.hasAttribute('data-preview'));
+      moving ||= live;
       const pulse=animate&&age<.46?Math.sin(Math.PI*age/.46):0;
       let d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} ${r} V${Math.max(r,bottom-r)} Q${w-pad} ${bottom} ${w-r} ${bottom}`;
       let left=r, end=` Q${pad} ${bottom} ${pad} ${Math.max(r,bottom-r)} V${r} Q${pad} ${pad} ${r} ${pad}Z`;
@@ -83,13 +126,16 @@
       if(join){
         const c=w/2,{cap,base,inset}=join;
         const mid=cap/2;
-        const progress=animate?Math.min(1,Math.max(0,(age-.10)/.32)):1;
-        // Damped opening, followed by a small stretch at the neck.
-        const spread=progress===1?1:Math.min(1,1-Math.exp(-6*progress)*(Math.cos(6*progress)+Math.sin(6*progress)));
+        // Grow down from the handle before widening. Never resize the actual
+        // board or move a hit target as the liquid contour unfolds.
+        const progress=animate?Math.min(1,Math.max(0,(age-.055)/.335)):1;
+        const spread=1-(1-progress)**3;
+        const depth=animate?1-(1-Math.min(1,age/.34))**3:1;
+        bottom=base+Math.min(bottom-base,12)+(Math.max(0,bottom-base-12))*depth;
         const bounce=animate&&age<.7?Math.sin(20*age)*Math.exp(-5*age):0;
-        const waist=19+9*bounce;
+        const waist=11+7*bounce;
         const shoulder=56+5*bounce;
-        const edge=pad+Math.max(0,c-48-pad)*(1-spread);
+        const edge=pad+Math.max(0,c-32-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
         left=edge+curve;
         const neck=Math.min(shoulder,c-left);
@@ -99,35 +145,25 @@
         end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+curve} Q${edge} ${base} ${left} ${base}
           H${c-neck} C${c-waist} ${base} ${c-waist} ${cap} ${c-shoulder} ${cap} H${inset+r} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
       }
-      // Tiny beads remain inside the native bridge and disappear after settling.
-      const splash=join&&animate?(age-.19)/.34:-1;
-      if(splash>=0&&splash<1){
-        s.splash=true;
-        s.drops.forEach((dot,i)=>{
-          const outer=i>1;
-          dot.setAttribute('cx',w/2+(i%2?1:-1)*((outer?42:36)+splash*(outer?14:11)));
-          dot.setAttribute('cy',join.base-2-Math.sin(Math.PI*splash)*(join.base-join.cap)*(outer ? .72 : .46));
-          dot.setAttribute('r',(outer?1.4:1.9)*Math.sin(Math.PI*splash));
-        });
-      }else if(s.splash){
-        s.splash=false;
-        for(const dot of s.drops)dot.setAttribute('r',0);
-      }
       // The envelope stays inside the native rounded region at every animation phase.
-      const samples=Math.ceil(w/3);
+      const samples=Math.max(2,Math.ceil((w-2*left)/5));
+      const phase=activity>.02?t:0;
+      let prevX=w-left,prevY=bottom;
       for(let i=samples;i>=0;i--){
-        const u=i/samples,x=left+(w-2*left)*u,env=Math.sin(u*Math.PI)**1.4;
-        const wave=animate?(1.1+activity)*Math.sin(u*29-t*2.7)*Math.sin(u*13+t*.8):0;
-        const pointer=s.pull*Math.exp(-(((x-w*s.x)/(w*.1))**2));
+        const u=i/samples,x=left+(w-2*left)*u,env=Math.min(1,Math.sin(u*Math.PI)*3);
+        const wave=(2.2+activity)*Math.sin(u*17-phase*2.7)*Math.sin(u*6+phase*.8);
+        const distance=(x-w*s.x)/Math.min(38,w*.11);
+        const pointer=animate?s.pull*(1.3*Math.exp(-(distance**2)/1.1)-.32*Math.exp(-(distance**2)/5)):0;
         // A single droplet spreads across the rim, inside the native click region.
         const drop=pulse*(12*Math.exp(-(((u-.5)/(.055+age*.25))**2))-4+2*Math.cos(30*u-age*18));
         const y=bottom+env*Math.max(-6,Math.min(7,wave*.75+pointer+drop));
-        d+=` L${x.toFixed(2)} ${y.toFixed(2)}`;
+        d+=` Q${prevX.toFixed(1)} ${prevY.toFixed(1)} ${((prevX+x)/2).toFixed(1)} ${((prevY+y)/2).toFixed(1)}`;
+        prevX=x;prevY=y;
       }
-      d+=end;
+      d+=' L'+left+' '+bottom+end;
       // Keep game boards and text inside the spreading drop during entry.
       const content=el.id==='pill-surface'?document.getElementById('pill-content'):el;
-      if(content&&join&&animate&&age<.44){
+      if(content&&join&&animate&&age<.4){
         content.style.clipPath='path("'+d.replace(/\s+/g,' ')+'")';
         s.clipped=true;
       }else if(content&&s.clipped){
@@ -144,21 +180,38 @@
       for(let i=0;i<48;i++){const u=i/47,p=Math.abs(Math.sin(u*22-t*2)*Math.cos(u*11+t*1.7));const height=2+(5+level*21)*p+(!animate?0:8*Math.exp(-(((u-at)/.1)**2)));c.moveTo(i*10+4,35-height);c.lineTo(i*10+4,35+height)}c.stroke();
     }
     speed*=.8;
+    if(moving)frame=requestAnimationFrame(paint);
   }
   function refresh(){cancelAnimationFrame(frame);frame=0;lastPaint=0;paint(0);}
   window.moonSurface={refresh,bridge,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
-  document.addEventListener('pointermove',e=>{speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));mouse=lastMouse={x:e.clientX,y:e.clientY};if(!frame&&!reduced())refresh();},{passive:true});
-  document.documentElement.addEventListener('pointerleave',()=>{mouse={x:-1000,y:-1000};});
+  document.addEventListener('pointermove',e=>{
+    speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));
+    mouse=lastMouse={x:e.clientX,y:e.clientY};
+    if(!frame&&!reduced())frame=requestAnimationFrame(paint);
+  },{passive:true});
+  document.documentElement.addEventListener('pointerleave',()=>{mouse=lastMouse={x:-1000,y:-1000};if(!frame)refresh();});
   document.addEventListener('visibilitychange',refresh);
   new MutationObserver(records=>{
     if(records.some(r=>r.type==='childList'&&[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('dialog')||n.querySelector('dialog')))))discover();
+    let changed=false;
     for(const r of records){
       if(r.type!=='attributes'||r.oldValue===r.target.getAttribute(r.attributeName))continue;
-      const el=r.target.id==='pill'||r.target.id==='tools-toggle'?document.getElementById('pill-surface'):r.target;
+      if(r.attributeName==='data-motion-level'||r.attributeName==='data-music'){changed=true;continue;}
+      if(r.attributeName==='aria-pressed'&&!r.target.matches(':is([data-section],[data-memory-tab],.skills-tabs button)[aria-pressed=true],#chess-puzzles'))continue;
+      if(r.attributeName==='aria-expanded'&&r.target.id!=='tools-toggle')continue;
+      const el=r.target.closest('dialog,#tool-shell,#remote')||document.getElementById('pill-surface');
       const state=surfaces.get(el);
-      if(state&&r.attributeName!=='data-motion-level'&&r.target.dataset.mode!=='idle')state.start=performance.now();
+      if(!state)continue;
+      changed=true;
+      if(r.target.dataset.mode!=='idle')state.start=performance.now();
     }
-    if(records.some(r=>r.type==='attributes'))refresh();
-  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','data-page','data-game','data-mode','data-preview','data-motion-level']});
+    if(changed)refresh();
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','aria-pressed','data-page','data-game','data-mode','data-preview','data-motion-level','data-music','data-lyrics']});
+  document.addEventListener('change',event=>{
+    if(!event.target.matches('#mate-depth,.game-toolbar select,.word-setup select'))return;
+    const el=event.target.closest('dialog,#tool-shell')||document.getElementById('pill-surface');
+    const state=surfaces.get(el);
+    if(state){state.start=performance.now();refresh();}
+  },true);
   discover();
 })();
