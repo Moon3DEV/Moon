@@ -14,7 +14,15 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Nothing right now | | | |
+| Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
+
+## Urgent: GitHub's build storage is full
+
+Since 17 December 2026, new installers cannot be saved. The app itself builds. Both builds of `04855e8` stopped with "Artifact storage quota has been hit".
+
+- 21 old installers take 8.16 GB. Each is about 391 MB and is kept for 90 days.
+- Now: Moon3DEV deletes the old installers on the Actions page and keeps the newest (`7200397`, run 49905708403). GitHub recalculates the space every 6 to 12 hours, so builds may not work right away.
+- For good: priority 1. Releases do not use this storage, and installers get about five times smaller.
 
 ## Priorities, in order
 
@@ -29,7 +37,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 ## Details
 
-Checked against the code at `3c605aa` on 16 December 2026. Sizes are measured, except where it says estimate. Nothing here is started.
+Checked against the code at `3c605aa` on 16 December 2026, and against `04855e8` on 17 December. Sizes are measured, except where it says estimate. Nothing here is started.
 
 ### 1. Smaller installer and automatic publishing
 
@@ -53,9 +61,9 @@ Installer:
 Publishing:
 - Each push to `main` that changes the app runs the tests, the full build, then makes a private release. Documentation-only changes publish nothing.
 - The version is set during the build from the run number and never committed. A robot commit on `main` would clash with people's work. The first release must be higher than 0.44.17.
-- Run the 21 Rust tests, which never run on GitHub today. Two WebView tests already failed at 0.44.17 without blocking (account notice, memory before restart): fix them or set them aside, then make the others block. Nothing is published if a check fails.
+- Run the 21 Rust tests, which never run on GitHub today. WebView tests fail without blocking (seen at 0.44.17, and again on `04855e8`): fix them or set them aside, then make the others block. Nothing is published if a check fails.
 - A newer push cancels an older build, but never one that is publishing.
-- Keep build files for a few days only. About 5.8 GB is stored now.
+- Publish installers as releases only, not also as build files. Keep test logs for 3 days, and never let a failed log upload stop the build (it does today).
 - Always the full installer. A separate small update file would save little and could mix versions.
 - "Check for updates" (`ui/updates.js`) opens the latest release instead of the Actions page.
 - Cost: about 6 minutes a build. There were 25 pushes in 7 days, which should fit GitHub's free allowance. Check after the first week.
@@ -121,7 +129,12 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
-- The newest Discord fixes in real Discord, above all finding someone who is not in the direct message list.
+- The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
+- Faster app launch: try one fast and one slow app.
+
+### Known problem
+
+- Discord messages with only emoji or punctuation, such as "👍" or "???", cannot be sent since `fe88f65`. `ComposerTextKey` in `desktop/AgentInput.cs` keeps only letters and digits, so Moon thinks the message box is empty and stops. Nothing wrong is sent. Found by reading the code, not tried in Discord. Fix: treat the box as empty only when it has no visible characters or shows a known placeholder.
 
 ### Paused, on hold or later
 
@@ -154,3 +167,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Dictated Discord messages and Groq support (PR 2)
 - Session handoffs (PR 3)
 - Shared plan (PR 4)
+- Discord send button in other languages, on `main`
+- Faster check for a launched app, on `main`
