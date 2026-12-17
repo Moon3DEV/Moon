@@ -15,19 +15,14 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | What | Who | Branch | Files |
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
-| Priority 1: smaller installer and automatic publishing | Khodor-Jarkas | `feat/small-installer-auto-publish` | `packaging/`, `.github/workflows/`, `voice/prepare.ps1`, `ui/updates.js`, the update panel in `ui/index.html` |
 
-## Urgent: GitHub's build storage is full
+## Build storage on GitHub
 
-Since 17 December 2026, new installers cannot be saved. The app itself builds. Both builds of `04855e8` stopped with "Artifact storage quota has been hit".
-
-- 21 old installers take 8.16 GB. Each is about 391 MB and is kept for 90 days.
-- Now: Moon3DEV deletes the old installers on the Actions page and keeps the newest (`7200397`, run 49905708403). GitHub recalculates the space every 6 to 12 hours, so builds may not work right away.
-- For good: priority 1. Releases do not use this storage, and installers get about five times smaller.
+The storage for build files filled up on 17 December 2026. 19 old installers were deleted and two were kept. It no longer stops a build: installers are releases now, which do not use that storage. Until GitHub recalculates the space, test logs may not be saved.
 
 ## Priorities, in order
 
-1. **Smaller installer and automatic publishing.** About 70 MB instead of 391 MB. Every change on `main` that passes its tests becomes a new private release.
+1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
 2. **Automatic updates inside Moon.** Moon finds, checks and installs new versions, and asks before restarting.
 3. **Better speech**, French and English. Sophie answers in English for now.
 4. **Small improvements:** lyrics that match, saving a picture with its source and license, opening and closing "my station".
@@ -38,38 +33,18 @@ Since 17 December 2026, new installers cannot be saved. The app itself builds. B
 
 ## Details
 
-Checked against the code at `3c605aa` on 16 December 2026, and against `04855e8` on 17 December. Sizes are measured, except where it says estimate. Nothing here is started.
+Checked against the code at `3c605aa` on 16 December 2026, and against `04855e8` on 17 December. Sizes are measured, except where it says estimate. Only the first one is done.
 
-### 1. Smaller installer and automatic publishing
+### 1. Smaller installer and automatic publishing (done)
 
-Today the installer is 391 MB and Moon takes 168 MB once installed.
+The installer went from 391 MB to 70 MB (67.2 MB as Windows shows it). Moon takes 136 MB once installed, down from 161 MB.
 
-| Part | Now | After | Trade-off |
-|---|---|---|---|
-| Microsoft WebView2 installer | 295 MB | 2 MB | Setup needs internet, only on PCs without WebView2. Windows 11 includes it. |
-| Moon's own files, compressed | 164 MB | 71 MB | Setup may take a little longer |
-| Debug data in `libstdc++-6.dll` | 26.6 MB | about 2 MB | None expected. Retest voice. |
-
-Estimate: an installer of about 70 MB, and about 140 MB once installed.
-
-Installer:
-- `packaging/Moon.iss`: `Compression=lzma2/max`, `SolidCompression=yes`, remove `nocompression`.
-- `.github/workflows/build-windows.yml`: use Microsoft's small WebView2 installer (fwlink 2124703). The download step rejects files under 100 MB, so change that check but keep the Microsoft signature check.
-- If WebView2 cannot be installed, the setup message must say that internet is needed.
-- `voice/prepare.ps1`: strip the debug data from `libstdc++-6.dll`.
-- Not worth shrinking: `yt-dlp.exe` (barely compresses), `Moon.exe` (already stripped), the interface files (3 MB).
-
-Publishing:
-- Each push to `main` that changes the app runs the tests, the full build, then makes a private release. Documentation-only changes publish nothing.
-- The version is set during the build from the run number and never committed. A robot commit on `main` would clash with people's work. The first release must be higher than 0.44.17.
-- Run the 21 Rust tests, which never run on GitHub today. WebView tests fail without blocking (seen at 0.44.17, and again on `04855e8`): fix them or set them aside, then make the others block. Nothing is published if a check fails.
-- A newer push cancels an older build, but never one that is publishing.
-- Publish installers as releases only, not also as build files. Keep test logs for 3 days, and never let a failed log upload stop the build (it does today).
-- Always the full installer. A separate small update file would save little and could mix versions.
-- "Check for updates" (`ui/updates.js`) opens the latest release instead of the Actions page.
-- Cost: about 6 minutes a build. There were 25 pushes in 7 days, which should fit GitHub's free allowance. Check after the first week.
-
-Test: PCs with and without WebView2, installing over 0.44.17, voice, music search.
+How it works now:
+- Every push to `main` that changes Moon is tested, built, installed on GitHub's machine, opened, and then published under **Releases**. Nobody needs to start it by hand. Changes to only `.md` files, `handoffs/` or `tests/` publish nothing.
+- Nothing is published if a check fails. A newer push cancels an older build.
+- The version is major.minor from `src-tauri/Cargo.toml` plus the run number, such as 0.45.92. It is set during the build and never committed. Do not change it by hand, except for a new major or minor version: then change `Cargo.toml`, `Cargo.lock`, `tauri.conf.json` and `packaging/Moon.iss` together.
+- To try a branch, run **Build Windows installer** by hand on that branch. The result is a draft release called "Test build", one per branch, visible only to people with write access.
+- Setup downloads WebView2 only on PCs without it, so those PCs need internet.
 
 ### 2. Automatic updates inside Moon
 
@@ -130,10 +105,13 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
+- The first automatic release from `main`. Everything else in the build was tested from a branch.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
-### Known problem
+### Known problems
+
+- Since the browser playback change, "pause it" and "play the next one" use 4 AI requests instead of 1 in `tests/memory-webview.cjs` (line 28). That test only warns for now. Decide whether the extra requests are wanted, because Groq limits them, then fix the code or the test and make it block again.
 
 - Discord messages with only emoji or punctuation, such as "👍" or "???", cannot be sent since `fe88f65`. `ComposerTextKey` in `desktop/AgentInput.cs` keeps only letters and digits, so Moon thinks the message box is empty and stops. Nothing wrong is sent. Found by reading the code, not tried in Discord. Fix: treat the box as empty only when it has no visible characters or shows a known placeholder.
 
@@ -155,7 +133,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - The repo stays private.
 - Ask before sending or sharing anything. Trusted mode opens apps without asking, Guarded asks.
 - No stored passwords. Phone screen sharing only when asked, with pairing.
-- Version numbers will be set by the build once automatic publishing exists, so nobody needs to change them by hand.
+- Version numbers are set by the build.
 
 ## Questions to answer
 
@@ -170,3 +148,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Shared plan (PR 4)
 - Discord send button in other languages, on `main`
 - Faster check for a launched app, on `main`
+- Full plan (PR 5)
+- Smaller installer and automatic publishing (PR 6)

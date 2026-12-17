@@ -57,7 +57,7 @@ Use x64 Windows, Rust MSVC, Windows SDK, .NET Framework, the Tauri CLI and Inno 
     cargo tauri build --no-bundle
     ./desktop/build.ps1 -Output (Join-Path $PWD 'src-tauri/target/release/MoonDesktop.exe')
 
-Use voice/prepare.ps1 to stage the pinned English model and NAudio/Vosk libraries in the release directory before compiling the desktop helper. Pass SpeechDir (the staged release directory), DesktopBinary, MoonBinary and RuntimeInstaller to packaging/Moon.iss as Inno Setup defines. They point to MoonDesktop.exe, moon.exe and the Microsoft Evergreen standalone x64 WebView2 installer. Use the actual Cargo target directory if customized. The productName field in src-tauri/tauri.conf.json supplies the runtime assistant name.
+Use voice/prepare.ps1 to stage the pinned English model and NAudio/Vosk libraries in the release directory before compiling the desktop helper. Pass SpeechDir (the staged release directory), DesktopBinary, MoonBinary and RuntimeInstaller to packaging/Moon.iss as Inno Setup defines. They point to MoonDesktop.exe, moon.exe and Microsoft's small WebView2 installer (MicrosoftEdgeWebview2Setup.exe). Use the actual Cargo target directory if customized. The productName field in src-tauri/tauri.conf.json supplies the runtime assistant name.
 
 
 
