@@ -48,15 +48,28 @@ How it works now:
 - To try a branch, run **Build Windows installer** by hand on that branch. The result is a draft release called "Test build", one per branch, visible only to people with write access.
 - Setup downloads WebView2 only on PCs without it, so those PCs need internet.
 
-### 2. Automatic updates inside Moon
+### 2. Automatic updates inside Moon (built, waiting for the GitHub app)
 
-- "Connect GitHub" once with a code in the browser: a GitHub App with read-only access to this repo. The sign-in is stored encrypted by Windows, like the ChatGPT sign-in. No key is built into Moon.
-- Check at start, every few hours and from the button. Download in the background, check the size and SHA-256 that GitHub reports, then ask "Restart now / Later". Never during a task.
-- Silent setup does not reopen Moon (`skipifsilent`), so the updater must.
-- Keep the previous installer, so a bad update can be undone.
-- Moon3DEV does once: create the GitHub App, install it on this repo only, and install the first version with the updater by hand.
-- Check first: can other team members sign in through a private GitHub App?
-- GitHub access also shows the source code. If people outside the team use Moon, they need another way to update.
+The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. It stays off until the client ID below is filled in. Until then, "Check for updates" opens the download page.
+
+**Moon3DEV does this once, in the browser:**
+1. Open [this prefilled page](https://github.com/settings/apps/new?name=Moon3DEV-Moon-updates&description=Lets%20Moon%20download%20its%20own%20updates&url=https%3A%2F%2Fgithub.com%2FMoon3DEV%2FMoon&public=true&webhook_active=false&contents=read).
+2. Check that **Contents** is read-only, Webhook is off and "Any account" is selected at the bottom. The repo stays private: that choice only lets other accounts use the app itself. With "Only on this account", GitHub's documentation says people who do not own it cannot sign in.
+3. Tick **Enable Device Flow**. The link cannot do that. Leave "Expire user authorization tokens" on.
+4. Create the app, then choose **Install App** and select only the Moon repo.
+5. Share the **Client ID** (not the App ID). It is not a secret. Do not create a client secret or a private key.
+
+Then put the client ID in `CLIENT_ID` at the top of `updates.rs`. Everyone installs that version by hand once and chooses **Connect GitHub** in Moon.
+
+How it works:
+- Checks 45 seconds after start, every four hours and from the button. Drafts are never offered.
+- Downloads in the background and compares the size and SHA-256 with what GitHub reports. The file is checked again right before setup runs.
+- Asks "Restart now / Later" once per version. Blocked during a task, a skill or a timer. No message over full screen apps.
+- Setup does not reopen Moon after a silent install. A copy of Moon (`MoonUpdater.exe`) waits for Moon to close, runs setup, and opens Moon again even if setup failed.
+- The sign-in is encrypted by Windows and never reaches the page or the download server.
+- "Go back" installs the version from before the last update. That newer version is then not offered until someone presses the button.
+- Files are in `%LOCALAPPDATA%\Moon\Updates`, with setup's log. Only the current and previous installers are kept.
+- Portable and development copies do not update themselves.
 
 ### 3. Better speech
 
@@ -107,7 +120,7 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Not tested yet
 
-- The first automatic release from `main`. Everything else in the build was tested from a branch.
+- Signing in to GitHub from Moon, and renewing that sign-in after eight hours. Both need the GitHub app.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
 - Faster app launch: try one fast and one slow app.
 
@@ -141,6 +154,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 ## Questions to answer
 
 - Which AI do you use in Moon (Groq, ChatGPT, Claude or local)? Needed before speech and the AI work.
+- What is the client ID of the GitHub app? See **Details**, 2. Needed to turn on automatic updates.
 
 ## Done
 
