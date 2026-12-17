@@ -282,21 +282,38 @@ internal static partial class InputControl {
         Guide.Glide((int)point.X,(int)point.Y);Delay(35);Check();if(before!=null)before();
         ClickScreenPoint(bound,(int)point.X,(int)point.Y);return true;
     }
+    static bool InvokeDiscordSend(Action before){
+        Check();var root=AutomationElement.FromHandle(bound);var field=AutomationElement.FocusedElement;
+        if(field==null||field.Current.ProcessId!=root.Current.ProcessId||field.Current.IsPassword)throw new Exception("Cannot verify the focused composer.");
+        var composer=field.Current.BoundingRectangle;if(composer.IsEmpty)return false;
+        var names=new[]{"Send Message","Send","Send Now","Enviar mensagem","Enviar","Envoyer le message","Envoyer","Nachricht senden","Senden","Invia messaggio","Invia","Verzenden","Verstuur","Wyślij wiadomość","Wyślij","Отправить сообщение","Отправить","メッセージを送信","送信","发送消息","发送","傳送訊息","傳送","메시지 보내기","보내기"};
+        var buttons=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button)).Cast<AutomationElement>()
+            .Where(e=>e.Current.IsEnabled&&!e.Current.IsOffscreen&&!e.Current.IsPassword&&names.Contains(e.Current.Name.Trim(),StringComparer.OrdinalIgnoreCase))
+            .Where(e=>{var r=e.Current.BoundingRectangle;if(r.IsEmpty)return false;var cx=r.Left+r.Width/2;var cy=r.Top+r.Height/2;
+                return Math.Abs(cy-(composer.Top+composer.Height/2))<=Math.Max(42,composer.Height)&&cx>=composer.Left-24&&cx<=composer.Right+280;})
+            .Take(2).ToArray();
+        if(buttons.Length!=1)return false;
+        var button=buttons[0];System.Windows.Point point;if(!button.TryGetClickablePoint(out point))return false;
+        var rect=button.Current.BoundingRectangle;if(!rect.IsEmpty)Guide.Outline(new System.Drawing.Rectangle((int)rect.X,(int)rect.Y,(int)rect.Width,(int)rect.Height),button.Current.Name,"mouse");
+        Guide.Glide((int)point.X,(int)point.Y);Delay(35);Check();before();
+        ClickScreenPoint(bound,(int)point.X,(int)point.Y);return true;
+    }
     static string ComposerDraft(string recipient){
         var field=AutomationElement.FocusedElement;if(field==null||field.Current.ProcessId!=AutomationElement.FromHandle(bound).Current.ProcessId||field.Current.IsPassword)throw new Exception("Cannot verify the focused composer.");
         var label=field.Current.Name.Trim();var name=recipient.Trim().TrimStart('@');if(!new[]{"Message @"+name,"Message "+name,"Conversar em @"+name,"Conversar em "+name,"Conversar com @"+name,"Conversar com "+name,"Mensagem para @"+name,"Mensagem para "+name,"Enviar mensagem para @"+name,"Enviar mensagem para "+name}.Any(s=>s.Equals(label,StringComparison.OrdinalIgnoreCase)))throw new Exception("Cannot confirm the recipient from the focused message field.");
-        object v;string draft=null;bool textPattern=false;if(field.TryGetCurrentPattern(ValuePattern.Pattern,out v))draft=((ValuePattern)v).Current.Value;
-        else if(field.TryGetCurrentPattern(TextPattern.Pattern,out v)){draft=((TextPattern)v).DocumentRange.GetText(-1);textPattern=true;}
+        object v;string draft=null;if(field.TryGetCurrentPattern(ValuePattern.Pattern,out v))draft=((ValuePattern)v).Current.Value;
+        else if(field.TryGetCurrentPattern(TextPattern.Pattern,out v))draft=((TextPattern)v).DocumentRange.GetText(-1);
         if(draft==null)return null;
-        draft=draft.TrimEnd('\r','\n');
-        // Discord's TextPattern may expose the composer placeholder as its
-        // document text. Treat only known labels as empty; ValuePattern text
-        // remains authoritative so an actual user draft is never discarded.
+        // Rich-text controls can append non-ASCII spacing characters to their
+        // reported value even though the visible composer is empty.
+        draft=draft.TrimEnd();
+        // Discord may expose its empty placeholder through either UIA pattern.
+        // Treat only exact known labels as empty; preserve any actual draft.
         var placeholderLabels=new[]{label,"Message @"+name,"Message "+name,"Conversar em @"+name,"Conversar em "+name,"Conversar com @"+name,"Conversar com "+name,"Mensagem para @"+name,"Mensagem para "+name,"Enviar mensagem para @"+name,"Enviar mensagem para "+name};
-        if(draft.Trim().Length==0||textPattern&&placeholderLabels.Any(s=>ComposerTextKey(s)==ComposerTextKey(draft)))return "";
+        if(ComposerTextKey(draft).Length==0||placeholderLabels.Any(s=>ComposerTextKey(s)==ComposerTextKey(draft)))return "";
         return draft;
     }
-    static string ComposerTextKey(string value){return new string((value??"").Normalize().Where(c=>!Char.IsWhiteSpace(c)&&Char.GetUnicodeCategory(c)!=System.Globalization.UnicodeCategory.Format).ToArray()).ToUpperInvariant();}
+    static string ComposerTextKey(string value){return new string((value??"").Normalize().Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
     static void VerifyDraft(string recipient,string text){
         if(ComposerDraft(recipient)!=text)throw new Exception("The draft differs from the approved text.");
     }
@@ -372,7 +389,7 @@ internal static partial class InputControl {
             if(op=="hold"){if(str("key")!="W")throw new Exception("Unsupported movement key.");Press(new[]{87},ms);}
             else{var p=System.Windows.Forms.Cursor.Position;var pt=new Point{x=p.X,y=p.Y};if(GetAncestor(WindowFromPoint(pt),2)!=bound)throw new Exception("Aim inside Minecraft.");Guide.Target(pt.x,pt.y);Check();try{Send(new[]{MouseEvent(2)});HeldDelay(ms);}finally{Send(new[]{MouseEvent(4)});}}return;
         }
-        if(op=="send"){if(process!="discord")throw new Exception("Unsupported message composer.");VerifyDraft(str("recipient"),str("text"));Action guard=()=>VerifyDraft(str("recipient"),str("text"));if(!InvokeUnique("Send Message",guard)&&!InvokeUnique("Send",guard)){VerifyDraft(str("recipient"),str("text"));Press(new[]{13},55);}Output(Guide.Last());return;}
+        if(op=="send"){if(process!="discord")throw new Exception("Unsupported message composer.");VerifyDraft(str("recipient"),str("text"));Action guard=()=>VerifyDraft(str("recipient"),str("text"));if(!InvokeDiscordSend(guard)){VerifyDraft(str("recipient"),str("text"));Press(new[]{13},55);}Output(Guide.Last());return;}
         if(op=="key"){var chords=new Dictionary<string,int[]>{{"Ctrl+K",new[]{17,75}},{"Ctrl+L",new[]{17,76}},{"Ctrl+Tab",new[]{17,9}},{"Ctrl+W",new[]{17,87}},{"Tab",new[]{9}},{"Down",new[]{40}},{"Enter",new[]{13}}};if(!chords.ContainsKey(str("key")))throw new Exception("Unsupported shortcut.");if(process=="discord"&&str("key")=="Ctrl+K"&&InvokeUnique("Find or start a conversation"))return;Press(chords[str("key")],50);return;}
         if(op=="type"){var text=str("text");if(text.Length==0||text.Length>1000||text.Any(char.IsControl))throw new Exception("Type one line at a time.");
             var field=AutomationElement.FocusedElement;bool secret=false;System.Windows.Rect fieldRect=System.Windows.Rect.Empty;try{secret=field==null||field.Current.IsPassword||field.Current.IsOffscreen;fieldRect=field==null?System.Windows.Rect.Empty:field.Current.BoundingRectangle;if(fieldRect.IsEmpty)secret=true;}catch{secret=true;}if(!fieldRect.IsEmpty)Guide.Outline(new System.Drawing.Rectangle((int)fieldRect.X,(int)fieldRect.Y,(int)fieldRect.Width,(int)fieldRect.Height),secret?"Protected field":"Text field","keyboard");

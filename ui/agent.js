@@ -840,7 +840,16 @@ async function runDesktopAgent(target,task,id,invoke=native){
       }else{
         if(dry||!(/No running window/i.test(String(e)))||!(scope.browser||scope.app==='spotify'||scope.app==='discord'||/\bopen|launch\b/i.test(task)))throw e;
         const appToOpen=scope.browser?'Opera GX':target;
-        await agentPermission('Open apps');await invoke('launch',{target:appToOpen,operation:null,confirmed:true});for(let n=0;n<10;n++){await new Promise(r=>setTimeout(r,500));try{binding=await tool('bind',{...bindArgs,window:appToOpen});break;}catch(error){if(n===9)throw error;}}
+        await agentPermission('Open apps');await invoke('launch',{target:appToOpen,operation:null,confirmed:true});
+        // Check immediately, then poll more often while the app is likely to
+        // appear. Keep the existing five-second launch window for slower apps.
+        const bindAt=[0,80,180,320,520,850,1350,2100,3300,5000],launchedAt=Date.now();
+        for(let n=0;n<bindAt.length;n++){
+          const wait=bindAt[n]-(Date.now()-launchedAt);
+          if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+          try{binding=await tool('bind',{...bindArgs,window:appToOpen});break;}
+          catch(error){if(n===bindAt.length-1)throw error;}
+        }
       }
     }
     if(scope.browser)saveStep('Bound Opera GX window',binding.title||'Connected to the normal browser window','',null,{method:'browser',window:binding.window,process:binding.process||'opera',url:binding.url||'',title:binding.title||''});
