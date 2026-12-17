@@ -1,0 +1,265 @@
+/* Midnight Flow. Shared tokens for the island, modal sheets and detached tools.
+   The native shape follows moon-surface.js, including the space below each handle. */
+html:root {
+  --night: #060a15;
+  --well: #0e1628;
+  --item: #18233b;
+  --hover: #24395a;
+  --rim: #334664;
+  --ink: #f3f7ff;
+  --dim: #acbcda;
+}
+body[data-theme=blue] { --accent: #94c6ff; }
+#pill[data-mode=idle] #compact > svg.moon-mark { filter: none; }
+body[data-motion-level=full] .surface-wave stop { transition: stop-color .4s ease; }
+body .moon-surface > svg.surface-wave .surface-rim {
+  stroke: var(--flow-rim);
+  stroke-opacity: .78;
+  stroke-width: 1;
+}
+body .moon-surface, #pill #expanded {
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: var(--ink);
+}
+body[data-motion-level=full] #moon-face-mark[data-music] [data-for=music] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: headphones-on .32s cubic-bezier(.2,.8,.25,1.35);
+}
+@keyframes headphones-on {
+  from { opacity: 0; transform: translateY(-18px) scale(1.13); }
+  to { opacity: 1; transform: none; }
+}
+body[data-motion-level=full] :is(#expanded,dialog,#remote,#tool-shell) button {
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+#pill #expanded > header #quick-links button {
+  color: #d3e2fd;
+  border-radius: 9px;
+}
+#pill #expanded #quick-links > button:hover { background: var(--hover); }
+#pill #expanded > header .window-actions .active-task {
+  background: #371c2a;
+  color: #ffcedb;
+  border-radius: 10px;
+}
+#pill #p-ask #transcript .utterance.user {
+  background: linear-gradient(120deg,#304977,#455e91);
+  color: white;
+  border-radius: 16px 16px 5px 16px;
+}
+#pill #expanded #p-ask #chat-form {
+  background: linear-gradient(115deg,#101728,#172341);
+  border: 1px solid #40567c;
+  border-radius: 16px;
+}
+#pill #expanded #p-ask #chat-form:focus-within { border-color: var(--accent); }
+#pill #p-ask #chat-form #send, #pill #confirm[open] #allow {
+  background: linear-gradient(#badfff,#81b3ff);
+  color: #061327;
+}
+#pill[data-preview][data-mode=open] {
+  --pill-width: min(264px,96vw);
+  --pill-height: 56px;
+}
+#pill[data-preview] #midnight-preview:not([inert]) {
+  width: min(258px,94vw);
+  height: 54px;
+  padding-right: 9px;
+}
+#pill #preview-main .moon-face { width: 30px; flex: none; }
+#pill #preview-main .moon-copy { display: flex; align-items: center; gap: 9px; min-width: 0; }
+#pill #preview-main .moon-greeting-name { display: none; }
+#pill #preview-title { font-size: 13px; white-space: nowrap; }
+#pill #preview-signal { flex: 1; min-width: 0; height: 21px; }
+#pill #preview-close { background: none; border: 0; }
+#pill[data-job][data-mode=idle] {
+  --pill-height: 64px;
+  --core-y: 11px;
+}
+#pill[data-job][data-mode=idle] #compact { padding-bottom: 8px; }
+#pill[data-activity][data-mode=idle] #compact-cancel { top: calc(50% - 4px); }
+#pill[data-job] #work-summary #work-detail { color: #b6cbef; }
+#pill[data-drag] #pill-surface .surface-rim { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+#pill #confirm[open] {
+  width: min(328px,94vw);
+  padding: 10px 15px 25px;
+  border-radius: 21px;
+}
+#pill #confirm[open] > header { display: flex; gap: 9px; align-items: center; min-height: 26px; }
+#pill #confirm[open] #detail {
+  padding: 10px;
+  margin-block: 0 11px;
+  background: var(--well);
+  border-radius: 12px;
+}
+#pill #confirm[open] > button { border-radius: 11px; width: 48%; min-height: 32px; }
+#pill #confirm[open] #deny { margin-right: 3%; background: var(--item); }
+#pill #settings[open] .settings-nav button { border-radius: 10px; }
+#pill #settings[open] .settings-nav button[aria-pressed=true],
+#pill #settings .segments button[aria-pressed=true] {
+  background: #223b63;
+  color: #e0efff;
+}
+#pill #settings .settings-body { scrollbar-color: #3e5376 transparent; }
+#pill :is(#skills-panel,#memory-dialog,#teach-dialog) :is(input,textarea,select) { border-radius: 11px; }
+:is(#pill,#tool-shell) #p-notes #note-list li {
+  border-radius: 11px;
+  background: linear-gradient(115deg,#131e33,#10182a);
+  border: 1px solid #263653;
+}
+:is(#pill,#tool-shell) #p-timer .timer-row {
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+:is(#pill,#tool-shell) #p-timer .timer-row > div:first-child {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 124px;
+  aspect-ratio: 1;
+}
+:is(#pill,#tool-shell) #p-timer .timer-row > div:first-child::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--remaining,0) * 1turn), #273754 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 4px));
+}
+#tool-shell #p-timer .timer-row { gap: 4px; }
+#tool-shell #p-timer .timer-row > div:first-child { width: 62px; }
+#tool-shell #p-timer #count { font-size: 15px; }
+#tool-shell #p-timer .timer-row small { display: none; }
+#tool-shell #p-timer .timer-row .presets { padding-top: 4px; }
+:is(#pill,#tool-shell) #p-calculator #calc-keys button {
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+:is(#pill,#tool-shell) #p-calculator #calc-keys button:last-child { background: linear-gradient(#b1daff,#81adff); }
+#pill #transcript :is(.task-progress,.agent-history,.desktop-report) {
+  background: linear-gradient(120deg,#121d33,#0d1426);
+  border-radius: 14px;
+  border-color: var(--rim);
+}
+#pill #transcript .task-progress > strong { color: #b8d7ff; }
+body[data-motion-level=full] #pill[data-mode=idle][data-job=working] #work-summary::after {
+  content: "";
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,transparent,var(--accent),transparent) 0 0 / 50% 100% no-repeat;
+  animation: flow-search 1.15s ease-in-out infinite alternate;
+}
+@keyframes flow-search { to { background-position: 100% 0; } }
+
+/* Music uses real controls, title and lyric cues supplied by the player. */
+:is(#pill #p-music,#remote) .record {
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid #98bbff38;
+}
+#pill #p-music .track-head .record:has(img:not([hidden])) { width: 58px; height: 58px; flex: none; }
+body[data-motion-level=full] :is(#remote,#p-music) .record img { transition: transform .24s; }
+body[data-motion-level=full] :is(#remote,#p-music) .record:hover img { transform: scale(1.09); }
+#pill #p-music .track-head .lyrics-toggle { padding: 6px 8px; font-size: 11px; }
+:is(#pill #p-music,#remote) .lyrics:not([hidden]) {
+  text-align: left;
+  padding-inline: 12px 2px;
+  border-color: #adcaff33;
+}
+:is(#pill #p-music,#remote) .lyrics strong { font-size: 14px; color: #f7fbff; }
+:is(#pill #p-music,#remote) .lyrics span { color: #a4b5d3; }
+:is(#pill #p-music,#remote) .transport .play-disc { background: #f3f8ff; color: #060c1a; }
+#pill[data-page=music][data-mode=open]:has(#p-music .track[data-lyrics]) { --frame-width: min(464px,95vw); }
+#pill #compact:has(#mini-track[data-cue]) #mini-track { font-weight: 500; text-align: left; }
+#pill[data-mode=idle]:not([data-job],[data-activity]) #compact:has(#mini-track:not(:empty)) {
+  gap: 9px;
+  padding-inline: 9px 14px;
+}
+#pill[data-mode=idle]:not([data-job],[data-activity],[data-listening]):has(#compact #mini-track:not(:empty):not([data-cue])) {
+  --pill-width: min(250px,94vw);
+}
+
+/* All five game launchers and their secondary views use the same controls. */
+#pill #games-dialog[open] #games-menu .games-menu-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  border: 0;
+  gap: 5px;
+}
+#pill #games-dialog #games-menu .games-menu-grid button {
+  grid-template-columns: 24px minmax(0,1fr) 16px;
+  gap: 10px;
+  text-align: left;
+  background: linear-gradient(110deg,#17233c,#0f172a);
+  border: 1px solid #30415e;
+  min-height: 41px;
+}
+#pill #games-dialog #games-menu .games-menu-grid button:hover { background: var(--hover); }
+#pill #games-dialog .games-menu-grid button svg:last-child { display: block; }
+#pill #games-dialog #games-menu { overflow-y: auto; min-height: 0; }
+#pill #games-dialog[open] { max-height: 94vh; }
+#pill #games-dialog[open][data-game=minesweeper]:has(option[value=hard]:checked) {
+  width: min(558px,96vw);
+}
+#pill #game-stage .game-toolbar {
+  flex-wrap: wrap;
+  gap: 6px;
+  border-color: #354763;
+}
+#pill #game-stage :is(.game-toolbar select,.game-toolbar button,summary),
+#pill #p-wordle :is(summary,.word-actions button,.word-setup select),
+:is(#pill,#tool-shell) #p-chess :is(.chess-tools button,#reset-chess,#chess-footer select) {
+  border-radius: 9px;
+  border: 1px solid #30415e;
+  background: var(--item);
+  color: var(--ink);
+  min-height: 26px;
+}
+#pill #game-stage .game-disclosure[open] > div,
+#pill #p-wordle :is(#word-options,#word-stats)[open] > div {
+  padding: 10px;
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  background: #0b1325;
+}
+#pill #p-wordle :is(#word-options,#word-stats)[open] > div {
+  max-height: min(100% - 46px, 290px);
+  scrollbar-width: thin;
+}
+#pill #p-wordle #word-options[open] > div { top: 39px; }
+#pill #p-wordle:not([data-contrast]) :is(.word-tile,.word-key-row button)[data-mark="2"] {
+  background: #266544;
+  border-color: #549972;
+  color: white;
+}
+#pill #p-wordle:not([data-contrast]) :is(.word-tile,.word-key-row button)[data-mark="1"] {
+  background: #755319;
+  border-color: #c2943c;
+  color: #fff9e6;
+}
+:is(#pill,#tool-shell) #p-chess .chess-tools { gap: 4px; justify-content: center; }
+:is(#pill,#tool-shell) #p-chess .chess-tools button { padding: 3px 7px; }
+:is(#pill,#tool-shell) #p-chess .chess-tools :is(#chess-play,#chess-puzzles,.segments button)[aria-pressed=true],
+:is(#pill,#tool-shell) #p-chess #reset-chess {
+  background: #a5ceff;
+  color: #071632;
+}
+:is(#pill,#tool-shell) #p-chess .chess-tools .segments button { min-width: 24px; padding: 2px; }
+#tool-shell #p-chess #chessboard {
+  --board-limit: min(272px,calc(100vh - 190px));
+  margin-inline: auto;
+}
+#tool-shell #p-chess :is(.chess-tools,#chess-footer) { margin-inline: auto; }
+:is(#pill,#tool-shell) #p-chess #chessboard button.in-check { background: #873544; }
+:is(#pill,#tool-shell) #p-chess #chessboard button.chosen { box-shadow: inset 0 0 0 2px #84d1ff; }
+#pill #games-dialog #mine-board button:not([data-open]) {
+  border-radius: 5px;
+  background: linear-gradient(#283a59,#192846);
+}
+#pill #games-dialog #mine-board button:not([data-open]):hover { background: #375789; }
+#pill #games-dialog #game-stage #snake-board { background: radial-gradient(#142341,#0a1020); }
+#pill #games-dialog #game-stage :is(#typing-prompt,#typing-entry) { border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  body #moon-face-mark[data-music] [data-for=music] { animation: none !important; }
+}

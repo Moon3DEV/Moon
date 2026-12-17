@@ -223,11 +223,14 @@ function toast(title, detail, kind='info') {
   mode('toast');animateFrame(byId('toast'));
   toastTimeout = setTimeout(() => mode('idle'), 3200);
 }
-let pausedMillis=0;
+let pausedMillis=0,timerDuration=0;
+localStorage.removeItem('session-timer-duration');
 function changeTimer(action,duration=0){
   const now=Date.now();
   if(action==='start'&&Number.isFinite(duration)&&duration>0){
     deadline=now+duration;pausedMillis=0;
+    timerDuration=duration;
+    localStorage.setItem('session-timer-duration',String(duration));
   }else if(action==='stop'){
     deadline=pausedMillis=0;
   }else if(action==='pause'&&deadline>now){
@@ -258,6 +261,11 @@ function renderTime() {
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
   if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
   const active=!!(deadline||pausedMillis);
+  if(!active&&timerDuration){
+    timerDuration=0;
+    localStorage.removeItem('session-timer-duration');
+  }
+  byId('p-timer').style.setProperty('--remaining',timerDuration?Math.min(1,seconds*1000/timerDuration):0);
   const clockValue = active ? countdown : time.format(now);
   if(byId('clock').textContent!==clockValue)byId('clock').textContent=clockValue;
   byId('compact').setAttribute('aria-label','Open '+(byId('compact-name').textContent || ASSISTANT_NAME)+', ' + (active ? countdown + ' remaining' : clockValue));
