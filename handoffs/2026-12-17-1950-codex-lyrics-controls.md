@@ -14,11 +14,12 @@
 
 ## Tested, and how
 - `git diff --check` passed.
-- No tests, WebView run, playback session or installer build were run.
+- GitHub Actions offline suite passed on `da8ec45`. Its first run on `21002e4` found that the test DOM stub lacks `hasAttribute()`; cue state is now tracked locally, and the rerun passed. No test files were changed.
+- Installer packaging was skipped because the PR is still a draft; no local installer was built.
 
 ## Not tested, or broken
 - The new proportions and click targets still need a live WebView review.
-- A 20 MB PDF was not imported; CI and a local memory-use check are pending.
+- A 20 MB PDF was not imported, and music playback was not checked live.
 
 ## Still in progress (files to leave alone)
 - PR #16 awaits review and CI: https://github.com/Moon3DEV/Moon/pull/16
