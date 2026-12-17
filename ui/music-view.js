@@ -87,8 +87,9 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   miniText.className='lyric-text';
   document.querySelector('#clock')?.before(mini);
   const pill=mini.closest?.('#pill');
+  let miniHasCue=false;
   const measureMini=()=>{
-    if(!mini.hasAttribute('data-cue')){pill?.style?.removeProperty?.('--pill-height');return;}
+    if(!miniHasCue){pill?.style?.removeProperty?.('--pill-height');return;}
     const rect=miniText.getBoundingClientRect?.();
     const height=Math.ceil(rect?.height||miniText.scrollHeight||0);
     if(height>0)pill?.style?.setProperty?.('--pill-height',Math.max(62,height+22)+'px');
@@ -138,8 +139,9 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
       index=i;
     }
     const cue=current.playing&&cues[i]?.text;
-    const cueChanged=mini.hasAttribute('data-cue')!==!!cue;
-    mini.toggleAttribute('data-cue',!!cue);
+    const cueChanged=miniHasCue!==!!cue;
+    miniHasCue=!!cue;
+    mini.toggleAttribute('data-cue',miniHasCue);
     // Keep the original metadata for lookup and the expanded player.
     const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
     const label=current.playing?(cue||title):'';
