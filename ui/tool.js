@@ -29,7 +29,17 @@ async function initTool(){
       byId('stop').disabled=!secs;byId('count').textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');};
     tick();setInterval(tick,250);
   }else{
-    function render(){const notes=JSON.parse(localStorage.getItem('session-notes')||'[]');byId('notes-empty').textContent='Notes stay here until you quit Sophie.';byId('notes-empty').hidden=!!notes.length;byId('note-list').replaceChildren(...notes.map(note=>{const li=document.createElement('li');li.textContent=note;return li;}));}
+    function render(){
+      const notes=JSON.parse(localStorage.getItem('session-notes')||'[]');
+      byId('notes-empty').textContent='Notes stay here until you quit Sophie.';
+      byId('notes-empty').hidden=!!notes.length;
+      byId('note-list').replaceChildren(...notes.map((note,noteIndex)=>{
+        const li=document.createElement('li'),check=document.createElement('input');
+        check.type='checkbox';check.checked=!!note.done;check.setAttribute('aria-label','Mark note complete');
+        check.onchange=()=>channel.postMessage({noteIndex,expected:note.text,done:check.checked});
+        li.append(check,document.createTextNode(note.text));return li;
+      }));
+    }
     render();window.addEventListener('storage',render);
     byId('note-form').onsubmit=e=>{e.preventDefault();const field=byId('note');if(field.value.trim())channel.postMessage({note:field.value.trim()});field.value='';};
   }

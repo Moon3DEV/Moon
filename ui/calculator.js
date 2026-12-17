@@ -60,12 +60,24 @@ function renderCalculation(){
   catch(e){byId('calc-result').textContent=e.message;}
 }
 byId('calc-form').onsubmit=e=>{e.preventDefault();renderCalculation();};
-for(const k of ['7','8','9','÷','(',')','4','5','6','×','^','√','1','2','3','−','π','%','0','.','⌫','+','x','=']){
+const advancedKeys=document.createElement('details');
+advancedKeys.id='advanced-keys';
+advancedKeys.innerHTML='<summary>Scientific & graph</summary><div></div>';
+byId('calc-keys').after(advancedKeys);
+for(const k of ['AC','±','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0','.','=','(',')','^','√','π','x','⌫']){
   const b=document.createElement('button');b.type='button';b.textContent=k;b.setAttribute('aria-label',({'⌫':'Backspace','√':'Square root','=':'Evaluate'})[k]||k);
   b.onclick=()=>{const f=byId('expression');if(k==='='){renderCalculation();return;}
+    if(k==='AC'){
+      f.value='';byId('calc-result').textContent='';byId('math-graph').style.display='none';f.focus();return;
+    }
+    if(k==='±'){
+      if(f.value)f.value='-('+f.value+')';
+      f.focus();return;
+    }
     let a=f.selectionStart,z=f.selectionEnd;if(k==='⌫'&&a===z)a=Math.max(0,a-1);
     f.setRangeText(k==='⌫'?'':k==='√'?'sqrt(':k,a,z,'end');f.focus();};
-  byId('calc-keys').append(b);
+  if(k==='0')b.className='wide-zero';
+  ('()^√πx⌫'.includes(k)?advancedKeys.lastChild:byId('calc-keys')).append(b);
 }
 function spokenMath(s){return s.toLowerCase().replace(/\by (?:equals|is equal to)\s*/,'y=').replace(/\bsquared\b/g,'^2').replace(/\bcubed\b/g,'^3').replace(/\b(?:to the power of)\b/g,'^').replace(/\b(?:multiplied by|times|divided by|over|plus|minus|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/g,w=>({'multiplied by':'*',times:'*','divided by':'/',over:'/',plus:'+',minus:'-',zero:'0'}[w]??numbers[w])).trim();}
 

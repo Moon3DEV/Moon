@@ -565,3 +565,324 @@ body[data-motion-level=full] #quick-links {animation:surface-arrive .22s ease-ou
 :is(#pill,#tool-shell) #p-timer .presets {display:grid;grid-template-columns:repeat(3,1fr) 1.18fr 1fr;gap:4px}
 :is(#pill,#tool-shell) #p-timer .presets button {min-width:0;padding:7px 2px;font-size:12px}
 :is(#pill,#tool-shell) #p-timer #stop:enabled {background:#3e2030;color:#ffbecd}
+
+/* Reference layouts. Keep controls in their real forms, including in review mode. */
+body[data-theme] :is(#expanded, #compact, #midnight-preview, dialog, #tool-shell, #remote) {
+  font-family: "Segoe UI Variable Text","Segoe UI",sans-serif;
+  letter-spacing: .01em;
+  --well: #111a2e;
+  --item: #182238;
+  --rim: #384663;
+  --dim: #acbbd8;
+}
+body .moon-surface > svg.surface-wave .surface-rim { stroke-opacity:.94; stroke-width:1.15; }
+#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact {
+  padding: 0 15px 8px 10px; gap:10px;
+}
+#pill #compact #compact-name { font:500 14px "Segoe UI"; letter-spacing:.01em; }
+#pill #compact #clock { font:400 13px "Segoe UI"; color:#e4edff; }
+#pill #compact > svg.moon-mark { width:31px;height:31px;flex:none; }
+#pill #compact .mini-signal { width:21px; stroke:#8bceff; }
+#pill header > svg.little-moon,body #remote header > svg.little-moon,body #tool-shell header > svg.little-moon {
+  width:29px!important;height:29px!important;overflow:visible;
+}
+#pill #expanded > header { height:36px;margin-bottom:27px;gap:7px; }
+#pill #expanded > header #quick-links > button { border-radius:12px; color:#e0e9fa; }
+#pill #expanded > header #quick-links svg { width:20px;height:20px; }
+#pill #expanded > header #quick-links button + button { position:relative; }
+#pill #quick-links > button + button::before {
+  content:""; position:absolute; left:-5px; height:15px; width:1px;
+  background:linear-gradient(transparent,#485779,transparent); pointer-events:none;
+}
+#sheet-name { font-size:15px;font-weight:550;white-space:nowrap; }
+#sheet-name:empty, #pill:has(.active-task:not([hidden]),#timer-shortcut:not([hidden])) #sheet-name { display:none; }
+#pill #expanded > header:has(#sheet-name:not(:empty)) #quick-links > button:not(#back-frame,#games-shortcut) { display:none; }
+#pill #expanded > header:has(#sheet-name:not(:empty)) #quick-links { justify-content:flex-end; gap:6px; }
+#pill #expanded > header:has(#sheet-name:not(:empty)) #quick-links #back-frame { display:grid; }
+#pill #expanded > header:has(.active-task:not([hidden])) #quick-links #games-shortcut { display:none; }
+#pill #expanded #tools-toggle { font-size:10px;color:#dfeaff; }
+#pill #expanded #close svg { width:19px;height:19px;color:#dce7ff; }
+#pill #expanded #close { margin-left:3px; }
+#pill #expanded #p-ask #transcript .utterance { font:400 14px/1.45 "Segoe UI"; padding:9px 13px; }
+#pill #expanded #p-ask #transcript .utterance.assistant { background:transparent;padding-inline:4px; }
+#pill #expanded #p-ask #transcript .utterance.user { background:#496092; border-radius:16px 16px 4px 16px; }
+#pill #expanded #p-ask #chat-form { border-radius:14px; padding:6px 9px; gap:7px; }
+#pill #expanded #p-ask #chat-form #mic { order:-1; color:#f1f5ff; }
+#pill #expanded #p-ask #chat-form #question { font:400 14px/1.4 "Segoe UI";padding:6px 4px; }
+#pill #expanded #p-ask #chat-form #question::placeholder {color:#b4c6ec;}
+#pill #expanded #p-ask #chat-form #send {width:31px;height:31px;}
+#pill #expanded #p-ask #chat-form button svg { width:19px;height:19px; }
+#pill #p-ask #screen-preview:not([hidden]) {
+  order:-2;display:grid;place-items:center;gap:6px;width:100%;padding:10px;
+  border-radius:15px;background:#121d36;color:var(--dim);
+}
+#pill #p-ask #screen-preview img { width:100%;height:min(145px,26vh);object-fit:contain;border-radius:10px; }
+#pill #midnight-preview #preview-keyboard,#pill #midnight-preview #preview-close,
+#pill #voice-review button,#pill #settings-up,#pill #settings-dismiss {
+  display:grid; place-items:center; background:none; color:#ecf3ff; border:0;
+  padding:4px; width:29px; height:29px;flex:none;
+}
+#pill #midnight-preview #preview-keyboard {margin-bottom:10px;}
+#pill #midnight-preview #preview-keyboard svg {width:20px;height:20px;}
+#pill #preview-main .moon-face {width:31px;}
+#pill #midnight-preview #preview-main {padding-inline:9px; gap:8px;}
+#pill #preview-main #preview-title {font:400 14px "Segoe UI";}
+#pill #preview-main #preview-signal {height:25px;}
+#pill[data-review][data-page=ask][data-mode=open]:not([data-activity]) {
+  --frame-width:min(334px,95vw); --pill-height:58px;
+}
+#pill[data-review][data-page=ask][data-mode=open]:not([data-activity]) #expanded {
+  padding:5px 10px 12px;display:grid;grid-template-columns:31px minmax(0,1fr);align-items:center;gap:5px;
+}
+#pill[data-review][data-page=ask]:not([data-activity]) #expanded > header {width:31px;margin:0;padding:0;}
+#pill[data-review][data-page=ask]:not([data-activity]) #expanded > header > :not(.little-moon),
+#pill[data-review][data-page=ask]:not([data-activity]) #p-ask > :not(#chat-form),
+#pill[data-review] #chat-form :is(#send,#mic) {display:none!important;}
+#pill[data-review][data-page=ask]:not([data-activity]) #expanded #p-ask { padding:0;min-height:0; }
+#pill[data-review] #expanded #p-ask #chat-form {padding:0;background:none;border:0;gap:3px;}
+#pill #voice-review:not([hidden]) {display:flex;align-items:center;gap:5px;}
+#voice-review span { border:2px solid #85baff; border-radius:50%; padding:4px; font-size:11px; }
+#voice-review svg {height:16px;width:16px;}
+#pill #expanded #voice-review button:hover {background:var(--hover);}
+
+/* One launcher in place of the old text tab strip. */
+#tool-launcher {display:none;}
+#pill #other-tools > #tools-tabs {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+#pill #other-tools > #tools-tabs button {display:flex;align-items:center;justify-content:center;gap:4px;}
+#pill #other-tools > #tools-tabs svg {width:15px;height:15px;}
+#other-tools summary {font-size:12px;color:var(--dim);cursor:pointer;}
+#pill #expanded:has(#tools-toggle[aria-expanded=true]) > [role=tabpanel] {display:none!important;}
+#pill[data-mode=open]:has(#tools-toggle[aria-expanded=true]) #expanded { height:auto; }
+#expanded:has(#tools-toggle[aria-expanded=true]) #tool-launcher {
+  display:grid;gap:18px;padding:8px 12px;overflow:auto;
+}
+#tool-launcher > div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));}
+#tool-launcher button {
+  display:grid;place-items:center;gap:8px;color:#edf4ff;font:400 12px "Segoe UI";
+  background:none;border:0;border-radius:12px;padding:9px 3px;
+}
+#tool-launcher > div > button + button {border-left:1px solid #30405b;border-radius:0;}
+#tool-launcher button svg,#settings-home svg,#voice-review svg,#preview-keyboard svg {
+  fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;
+}
+#tool-launcher button svg {height:25px;width:25px;}
+#tool-launcher #file-drop {padding:22px;border:1px dashed #9fbfff;border-radius:16px;font-size:14px;}
+#pill[data-drag] #file-drop,#tool-launcher button:hover {background:#23355a;}
+
+/* Settings opens as a list, then drills into the original fully featured panels. */
+#pill #settings[open] { grid-template:auto minmax(0,1fr) auto / minmax(0,1fr);width:min(440px,95vw); }
+#pill #settings[open] > :is(header,.settings-body,footer,#settings-home) {grid-column:1; }
+#pill #settings[open] > header {align-items:center;padding:0 3px;gap:9px;}
+#pill #settings[open] #settings-title {font:550 16px "Segoe UI";margin:0 auto 0 0;}
+#pill #settings[open] > .settings-nav,#settings-home {display:none;}
+#pill #settings[open][data-view=home] { height:auto;max-height:94vh;width:min(342px,95vw); }
+#pill #settings[open][data-view=home] > :is(.settings-body,footer) { display:none; }
+#pill #settings[open][data-view=home] #settings-home {display:grid;overflow:auto;min-height:0;padding:0 6px;}
+#pill #settings #settings-home > :is(button,label) {
+  display:flex;align-items:center;gap:12px;font:400 14px "Segoe UI";height:44px;
+  background:none;border:0;color:#eaf1ff;padding:0 6px;border-radius:0;margin:0;
+}
+#pill #settings #settings-home > :not(:first-child) {border-top:1px solid #29344c;}
+#pill #settings #settings-home > button:hover {background:#182846;border-radius:10px;}
+#settings-home svg {width:19px;height:19px;}
+#settings-home svg:last-child {width:14px;height:14px;}
+#pill #settings #settings-home :is(small,input) {margin-left:auto;color:#afc4ee;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#pill #settings #settings-home small {font-size:13px;}
+#pill #settings #settings-up[hidden] {display:none;}
+#pill #settings :is(#settings-up,#settings-dismiss) svg {width:18px;height:18px;}
+#pill #settings .settings-body {grid-row:2;min-height:0;}
+#pill #settings .settings-body :is(details,section) {border-radius:11px;}
+#pill #settings .settings-body > div > details[open] {background:#10182a;padding:0 10px 10px;}
+#pill #settings .settings-body summary {font-weight:500;}
+
+/* Confirmations never replace the source message with a paraphrase. */
+#pill #confirm[open] {padding:10px 19px 27px;width:min(348px,94vw);}
+#pill #confirm[open] > header {gap:12px;min-height:30px;}
+#pill #confirm #prompt {font:500 16px "Segoe UI";}
+#pill #confirm[open] #detail {font:400 14px/1.5 "Segoe UI";margin:4px 0 16px;}
+#pill #confirm[open][data-send] #detail {padding:4px 0;background:none;}
+#pill #confirm[data-send] #detail strong {display:flex;gap:12px;align-items:center;font-size:16px;font-weight:500;margin-bottom:12px;}
+#pill #confirm[data-send] #detail strong::before {content:"";flex:none;width:38px;height:38px;border-radius:50%;background:radial-gradient(at 25% 80%,#56388d 28%,transparent 29%),linear-gradient(160deg,#c3b4ff,#6952a9);}
+#pill #confirm[data-send] #detail span {display:block;white-space:pre-wrap;padding:10px 12px;border:1px solid var(--rim);border-radius:11px;background:var(--well);}
+#pill #confirm[open] > button {font:500 14px "Segoe UI";height:38px;border:1px solid #44506a;}
+#pill #confirm[open] #allow {border-color:#97c8ff;}
+
+#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#mini-track:empty) {
+  --pill-width:min(194px,96vw); --pill-height:55px;
+}
+#pill #compact #compact-name { font:400 14px "Segoe UI"; }
+#pill[data-preview] #preview-main .moon-face { filter:none; }
+#pill #settings[open][data-view=home] {grid-template-rows:auto auto; }
+#pill #settings-home {grid-row:2;}
+#pill #settings #settings-home [data-value=input-device] {max-width:38%;}
+#pill #settings-home button svg {flex:none;}
+#pill #settings #settings-home label {cursor:pointer;}
+#pill #settings #settings-home label input {width:34px;flex:none;}
+#pill #settings #settings-home button {white-space:nowrap;}
+
+/* Playback. The cover and lyrics share the first row. Progress and transport
+   span the width below them, regardless of cover or timing availability. */
+#pill #p-music #expand-player, #pill #header-lyrics {display:none;}
+#pill[data-page=music]:not([data-music-peek]):has(.track[data-lyrics]) #expanded #header-lyrics {
+  display:grid;place-items:center;padding:4px;background:var(--item);border-radius:8px;
+}
+#header-lyrics svg {width:18px;height:18px;}
+#pill #expanded #p-music .track[data-lyrics] {
+  display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.52fr);
+  grid-template-areas:"metadata lyrics" "timeline timeline" "transport transport";
+  gap:10px 18px; align-items:center; padding:3px 4px;
+}
+#pill #expanded #p-music .track[data-lyrics] .track-head {
+  display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:6px;padding:0;
+}
+#pill #expanded #p-music .track[data-lyrics] .record {
+  width:min(100%,140px);height:auto;aspect-ratio:1;border-radius:16px;
+  background:radial-gradient(ellipse at 30% 20%,#475789,#172750 60%,#0d1629);
+}
+#pill #expanded #p-music .track[data-lyrics] .record svg {width:35%;height:35%;}
+#pill #expanded #p-music .track[data-lyrics] .track-info {text-align:center;max-width:100%;width:100%;}
+#pill #expanded #p-music .track[data-lyrics] .track-info h1 { font-size:14px; }
+#pill #expanded #p-music .track[data-lyrics] .track-info p { font-size:12px; }
+#pill #expanded #p-music .track[data-lyrics] .lyrics-toggle {display:none;}
+#pill #expanded #p-music .track .lyrics:not([hidden]) {
+  grid-area:lyrics;text-align:left;border:0;padding:0;gap:6px;
+  font:400 14px/1.4 "Segoe UI";min-width:0;
+}
+#pill #expanded #p-music .lyrics div {max-height:162px;}
+#pill #expanded #p-music .lyrics div span {margin:4px 0;color:#9daed4;}
+#pill #expanded #p-music .lyrics div strong {margin:9px 0;font:650 17px/1.35 "Segoe UI"; }
+#pill #expanded #p-music .lyrics small {justify-content:start; font-size:11px; }
+#pill #expanded #p-music .track .track-time, #remote .track-time {
+  position:relative;display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:11px;
+  align-items:center;font:400 12px "Segoe UI";font-variant-numeric:tabular-nums;color:#e3ecff;
+}
+.track-time .track-wave {grid-area:1/2;display:block;width:100%;height:22px;fill:none;overflow:visible;}
+.track-time #song-progress:has(+.track-wave) {position:absolute;width:1px;height:1px;opacity:0;}
+#remote .track-time .track-wave {height:13px;}
+#pill #expanded #p-music .track .transport { display:flex;align-items:center;justify-content:center;gap:25px; }
+#pill #expanded #p-music .track .transport button {width:33px;height:33px;color:#eaf1ff;}
+#pill #expanded #p-music .track .transport button svg {width:18px;height:18px;}
+#pill #expanded #p-music .track .transport .play-disc {background:white;color:#080e1a;border-radius:50%;width:39px;height:39px;}
+#pill #expanded #p-music .track .transport button:disabled {opacity:.35;}
+#pill #expanded #p-music .track .transport [hidden] {display:none!important;}
+#pill[data-mode=open][data-music-peek][data-page=music] {--frame-width:min(365px,96vw);--pill-height:103px;}
+#pill[data-music-peek] #expanded > header > :not(.little-moon),
+#pill[data-music-peek] #expanded #p-music :is(.lyrics,.lyrics-toggle) {display:none!important;}
+#pill[data-music-peek] #expanded > header {position:absolute;left:11px;top:24px;width:32px;margin:0;}
+#pill[data-music-peek] #expanded #p-music {padding:0 0 0 36px;overflow:hidden;}
+#pill[data-music-peek] #expanded #p-music #expand-player {display:grid;position:absolute;right:9px;top:23px;background:none;padding:4px;}
+#expand-player svg {width:17px;height:17px;}
+#pill[data-music-peek] #expanded #p-music .track:is([data-lyrics],:not([data-lyrics])) {
+  display:grid; grid-template-columns:minmax(0,1fr) 84px;grid-template-areas:"metadata transport" "timeline timeline";
+  padding:0 23px 0 0;gap:3px;
+}
+#pill[data-music-peek] #expanded #p-music .track .track-head:is(.track-head) {display:flex;cursor:pointer;gap:8px;padding:0;}
+#pill[data-music-peek] #expanded #p-music .track .track-head .record {width:48px;height:48px;border-radius:9px;flex:none;}
+#pill[data-music-peek] #expanded #p-music .track .track-head .track-info {min-width:0;flex:1;text-align:left;}
+#pill[data-music-peek] #expanded #p-music .track .transport {gap:4px;}
+#pill[data-music-peek] #expanded #p-music .track .transport button {width:22px;height:28px;padding:0;}
+#pill[data-music-peek] #expanded #p-music .track .transport .play-disc {width:28px;height:28px;}
+#pill[data-music-peek] #expanded #p-music .track .track-wave {height:13px;}
+#pill[data-mode=idle]:not([data-job],[data-activity]):has(#compact #mini-track[data-cue]) {--pill-width:min(346px,96vw);--pill-height:55px;}
+#pill #compact:has(#mini-track[data-cue]) #mini-track[data-cue]:not(:empty) {
+  display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:400 14px "Segoe UI";
+}
+#pill #compact #mini-track {font-size:14px;}
+#pill #compact:has(#mini-track:not(:empty)) img:not([hidden]) {border-radius:6px; width:27px;height:27px;}
+#pill #compact:has(#mini-track[data-cue]) > img:not([hidden]) {display:block!important;}
+#pill:not([data-activity],[data-job]) #compact:has(#mini-track[data-cue]) > .mini-signal {display:block!important;}
+body[data-motion-level=full]:has(#moon-face-mark[data-music]) #compact .mini-signal { animation: flow-beat .48s ease-in-out infinite alternate; }
+@keyframes flow-beat {from{transform:scaleY(.65)} to{transform:scaleY(1.12)}}
+#pill #p-ask #inline-track:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;order:2;
+  align-items:center;column-gap:12px;text-align:left;background:#131c31;
+  border:1px solid #35445e;border-radius:15px;padding:9px 14px;flex:none;
+}
+#inline-track button {padding:0;background:transparent;color:var(--ink);display:grid;place-items:center;}
+#inline-track button:first-child {grid-template-columns:auto minmax(0,1fr);justify-items:start;text-align:left;column-gap:10px;}
+#inline-track button:nth-child(2) {border-radius:50%;width:29px;height:29px;background:white;color:#07132b;}
+#inline-track img {grid-area:1/1/3/2;width:70px;height:45px;object-fit:cover;border-radius:7px;}
+#inline-track strong,#inline-track small {grid-column:2;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+#inline-track small {color:#b4c8ee;}
+#inline-track svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;}
+#pill #p-ask #inline-track:hover {background:#1b2b4a;}
+
+/* Game picker and shared utility controls, including detached windows. */
+#pill #games-dialog #games-menu .games-menu-grid button {
+  grid-template-columns:30px 1fr 18px;gap:14px;min-height:45px;padding:6px 12px;
+  font-size:15px;text-align:left;background:transparent;border-radius:12px;
+}
+#pill #games-dialog #games-menu .games-menu-grid button svg:first-child {width:26px;height:26px;color:#c7ddff;}
+#pill #games-dialog #games-menu .games-menu-grid button[data-local-game=wordle] svg:first-child {color:#77c997;}
+#pill #games-dialog #games-menu .games-menu-grid button svg:last-child {width:16px;height:16px;display:block;color:#aabbda;}
+#game-compact {display:flex;align-items:center;justify-content:space-between;margin:9px 5px 0;padding:13px 6px 4px;border-top:1px solid #26314a;font-size:14px;}
+#game-compact input {width:34px;height:19px;border-radius:14px;appearance:none;background:radial-gradient(circle at 10px,#fff 6px,transparent 7px),#38455e;cursor:pointer;}
+#game-compact input:checked {background:radial-gradient(circle at 24px,#fff 6px,transparent 7px),#4785fa;}
+:is(#pill,#tool-shell) #p-chess #chessboard button svg {width:91%;height:91%;}
+:is(#pill,#tool-shell) #p-notes #note-list li {display:flex;align-items:center;gap:12px;padding:9px 4px;background:none;border-radius:0;border-bottom:1px solid #26334b;overflow-wrap:anywhere;}
+#note-list input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:#86baff;margin:0;}
+#note-list li:has(:checked) {text-decoration:line-through;color:#9daac2;}
+:is(#pill,#tool-shell) #p-notes #note-form button {background:#a4caff;color:#081327;border-radius:12px;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys {display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys button {height:35px;font-size:17px;border-radius:11px;background:#192339;color:#eef6ff;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys .wide-zero {grid-column:span 2;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys button:nth-child(4n) {background:#223655;color:#acd0ff;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys button:last-child {background:#97c1ff;color:#06112a;}
+:is(#pill,#tool-shell) #p-calculator #calc-keys button:hover {filter:brightness(1.3);}
+#p-calculator #calc-result {display:block;text-align:right;font-size:28px;line-height:1.15;overflow-wrap:anywhere;margin:4px 0 9px;}
+#p-calculator #expression {text-align:right;background:none;}
+#advanced-keys summary {padding-top:7px;cursor:pointer;color:#aecaf1;font-size:12px;}
+#advanced-keys div {display:flex;gap:3px;margin-top:5px;}
+#advanced-keys button {flex:1;padding:5px 0;}
+#tool-shell #p-calculator #calc-keys button {height:26px;min-height:0;padding:0;}
+#pill #expanded #p-music .track[data-lyrics] .track-info h1 {justify-content:center;}
+
+#pill:is([data-page=timer],[data-page=calculator],[data-page=notes],:has(#tools-toggle[aria-expanded=true])) #expanded > header,
+#pill #settings[open] > header {margin-bottom:10px;}
+#pill[data-page=timer] #expanded #timer-shortcut {display:none;}
+#pill[data-page=timer]:not(:has(.active-task:not([hidden]))) #expanded > header #sheet-name {display:block;}
+#pill #p-timer .timer-row > div:first-child {width:175px;}
+#pill #p-timer #count {font-size:38px;font-weight:500;line-height:1.15;}
+#pill #p-calculator #calc-form button {display:none;}
+#pill #p-calculator #calc-form #expression {width:100%;border:0;background:transparent;color:#bad5ff;font-size:16px;padding:2px;}
+#pill #p-calculator #calc-result {font-size:33px;margin:0;}
+:is(#pill,#tool-shell) #p-notes #note-list li {border:0;border-bottom:1px solid #29334b;}
+:is(#pill,#tool-shell) #p-notes #note-list input[type=checkbox] {appearance:none;border:1.5px solid #aec4e4;background:none;border-radius:5px;cursor:pointer;}
+:is(#pill,#tool-shell) #p-notes #note-list input[type=checkbox]:checked {background:linear-gradient(#aedaff,#68a6ff);}
+#note-list input[type=checkbox]:checked::before {content:"";display:block;width:9px;height:5px;transform:rotate(-45deg);border:solid #0b1c37;border-width:0 0 2px 2px;margin:3px 2px;}
+#pill #games-dialog #games-menu .games-menu-grid button[data-local-game=wordle] svg:first-child {background:linear-gradient(#5ab371,#2f7844);color:white;border-radius:6px;padding:3px;}
+
+#note-list input[type=checkbox]::after,#game-compact input::after {content:none;}
+#pill #expanded #p-music .track[data-lyrics] .track-info h1 span {margin-inline:auto;}
+#tool-shell #p-calculator {gap:3px;}
+#tool-shell #p-calculator #calc-keys {gap:4px;}
+#tool-shell #p-calculator #calc-result {margin:0;font-size:19px;}
+#tool-shell #p-calculator #calc-result:empty {display:none;}
+#tool-shell #p-calculator #calc-form {margin:0;}
+#tool-shell #p-calculator #calc-form button {display:none;}
+#tool-shell #p-calculator #expression {width:100%;height:28px;}
+#tool-shell #advanced-keys summary {padding-block:3px;}
+#pill #preview-main #preview-signal {width:48px;height:29px;}
+#pill #preview-title {border-left:1px solid #485675;padding-left:9px;}
+#pill #expanded #p-music .lyrics div:has(> :nth-child(5)) > :is(:first-child,:last-child) {opacity:.65;}
+
+/* Anchor stats to the board, never to the short row of action buttons. */
+#pill #p-wordle .word-actions {position:static;}
+#pill #p-wordle #word-options[open] > div {max-height:calc(100% - 86px);}
+#pill #p-wordle:has(#word-options[open]) :is(#word-board,#word-keys) {visibility:hidden;}
+#pill #word-stat-body progress {appearance:none;height:7px;}
+#word-stat-body progress::-webkit-progress-bar {background:#233450;border-radius:6px;}
+#word-stat-body progress::-webkit-progress-value {background:#89baff;border-radius:6px;}
+#pill #expanded #quick-links #quick-timer {display:none;}
+#pill #expanded #p-ask #chat-form #mic {border-radius:0;border-right:1px solid #485675;padding-right:6px;}
+#pill #expanded #p-ask #screen-preview:not([hidden]) {position:relative;flex:none;background:linear-gradient(140deg,#193464,#0d182d 65%,#263659);}
+#pill #screen-preview:not([hidden])::before {
+  content:"";position:absolute;inset:10px 10px 34px;border:2px solid #89e0ff;border-radius:12px;pointer-events:none;
+  mask:linear-gradient(90deg,black 16px,transparent 16px calc(100% - 16px),black calc(100% - 16px)),
+       linear-gradient(black 16px,transparent 16px calc(100% - 16px),black calc(100% - 16px));mask-composite:intersect;
+}
+#pill #expanded #p-ask #transcript .utterance.assistant:last-child:not(:has(button,canvas))::before {
+  content:"";float:left;margin:1px 9px 0 0;width:30px;height:18px;background:repeating-linear-gradient(90deg,#97d5ff 0 2px,transparent 2px 4px);
+  clip-path:polygon(0 40%,25% 28%,40% 0,60% 19%,75% 34%,100% 40%,100% 60%,75% 66%,60% 81%,40% 100%,25% 72%,0 60%);
+}
+#pill #expanded #p-ask #transcript .utterance.assistant:last-child {color:#eef4ff;}
