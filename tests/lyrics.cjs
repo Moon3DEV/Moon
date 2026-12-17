@@ -81,5 +81,8 @@ const song=(trackName,artistName,duration,more={})=>({trackName,artistName,durat
   assert.match(off.lines.textContent,/did not answer/);
   down=false;off.button.onclick();off.button.onclick();await off.settle();
   assert.equal(off.timing.hidden,false);
+  // The small island keeps showing the song and its lyrics while the microphone is on.
+  const rules=fs.readFileSync(path.join(__dirname,'../ui/moon-visual.css'),'utf8').split(/\r?\n/).filter(line=>line.startsWith('#pill')&&line.includes('#mini-track'));
+  assert.ok(rules.length>=5);assert.deepEqual(rules.filter(line=>line.includes('data-listening')),[]);
   console.log('PASS lyrics: title cleaning, artist and version checks, timing control, retries.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
