@@ -1,9 +1,13 @@
 ; ISCC /DMoonBinary=... /DRuntimeInstaller=... /O... Moon.iss
 #define YtDlpPinnedVersion "2026.11.23"
+; The release build passes the real version with /DMoonVersion.
+#ifndef MoonVersion
+  #define MoonVersion "0.45.0"
+#endif
 [Setup]
 AppId={{BFE76142-3601-4CE6-BE29-5A8B235B59AA}
 AppName=Moon
-AppVersion=0.44.17
+AppVersion={#MoonVersion}
 AppPublisher=Moon
 DefaultDirName={localappdata}\Programs\Moon
 DefaultGroupName=Moon
@@ -17,18 +21,20 @@ AllowNoIcons=yes
 UninstallDisplayIcon={app}\Moon.exe
 SetupIconFile=..\src-tauri\icons\icon.ico
 OutputBaseFilename=Moon-x64-Setup
-Compression=zip
-SolidCompression=no
+Compression=lzma2/ultra64
+SolidCompression=yes
+LZMAUseSeparateProcess=yes
 CloseApplications=yes
 RestartApplications=no
 
 [Files]
+; Microsoft's small WebView2 installer. Setup unpacks it on its own, so it comes first.
+Source: "{#RuntimeInstaller}"; DestName: "MoonWebView2Setup.exe"; Flags: dontcopy nocompression
 Source: "..\skills\CheckUpReport\*"; DestDir: "{app}\skills\CheckUpReport"; Flags: ignoreversion
 Source: "..\skills\ComponentsReport\*"; DestDir: "{app}\skills\ComponentsReport"; Flags: ignoreversion
-Source: "{#DesktopBinary}"; DestDir: "{app}"; DestName: "MoonDesktop.exe"; Flags: ignoreversion nocompression
-Source: "{#MoonBinary}"; DestDir: "{app}"; DestName: "Moon.exe"; Flags: ignoreversion nocompression
-Source: "{#RuntimeInstaller}"; DestName: "MoonWebView2Setup.exe"; Flags: dontcopy nocompression
-Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion nocompression
+Source: "{#DesktopBinary}"; DestDir: "{app}"; DestName: "MoonDesktop.exe"; Flags: ignoreversion
+Source: "{#MoonBinary}"; DestDir: "{app}"; DestName: "Moon.exe"; Flags: ignoreversion
+Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ui\fonts\OFL.txt"; DestDir: "{app}\licenses"; DestName: "Figtree.txt"
 Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\LICENSE"; DestDir: "{app}\licenses\yt-dlp"; DestName: "LICENSE"; Flags: ignoreversion
 Source: "..\third_party\yt-dlp\{#YtDlpPinnedVersion}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}\licenses\yt-dlp"; Flags: ignoreversion
@@ -71,9 +77,9 @@ begin
   ExtractTemporaryFile('MoonWebView2Setup.exe');
   if not Exec(ExpandConstant('{tmp}\MoonWebView2Setup.exe'), '/silent /install', '',
     SW_HIDE, ewWaitUntilTerminated, Code) then begin
-    Result := 'Windows could not start the bundled WebView2 installer. ' + SysErrorMessage(Code);
+    Result := 'Windows could not start the WebView2 installer. ' + SysErrorMessage(Code);
     Exit;
   end;
   if Code = 3010 then NeedsRestart := True
-  else if Code <> 0 then Result := Format('WebView2 installation returned %d. Restart Windows and try setup again.', [Code]);
+  else if Code <> 0 then Result := Format('Moon needs Microsoft WebView2, and it could not be installed (code %d). Connect to the internet and run setup again.', [Code]);
 end;
