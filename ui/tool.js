@@ -22,6 +22,8 @@ async function initTool(){
     byId('timer-pause').onclick=()=>channel.postMessage({timerAction:paused()?'resume':'pause'});
     const tick=()=>{
       const secs=Math.max(0,Math.ceil((paused()||Number(localStorage.getItem('session-timer'))-Date.now())/1000));
+      const duration=Number(localStorage.getItem('session-timer-duration'));
+      panel.style.setProperty('--remaining',duration>0?Math.min(1,secs*1000/duration):0);
       byId('timer-pause').disabled=!secs;
       byId('timer-pause').textContent=paused()?'Resume':'Pause';
       byId('stop').disabled=!secs;byId('count').textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');};
