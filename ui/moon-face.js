@@ -70,7 +70,7 @@ if(typeof window!=='undefined')(() => {
       <g id="face-head">
         <circle cx="60" cy="60" r="52" fill="url(#lunar)" stroke="#cae6ff" stroke-width="2"/>
         <g id="gaze">
-          <g class="look"><g id="midnight-eyes" fill="#081933">
+          <g class="look"><g id="midnight-eyes" fill="#f7fbff">
             <rect class="eye" x="39" y="47" width="11" height="26" rx="6"/><rect class="eye" x="70" y="47" width="11" height="26" rx="6"/>
           </g></g>
           <path class="ink" data-for="happy" d="M35 62q9-14 18 0M67 62q9-14 18 0"/>

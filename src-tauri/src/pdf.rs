@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
-const MAX_PDF_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PDF_BYTES: usize = 20 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 48_000;
 
 /// Extract selectable PDF text on this PC before Sophie sends it to the chosen model.
@@ -9,13 +9,13 @@ const MAX_TEXT_BYTES: usize = 48_000;
 pub async fn extract_pdf_text(data: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if data.len() > MAX_PDF_BYTES * 4 / 3 + 16 {
-            return Err("This PDF is over 4 MB.".to_string());
+            return Err("This PDF exceeds 20 MB.".to_string());
         }
         let bytes = STANDARD
             .decode(data.as_bytes())
             .map_err(|_| "Could not read the PDF file.".to_string())?;
         if bytes.len() > MAX_PDF_BYTES || !bytes.starts_with(b"%PDF-") {
-            return Err("Choose a valid PDF under 4 MB.".to_string());
+            return Err("Choose a valid PDF up to 20 MB.".to_string());
         }
 
         let source = pdf_extract::extract_text_from_mem(&bytes)

@@ -86,7 +86,14 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   mini.id='mini-track';
   miniText.className='lyric-text';
   document.querySelector('#clock')?.before(mini);
-  const measureMini=()=>mini.style?.setProperty?.('--lyric-travel',Math.max(0,(miniText.scrollWidth||0)-(mini.clientWidth||0))+'px');
+  const pill=mini.closest?.('#pill');
+  let miniHasCue=false;
+  const measureMini=()=>{
+    if(!miniHasCue){pill?.style?.removeProperty?.('--pill-height');return;}
+    const rect=miniText.getBoundingClientRect?.();
+    const height=Math.ceil(rect?.height||miniText.scrollHeight||0);
+    if(height>0)pill?.style?.setProperty?.('--pill-height',Math.max(62,height+22)+'px');
+  };
   const miniResizeObserver=typeof window.ResizeObserver==='function'?new window.ResizeObserver(measureMini):null;
   miniResizeObserver?.observe(mini);
   if(!miniResizeObserver&&typeof window.addEventListener==='function')window.addEventListener('resize',measureMini);
@@ -132,15 +139,17 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
       index=i;
     }
     const cue=current.playing&&cues[i]?.text;
-    mini.toggleAttribute('data-cue',!!cue);
+    const cueChanged=miniHasCue!==!!cue;
+    miniHasCue=!!cue;
+    mini.toggleAttribute('data-cue',miniHasCue);
     // Keep the original metadata for lookup and the expanded player.
     const title=(current.title||'').replace(/\s*[[(](?:official\s+)?(?:lyrics?|lyric video|music video|audio|video)[\])]\s*$/i,'');
     const label=current.playing?(cue||title):'';
     if(miniText.textContent!==label){
-      miniText.textContent=label;mini.title=label;mini.setAttribute('data-long',String(label.length>36));
+      miniText.textContent=label;mini.title=label;
       mini.replaceChildren();if(label)mini.append(miniText);
       scheduleMiniMeasure();
-    }
+    }else if(cueChanged)scheduleMiniMeasure();
   }
   async function lookup(){
     request?.abort();

@@ -108,10 +108,11 @@
     // continuous sheet. Their native hit area uses the settled outline.
     const sheet=el.id==='settings'||main&&pill.matches('[data-page=calculator],[data-page=timer],[data-page=notes],:has(#tools-toggle[aria-expanded=true])');
     if(sheet&&age>=.52)return null;
-    const base=cap+(el.id==='remote'?16:el.id==='tool-shell'?24:20);
+    const requested=el.id==='remote'?22:el.id==='tool-shell'?28:32;
+    const base=cap+Math.min(requested,Math.max(14,(h-cap-18)*.65));
     const handle=main?document.querySelector('#expanded > header'):null;
     const inset=handle?Math.max(0,(el.clientWidth-handle.offsetWidth)/2-11):0;
-    return h>=base+20?{cap,base,inset,seal:sheet?Math.max(0,(age-.29)/.23):0}:null;
+    return h>=base+18?{cap,base,inset,seal:sheet?Math.max(0,(age-.29)/.23):0}:null;
   }
   function paint(now){
     frame=0;
@@ -144,9 +145,9 @@
       const activity=level*2.5+(playing?1.6:0);
       const age=Math.max(0,t-s.start/1000);
       const tracking=Math.abs(s.pull-desired)>.03||desired>0&&Math.abs(target-s.x)*w>.2;
-      const live=animate&&(age<.7||activity>.02||tracking||el.parentElement.hasAttribute('data-preview'));
+      const live=animate&&(age<.7||activity>.02||tracking||el.parentElement.hasAttribute('data-preview')||el.id==='pill-surface');
       moving ||= live;
-      const pulse=animate&&age<.46?Math.sin(Math.PI*age/.46):0;
+      const pulse=animate&&age<.72?Math.sin(Math.PI*age/.72):0;
       let d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} ${r} V${Math.max(r,bottom-r)} Q${w-pad} ${bottom} ${w-r} ${bottom}`;
       let left=r, end=` Q${pad} ${bottom} ${pad} ${Math.max(r,bottom-r)} V${r} Q${pad} ${pad} ${r} ${pad}Z`;
       const join=bridge(el,h,animate?age:Infinity);
@@ -161,9 +162,9 @@
         bottom=base+Math.min(bottom-base,12)+(Math.max(0,bottom-base-12))*depth;
         const bounce=animate&&age<.7?Math.sin(20*age)*Math.exp(-5*age):0;
         const seal=join.seal**2*(3-2*join.seal);
-        const waist=(6+8*bounce)*(1-seal)+(c-pad)*seal;
+        const waist=(8+9*bounce)*(1-seal)+(c-pad)*seal;
         const corner=r*(1-seal)+pad*seal;
-        const shoulder=Math.min(43+7*bounce,c*.65)*(1-seal)+(c-corner)*seal;
+        const shoulder=Math.min(51+8*bounce,c*.65)*(1-seal)+(c-corner)*seal;
         const edge=pad+Math.max(0,c-32-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
         const upper=Math.min(corner,curve);
@@ -177,7 +178,7 @@
       }
       // The envelope stays inside the native rounded region at every animation phase.
       const samples=Math.max(2,Math.ceil((w-2*left)/5));
-      const phase=activity>.02?t:0;
+      const phase=animate?t:0;
       let prevX=w-left,prevY=bottom;
       for(let i=samples;i>=0;i--){
         const u=i/samples,x=left+(w-2*left)*u,env=Math.min(1,Math.sin(u*Math.PI)*3);
@@ -186,7 +187,7 @@
         const pointer=animate?s.pull*(1.45*Math.exp(-(distance**2)/.68)-.36*Math.exp(-(distance**2)/4)
           +.018*speed*Math.cos(5*distance)*Math.exp(-(distance**2)/8)):0;
         // A single droplet spreads across the rim, inside the native click region.
-        const drop=pulse*(12*Math.exp(-(((u-.5)/(.055+age*.25))**2))-4+2*Math.cos(30*u-age*18));
+        const drop=pulse*(20*Math.exp(-(((u-.5)/(.075+age*.3))**2))-5+2.5*Math.cos(30*u-age*18));
         const y=bottom+env*Math.max(-6,Math.min(7,wave*.75+pointer+drop));
         d+=` Q${prevX.toFixed(1)} ${prevY.toFixed(1)} ${((prevX+x)/2).toFixed(1)} ${((prevY+y)/2).toFixed(1)}`;
         prevX=x;prevY=y;

@@ -125,9 +125,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     return b;
   };
   const head=expandedFrame.querySelector('header');
-  const more=iconButton('next','Expand player',()=>{peek=false;pill.removeAttribute('data-music-peek');});
+  const more=iconButton('next','Open full player',()=>{peek=false;pill.removeAttribute('data-music-peek');});
   more.id='expand-player';
-  byId('p-music').append(more);
+  head.append(more);
   const musicPreview=byId('p-music').querySelector('.track-head');
   musicPreview.addEventListener('click',event=>{
     if(!event.target.closest('button'))more.click();
@@ -146,7 +146,12 @@ window.addEventListener('DOMContentLoaded',()=>{
   info.append(art,song,artist);
   const pause=iconButton('pause','Pause',()=>transport[2].click());
   const skip=iconButton('next','Next track',()=>transport[3].click());
-  inline.append(info,pause,skip);
+  const controls=document.createElement('div');
+  controls.className='inline-controls';
+  controls.setAttribute('role','group');
+  controls.setAttribute('aria-label','Music controls');
+  controls.append(pause,skip);
+  inline.append(info,controls);
   byId('chat-form').before(inline);
   function showInline(){
     const track=window.currentTrack;
@@ -196,7 +201,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const drop=button('file','Choose or drop a file',()=>browse.click());
   drop.id='file-drop';
   drop.title='Choose or drop a PDF, Word document, text file or image';
-  drop.innerHTML=icon('file')+'<span><strong>Choose or drop a file</strong><small>PDF · Word · text · images · up to 4 MB</small></span>';
+  drop.innerHTML=icon('file')+'<span><strong>Choose or drop a file</strong><small>PDF · Word · text · images · up to 20 MB</small></span>';
   launcher.append(actions,drop,browse);
   byId('tools-tabs').after(launcher);
   // Keep the original tabs (and their keyboard navigation) available as a second row.
@@ -391,7 +396,7 @@ async function takeFile(file){
   if(window.sophiaBusy)return;
   const epoch=++fileEpoch;openFrame('ask',false);
   const mime=file.type,ext=file.name.split('.').pop().toLowerCase();
-  if(file.size>4*1024*1024)throw Error('Choose a file under 4 MB.');
+  if(file.size>20*1024*1024)throw Error('Choose a file up to 20 MB.');
   let item={name:file.name,mime};
   if(mime==='application/pdf'||ext==='pdf'){
     const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read the PDF file.'));r.readAsDataURL(file);});
