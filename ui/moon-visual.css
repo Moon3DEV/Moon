@@ -1094,3 +1094,18 @@ body[data-moonlight] #pill #p-wordle .word-tile:not([data-mark]) {color:var(--pa
 body[data-moonlight] #pill #p-wordle .word-tile[data-draft] {background:white;}
 body[data-moonlight] #pill :is(#p-notes,#p-calculator) :is(input,textarea)::placeholder {color:var(--muted);}
 body[data-moonlight] #pill #settings .settings-body :is(.settings-hint,.field-help,details p) {color:var(--muted);}
+/* Settings sets its own dark panel colours, so Moonlight has to replace them there too. */
+body[data-moonlight] #pill > #settings[open] {
+  --panel-well:var(--well);
+  --panel-item:var(--item);
+  --panel-hover:var(--hover);
+  --panel-ink:var(--ink);
+  --panel-muted:var(--muted);
+  --panel-line:var(--divider);
+}
+body[data-moonlight] #pill #settings :is(#agent-cursor-settings,#alert-settings) {background:var(--raised);}
+body[data-moonlight] #pill #settings #agent-cursor-settings summary {color:var(--ink);}
+body[data-moonlight] #pill #settings .update-panel strong {color:var(--ink);}
+body[data-moonlight] #pill #settings button:disabled {opacity:.62;}
+/* Scrollbars are tinted for Midnight in several files; one light tint replaces them all. */
+body[data-moonlight] * {scrollbar-color:#b3c1d6 transparent !important;}

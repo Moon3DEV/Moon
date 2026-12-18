@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Saving a picture with its source and license. Draft PR, offline tests pass. | Khodor-Jarkas | `feat/save-pictures` | `ui/pictures.js`, `src-tauri/src/pictures.rs`, `tests/pictures.cjs`; small edits in `ui/requests.js`, `ui/sophia.js`, `ui/moon-frames.css`, `src-tauri/src/main.rs`, `src-tauri/src/safety.rs`, `src-tauri/Cargo.toml`, `tests/run-offline.cjs` |
+| Light mode: readable Settings text, light sections and scrollbars. Draft PR, offline tests pass. | Khodor-Jarkas | `fix/light-mode-panels` | `ui/moon-visual.css` (end of the Moonlight block), `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -27,7 +27,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
 2. ~~Automatic updates inside Moon~~ Done, see **Details**.
 3. **Better speech**, French and English. Sophie answers in English for now.
-4. **Small improvements:** ~~lyrics that match~~ (done), saving a picture with its source and license, opening and closing "my station".
+4. **Small improvements:** ~~lyrics that match~~ (done), ~~saving a picture with its source and license~~ (done), opening and closing "my station".
 5. **Let the AI understand requests itself**, in small steps. Keeps Moon's purpose and every permission check. Covers shorter answers, follow-up questions, documents and screen help.
 6. **Control center:** screenshot, QR, color picker, Wi-Fi, Bluetooth, volume, command box, file drop zone.
 7. **Phone**, Android first, from anywhere: files first, then the PC screen. Needs its own plan for security before any code.
@@ -85,7 +85,7 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 ### 4. Small improvements, one pull request each
 
 - ~~Lyrics~~ Done: cleans the title, checks song and artist, has timing buttons, and stays visible while the mic is on.
-- "Download it" (`ui/pictures.js`): save a picture in a new folder, with its source and license in a text file.
+- ~~"Download it"~~ Done: Save under each picture, or "download it" in chat. Saves in `Pictures\Moon\<topic>` with a text file for the source and license.
 - "Open / close my station": saved groups of apps, sites and folders. Closing lets apps ask to save work.
 
 ### 5. Let the AI understand requests itself
@@ -171,3 +171,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Compact island clicks open chat while drag-to-move remains available (PR 15)
 - Lyrics, 20 MB files, music controls, shortcuts, liquid motion and white moon eyes (PR 16)
 - Music preview sizing, hover and Lyrics controls (PR 17)
+- Living Island V4 design (PR 18)
+- Save a picture with its source and license (PR 19)
