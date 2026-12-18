@@ -121,7 +121,7 @@ byId('done').onclick=async()=>{
   }catch(e){byId(provider.value==='groq'?'groq-state':'key-state').textContent=String(e);}
 };
 byId('preview').onclick=async()=>{const kind=byId('kind').value;const result=await native('preview',{kind});fill(await native('controls'));byId('kind').value=kind;byId('result').textContent=kind+' · '+result};
-async function consent(kind,detail){
+async function consent(kind,detail,prompt){
   policy=await native('controls');
   if(policy.level==='Lockdown'||!policy.enabled.includes(kind)){throw Error('In Settings → Permissions, choose Trusted or Guarded and enable '+kind+'.')}
   if(policy.level==='Trusted')return true;
@@ -146,6 +146,7 @@ async function consent(kind,detail){
   if(kind==='Manage windows'){byId('prompt').textContent='Change this window?';byId('detail').textContent=launchTarget;}
   if(kind==='Media'){byId('prompt').textContent='Allow this player request?';byId('detail').textContent=''+ASSISTANT_NAME+' will '+mediaIntent+' using the current Windows media session.';}
   if(detail)byId('detail').textContent=detail;
+  if(prompt)byId('prompt').textContent=prompt;
 
   if(pill.dataset.mode!=='open')return false;
   window.sophiaAlerts?.notify('approval','Needs your approval',byId('detail').textContent||'A task is waiting for your approval.',true);

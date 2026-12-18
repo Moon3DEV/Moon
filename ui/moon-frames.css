@@ -353,12 +353,27 @@
 
 #transcript .image-results > div { padding: 3px; }
 
-#transcript .image-results button:first-child {
+#transcript .image-results > div > button:first-child {
   border-radius: 11px;
   background: transparent;
 }
 
-#transcript .image-results button:first-child:hover {
+#transcript .image-results > div > button:first-child:hover {
+  background: var(--frame-fill);
+}
+
+/* Save and Source & license share one row under each picture. */
+#transcript .image-results .picture-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+#transcript .image-results .picture-save {
+  color: var(--frame-accent);
+}
+
+#transcript .image-results .picture-save:hover {
   background: var(--frame-fill);
 }
 
