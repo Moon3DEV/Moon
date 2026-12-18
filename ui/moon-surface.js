@@ -2,7 +2,15 @@
 // One renderer for the island, dialogs and detached tools. No model or native calls.
 (() => {
   const ns='http://www.w3.org/2000/svg', surfaces=new Map();
-  let frame=0,lastPaint=0,level=0,mouse={x:-1000,y:-1000},lastMouse={x:-1000,y:-1000},speed=0;
+  const appearance='sophie-light-appearance';
+  const syncAppearance=()=>document.body.toggleAttribute('data-moonlight',localStorage.getItem(appearance)==='true');
+  function setLight(enabled){
+    localStorage.setItem(appearance,String(enabled));
+    syncAppearance();
+  }
+  syncAppearance();
+  window.addEventListener('storage',e=>{if(!e.key||e.key===appearance)syncAppearance();});
+  let frame=0,lastPaint=0,fastUntil=0,level=0,mouse={x:-1000,y:-1000},lastMouse={x:-1000,y:-1000},speed=0;
   // motion.js already combines the Windows preference with Sophie's setting.
   const reduced=()=>document.body.dataset.motionLevel!=='full';
   const node=(name,attrs={})=>{const el=document.createElementNS(ns,name);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);return el;};
@@ -11,22 +19,24 @@
     const style=getComputedStyle(el);
     // A modal starts at opacity zero. Skipping it here stops the paint loop
     // when the underlying island is hidden and the pointer stays still.
-    return style.visibility!=='hidden'&&(el.localName==='dialog'||style.opacity!=='0');
+    if(style.visibility==='hidden')return false;
+    if(el.id==='pill-surface')return !el.parentElement.querySelector('dialog[open]');
+    return el.localName==='dialog'||style.opacity!=='0';
   }
   function attach(el){
     if(surfaces.has(el))return;
     el.classList.add('moon-surface');
     const svg=node('svg',{'class':'surface-wave','aria-hidden':'true','focusable':'false'}),path=node('path',{'class':'surface-fill'}),line=node('path',{'class':'surface-rim'});
     const gradient=node('linearGradient',{id:'onde-'+el.id,x2:0,y2:1});
-    for(const [offset,color] of [[0,'#141c31'],[.12,'#080d19'],[.55,'#060915'],[.86,'#0d152b'],[1,'#192b52']])
-      gradient.append(node('stop',{offset,'stop-color':color,'stop-opacity':.965}));
-    const rim=node('linearGradient',{id:'rim-'+el.id,x2:0,y2:1});
-    for(const [offset,color] of [[0,'#6e83aa'],[.65,'#374f7e'],[1,'#adcaff']])
-      rim.append(node('stop',{offset,'stop-color':color}));
-    line.style.setProperty('--flow-rim','url(#'+rim.id+')');
+    for(const [offset,color] of [[0,'var(--island-top)'],[.68,'var(--island-base)'],[1,'var(--island-base)']])
+      gradient.append(node('stop',{offset,'stop-color':color}));
+    const rim=node('linearGradient',{id:'rim-'+el.id});
+    for(const [offset,opacity] of [[0,0],[.25,.55],[.5,1],[.75,.65],[1,0]])
+      rim.append(node('stop',{offset,'stop-color':offset===.5?'#d5e9ff':'#91b8ff','stop-opacity':opacity}));
+    const shine=node('path',{fill:'none',stroke:'url(#'+rim.id+')','stroke-width':1.25});
     path.style.fill='url(#'+gradient.id+')';
-    svg.append(gradient,rim,path,line);el.prepend(svg);
-    const state={svg,path,line,x:.5,pull:0,start:performance.now()};
+    svg.append(gradient,rim,path,line,shine);el.prepend(svg);
+    const state={svg,path,line,shine,x:.5,pull:0,start:performance.now()};
     surfaces.set(el,state);
     if(el.matches('#pill-surface,#remote'))followArtwork(el,gradient.lastElementChild);
     new ResizeObserver(()=>{refresh();}).observe(el);
@@ -36,13 +46,14 @@
   function followArtwork(el,stop){
     const cover=document.querySelector('#p-music .record img,#remote .record img');
     if(!cover)return;
-    let tint='#17254a';
+    const base='var(--island-base)';
+    let tint=base;
     const apply=()=>{
       const music=el.id==='remote'||el.parentElement.matches('[data-page=music][data-mode=open],[data-mode=idle]:has(#mini-track:not(:empty))');
-      stop.setAttribute('stop-color',music&&!cover.hidden?tint:'#17254a');
+      stop.setAttribute('stop-color',music&&!cover.hidden?tint:base);
     };
     const sample=()=>{
-      tint='#17254a';
+      tint=base;
       if(cover.naturalWidth&&cover.currentSrc.startsWith('data:image/')){
         const canvas=document.createElement('canvas');
         canvas.width=canvas.height=1;
@@ -50,7 +61,7 @@
         if(ctx){
           ctx.drawImage(cover,0,0,1,1);
           const [red,green,blue]=ctx.getImageData(0,0,1,1).data;
-          tint=`rgb(${12+red*.2} ${20+green*.18} ${44+blue*.2})`;
+          tint='color-mix(in srgb, var(--island-base) 85%, rgb('+red+' '+green+' '+blue+'))';
         }
       }
       apply();
@@ -78,7 +89,7 @@
   if(progress){
     const wave=node('svg',{viewBox:'0 0 360 28',preserveAspectRatio:'none','class':'track-wave','aria-hidden':'true'});
     const fill=node('linearGradient',{id:'played'});
-    const elapsed=node('stop',{'stop-color':'#99d6ff'}),remaining=node('stop',{'stop-color':'#455a88'});
+    const elapsed=node('stop',{'stop-color':'var(--accent)'}),remaining=node('stop',{'stop-color':'var(--unplayed)'});
     fill.append(elapsed,remaining);
     wave.append(fill);
     let bars='';
@@ -96,34 +107,31 @@
     sync();
   }
   // Match the native hit region to the two lobes and their connecting neck.
-  function bridge(el,h,age=Infinity){
+  function bridge(el,h){
     if(el.id==='chatgpt-notice')return null;
     const pill=el.parentElement;
     const main=el.id==='pill-surface';
-    if(main&&(pill.dataset.mode!=='open'||pill.matches('[data-preview],[data-review],[data-music-peek]')))return null;
-    const header=main?null:el.querySelector(':scope > header');
-    if(!main&&!header?.offsetHeight)return null;
-    const cap=main?50:header.offsetTop+header.offsetHeight+5;
-    // Utility cards grow from the same drop, then close the gap into one
-    // continuous sheet. Their native hit area uses the settled outline.
-    const sheet=el.id==='settings'||main&&pill.matches('[data-page=calculator],[data-page=timer],[data-page=notes],:has(#tools-toggle[aria-expanded=true])');
-    if(sheet&&age>=.52)return null;
-    const requested=el.id==='remote'?22:el.id==='tool-shell'?28:32;
-    const base=cap+Math.min(requested,Math.max(14,(h-cap-18)*.65));
-    const handle=main?document.querySelector('#expanded > header'):null;
-    const inset=handle?Math.max(0,(el.clientWidth-handle.offsetWidth)/2-11):0;
-    return h>=base+18?{cap,base,inset,seal:sheet?Math.max(0,(age-.29)/.23):0}:null;
+    if(main&&(pill.dataset.mode!=='open'||pill.matches('[data-preview],[data-music-peek],[data-review][data-page=ask]:not([data-activity])')))return null;
+    const header=main?document.querySelector('#expanded > header'):el.querySelector(':scope > header');
+    if(!header?.offsetHeight)return null;
+    // Use the same settled geometry for painting and the Windows hit region.
+    const cap=main?53:header.offsetTop+header.offsetHeight+7;
+    const gap=el.id==='remote'?20:el.id==='tool-shell'?25:24;
+    const base=cap+Math.min(gap,Math.max(14,(h-cap-18)*.65));
+    const inset=Math.max(0,(el.clientWidth-header.offsetWidth)/2-(main?0:10));
+    return h>=base+18?{cap,base,inset}:null;
   }
   function paint(now){
     frame=0;
     if(document.hidden)return;
     const animate=!reduced();
-    if(now&&now-lastPaint<8){frame=requestAnimationFrame(paint);return;}
+    // Ease back to 30 fps at rest. Keep the higher rate while following a pointer.
+    const interval=speed>.1||level>.02||now<fastUntil?8:28;
+    if(now&&now-lastPaint<interval){frame=requestAnimationFrame(paint);return;}
     const active=[...surfaces].filter(([el])=>visible(el));
     lastPaint=now;
     const t=animate?(now||performance.now())/1000:0;
     const playing=document.getElementById('moon-face-mark')?.hasAttribute('data-music');
-    let moving=false;
     for(const [el,s] of active){
       const rect=el.getBoundingClientRect(),w=el.clientWidth,h=el.clientHeight;
       if(w<6||h<6)continue;
@@ -136,21 +144,19 @@
       const dt=Math.min(50,Math.max(1,(now||performance.now())-(s.last||0)));
       s.last=now||performance.now();
       s.x+=(target-s.x)*(1-Math.exp(-dt/52));
-      const desired=animate&&over?near*7:0;
-      s.pull+=(desired*(1+Math.min(speed,14)*.04)-s.pull)*(1-Math.exp(-dt/85));
+      const desired=animate&&over?near*5:0;
+      s.pull+=(desired*(1+Math.min(speed,14)*.018)-s.pull)*(1-Math.exp(-dt/105));
       if(s.width!==w||s.height!==h){
         s.svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
         s.width=w;s.height=h;
       }
-      const activity=level*2.5+(playing?1.6:0);
+      const activity=level*1.35+(playing ? .6 : 0);
       const age=Math.max(0,t-s.start/1000);
-      const tracking=Math.abs(s.pull-desired)>.03||desired>0&&Math.abs(target-s.x)*w>.2;
-      const live=animate&&(age<.7||activity>.02||tracking||el.parentElement.hasAttribute('data-preview')||el.id==='pill-surface');
-      moving ||= live;
+      if(animate&&age<.7)fastUntil=Math.max(fastUntil,s.start+700);
       const pulse=animate&&age<.72?Math.sin(Math.PI*age/.72):0;
       let d=`M${r} ${pad} H${w-r} Q${w-pad} ${pad} ${w-pad} ${r} V${Math.max(r,bottom-r)} Q${w-pad} ${bottom} ${w-r} ${bottom}`;
       let left=r, end=` Q${pad} ${bottom} ${pad} ${Math.max(r,bottom-r)} V${r} Q${pad} ${pad} ${r} ${pad}Z`;
-      const join=bridge(el,h,animate?age:Infinity);
+      const join=bridge(el,h);
       if(join){
         const c=w/2,{cap,base,inset}=join;
         const mid=cap/2;
@@ -161,38 +167,39 @@
         const depth=animate?1-(1-Math.min(1,age/.34))**3:1;
         bottom=base+Math.min(bottom-base,12)+(Math.max(0,bottom-base-12))*depth;
         const bounce=animate&&age<.7?Math.sin(20*age)*Math.exp(-5*age):0;
-        const seal=join.seal**2*(3-2*join.seal);
-        const waist=(8+9*bounce)*(1-seal)+(c-pad)*seal;
-        const corner=r*(1-seal)+pad*seal;
-        const shoulder=Math.min(51+8*bounce,c*.65)*(1-seal)+(c-corner)*seal;
+        const waist=13+4*bounce;
+        const corner=Math.min(mid,r);
+        const shoulder=Math.min(49+4*bounce,c*.65);
         const edge=pad+Math.max(0,c-32-pad)*(1-spread);
         const curve=Math.min(r,(bottom-base)/2,(c-edge)*.48);
         const upper=Math.min(corner,curve);
         left=edge+curve;
         const neck=Math.min(shoulder,c-edge-upper);
         d=`M${inset+r} ${pad} H${w-inset-r} Q${w-inset-pad} ${pad} ${w-inset-pad} ${mid} Q${w-inset-pad} ${cap} ${w-inset-corner} ${cap}
-          H${c+shoulder} C${c+waist} ${cap} ${c+waist} ${base} ${c+neck} ${base}
+          H${c+shoulder} C${c+waist+4} ${cap} ${c+waist} ${cap+4} ${c+waist} ${(cap+base)/2} S${c+waist+4} ${base} ${c+neck} ${base}
           H${w-edge-upper} Q${w-edge} ${base} ${w-edge} ${base+upper} V${bottom-curve} Q${w-edge} ${bottom} ${w-left} ${bottom}`;
         end=` Q${edge} ${bottom} ${edge} ${bottom-curve} V${base+upper} Q${edge} ${base} ${edge+upper} ${base}
-          H${c-neck} C${c-waist} ${base} ${c-waist} ${cap} ${c-shoulder} ${cap} H${inset+corner} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
+          H${c-neck} C${c-waist-4} ${base} ${c-waist} ${base-4} ${c-waist} ${(cap+base)/2} S${c-waist-4} ${cap} ${c-shoulder} ${cap} H${inset+corner} Q${inset+pad} ${cap} ${inset+pad} ${mid} Q${inset+pad} ${pad} ${inset+r} ${pad}Z`;
       }
       // The envelope stays inside the native rounded region at every animation phase.
       const samples=Math.max(2,Math.ceil((w-2*left)/5));
       const phase=animate?t:0;
-      let prevX=w-left,prevY=bottom;
+      let prevX=w-left,prevY=bottom,edgePath='M'+prevX+' '+bottom;
       for(let i=samples;i>=0;i--){
         const u=i/samples,x=left+(w-2*left)*u,env=Math.min(1,Math.sin(u*Math.PI)*3);
-        const wave=(4.1+activity)*Math.sin(u*12-phase*2.7)+activity*.45*Math.cos(u*21+phase);
+        const wave=animate?(.75+activity)*(Math.sin(u*13-phase*2.35)+.42*Math.cos(u*29+phase*2.9)+.2*Math.sin(u*45-phase*3)):0;
         const distance=(x-w*s.x)/Math.min(38,w*.11);
         const pointer=animate?s.pull*(1.45*Math.exp(-(distance**2)/.68)-.36*Math.exp(-(distance**2)/4)
           +.018*speed*Math.cos(5*distance)*Math.exp(-(distance**2)/8)):0;
         // A single droplet spreads across the rim, inside the native click region.
-        const drop=pulse*(20*Math.exp(-(((u-.5)/(.075+age*.3))**2))-5+2.5*Math.cos(30*u-age*18));
-        const y=bottom+env*Math.max(-6,Math.min(7,wave*.75+pointer+drop));
-        d+=` Q${prevX.toFixed(1)} ${prevY.toFixed(1)} ${((prevX+x)/2).toFixed(1)} ${((prevY+y)/2).toFixed(1)}`;
+        const drop=pulse*(6*Math.exp(-(((u-.5)/(.075+age*.3))**2))-1+.8*Math.cos(30*u-age*18));
+        const y=bottom+env*Math.max(-4,Math.min(6,wave+pointer+drop));
+        edgePath+=` Q${prevX.toFixed(1)} ${prevY.toFixed(1)} ${((prevX+x)/2).toFixed(1)} ${((prevY+y)/2).toFixed(1)}`;
         prevX=x;prevY=y;
       }
-      d+=' L'+left+' '+bottom+end;
+      edgePath+=' L'+left+' '+bottom;
+      d+=edgePath.replace(/^M/,' L')+end;
+      s.shine.setAttribute('d',edgePath);
       // Keep game boards and text inside the spreading drop during entry.
       const content=el.id==='pill-surface'?document.getElementById('pill-content'):el;
       if(content&&join&&animate&&age<.52){
@@ -218,10 +225,10 @@
       c.stroke();
     }
     speed*=.8;
-    if(moving)frame=requestAnimationFrame(paint);
+    if(animate&&active.length)frame=requestAnimationFrame(paint);
   }
   function refresh(){cancelAnimationFrame(frame);frame=0;lastPaint=0;paint(0);}
-  window.moonSurface={refresh,bridge,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
+  window.moonSurface={refresh,bridge,setLight,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
   document.addEventListener('pointermove',e=>{
     speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));
     mouse=lastMouse={x:e.clientX,y:e.clientY};

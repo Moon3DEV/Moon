@@ -39,8 +39,8 @@ function sophieFaceState(show,{now=Date.now,later=setTimeout,cancel=clearTimeout
 }
 if(typeof window!=='undefined')(() => {
   document.body.insertAdjacentHTML('afterbegin',`<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs><radialGradient id="lunar" cx=".35" cy=".24" r=".8">
-      <stop stop-color="#f6fbff"/><stop offset=".58" stop-color="#a8d1ff"/><stop offset="1" stop-color="#477ee4"/>
+    <defs><radialGradient id="lunar" cx=".31" cy=".21" r=".8">
+      <stop stop-color="#f6fbff"/><stop offset=".58" stop-color="#a5ceff"/><stop offset="1" stop-color="#5683e0"/>
     </radialGradient></defs>
     <style>
       #moon-face-mark [data-for] { display: none; }
@@ -68,9 +68,9 @@ if(typeof window!=='undefined')(() => {
     </style>
     <symbol id="moon-face-mark" viewBox="0 0 120 120" stroke="none">
       <g id="face-head">
-        <circle cx="60" cy="60" r="52" fill="url(#lunar)" stroke="#cae6ff" stroke-width="2"/>
+        <circle cx="60" cy="60" r="52" fill="url(#lunar)" stroke="#cae6ff" stroke-opacity=".38" stroke-width="1.5"/>
         <g id="gaze">
-          <g class="look"><g id="midnight-eyes" fill="#f7fbff">
+          <g class="look"><g id="midnight-eyes" fill="#102343">
             <rect class="eye" x="39" y="47" width="11" height="26" rx="6"/><rect class="eye" x="70" y="47" width="11" height="26" rx="6"/>
           </g></g>
           <path class="ink" data-for="happy" d="M35 62q9-14 18 0M67 62q9-14 18 0"/>

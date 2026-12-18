@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Adapt the Living Island V4 preview, soften waves and check music, lyrics, tools and dialog sizing. | Codex | `design/living-island-v4` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css`, `ui/living-island.css`, `ui/moon-surface.js`, `ui/moon-face.js`, `ui/moon.js`, `ui/frames.js`, `ui/buddy.css` |
+| Living Island V4, softer waves, Music and Lyrics. Edge layout checks passed at 100%, 125% and 150%. Awaiting review in PR #18. | Codex | `design/living-island-v4` | `ui/frames.js`, `ui/island.js`, `ui/moon-face.js`, `ui/moon-surface.js`, `ui/moon-visual.css`, `ui/moon.js`, `ui/music-view.js` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
