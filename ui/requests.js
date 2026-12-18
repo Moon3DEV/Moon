@@ -265,6 +265,8 @@ document.addEventListener('submit',async e=>{
     else await runSkill(skill.skill,'chat');
     return;
   }
+  const savePictureRequest=typeof pictureFromRequest==='function'?pictureFromRequest(text):null;
+  if(savePictureRequest){e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);if(savePictureRequest.error)turn('assistant',savePictureRequest.error);else await savePicture(savePictureRequest);return;}
   const routedTask=decideRequest(text,raw,command);
   originalTask=routedTask.goal;
   if(routedTask.kind==='explain'){

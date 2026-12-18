@@ -583,6 +583,16 @@ pub fn allow_game_search(confirmed:bool)->Result<(),String>{
 }
 
 
+pub fn allow_saving_picture(confirmed:bool)->Result<(),String>{
+    let g=STATE.lock().unwrap();
+    match g.as_ref().unwrap().rule("Open apps"){
+        "Blocked"=>Err("Enable Open apps in Permissions.".into()),
+        "Confirm" if !confirmed=>Err("Approve saving the picture.".into()),
+        _=>Ok(())
+    }
+}
+
+
 struct AgentLease {
     id:String, app:String, window:String, process:String, file:std::path::PathBuf,
     dry:bool, away:bool, away_mode:String, allowed_contacts:Vec<String>, max_seconds:u64, max_replies:u8, replies:u8, started:std::time::Instant, actions:u32, busy:bool,
