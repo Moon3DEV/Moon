@@ -4,8 +4,11 @@ const paths={
   timer:'M7 2h4M9 2v2M9 7v3l2 1M15 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
   notes:'M5 2h8l2 2v12H4V2h1Zm2 5h5m-5 3h5',calendar:'M2 5h14v11H2zM5 2v5m8-5v5M2 9h14',
   screen:'M2 3h14v10H2zM6 16h6m-3-3v3',mic:'M9 2.8a2.25 2.25 0 0 1 2.25 2.25V8.5a2.25 2.25 0 1 1-4.5 0V5.05A2.25 2.25 0 0 1 9 2.8ZM4.4 8.3a4.6 4.6 0 0 0 9.2 0M9 13v2.3m-2.25 0h4.5',
-  back:'m10 4-5 5 5 5M5 9h11',collapse:'m5 10 4-4 4 4',send:'M3 3l12 6-12 6 2-6zM5 9h9',
-  settings:'M4.5 3.5v4m0 3v4M9 3.5v7m0 3v1M13.5 3.5v2m0 3v6M3 7.5h3v3H3zM7.5 10.5h3v3h-3zM12 5.5h3v3h-3z',
+  back:'m10 4-5 5 5 5M5 9h11',collapse:'m4.5 11 4.5-4.5 4.5 4.5',expand:'m4.5 7 4.5 4.5L13.5 7',send:'M9 15V3m-5 5 5-5 5 5',
+  grid:'M2 3q0-1 1-1h4v5H2ZM11 2h4q1 0 1 1v4h-5ZM2 11h5v5H3q-1 0-1-1ZM11 11h5v4q0 1-1 1h-4Z',
+  settings:'M2 4h3m4 0h7M2 9h8m4 0h2M2 14h2m4 0h8M9 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm5 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm-6 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  skip:'M3 3v12l9-6ZM14 3h1.7v12H14Z',
+  detach:'M10 2h6v6M16 2 8 10M6 4H4q-2 0-2 2v8q0 2 2 2h8q2 0 2-2v-2',
   moon:'M14.8 10.7A6.6 6.6 0 0 1 7.3 3a6.3 6.3 0 1 0 7.5 7.7Z',next:'m7 4 5 5-5 5',prev:'m11 4-5 5 5 5',pause:'M6 3v12m6-12v12',play:'m5 3 9 6-9 6Z'
 };
 function icon(key){return '<svg aria-hidden="true" viewBox="0 0 18 18"><path d="'+paths[key]+'"/></svg>';}
@@ -32,20 +35,19 @@ for(const [button,key,title] of [[back,'ask',localStorage.getItem('assistant-dis
   button.setAttribute('aria-label',title);
 }
 const musicLink=iconButton('music','Music',()=>openMusic());
-const timerLink=iconButton('timer','Timer',()=>openFrame('timer'));
 musicLink.id='quick-music';
-timerLink.id='quick-timer';
-toolsToggle.textContent='•••';
-toolsToggle.setAttribute('aria-label','More tools');
-ondeNav.append(back,musicLink,gamesLink,timerLink,safetyButton);
+toolsToggle.innerHTML=icon('grid');
+toolsToggle.setAttribute('aria-label','Quick access');
 toolsToggle.before(ondeNav);
+ondeNav.append(back,musicLink,gamesLink,toolsToggle,safetyButton);
 ondeNav.id='quick-links';
 ondeNav.setAttribute('role','group');
 ondeNav.setAttribute('aria-label','Shortcuts');
 toolsToggle.setAttribute('aria-controls','tools-tabs');
 ondeNav.addEventListener('click',event=>{
-  if(event.target.closest('button')&&toolsToggle.getAttribute('aria-expanded')==='true')toolsToggle.click();
-});
+  if(pill.dataset.preview==='ready')mode('open');
+  if(event.target.closest('button')===safetyButton)toolsToggle.setAttribute('aria-expanded','false');
+},true);
 const micButton=byId('mic');
 micButton.removeAttribute('aria-disabled');micButton.title='Start hands-free conversation';micButton.setAttribute('aria-label',micButton.title);
 
@@ -59,13 +61,17 @@ function clearMusicPeek(){
   pill.removeAttribute('data-music-peek');
 }
 function openMusic(){clearMusicPeek();openFrame('music');}
+function canPreviewMusic(){
+  return window.currentTrack?.playing&&!listening&&!question.value&&!fileAttachment&&!screenImage&&
+    !window.sophiaBusy&&!pill.matches('[data-activity],[data-watching],[data-working]');
+}
 function showMidnight(voice) {
   if (window.sophiaBusy || pill.matches('[data-activity], [data-working], [data-watching]') ||
       question.value || fileAttachment || screenImage || document.querySelector('dialog[open]')) return false;
   openFrame('ask',false);
   pill.dataset.preview = voice ? 'voice' : 'ready';
-  expandedFrame.inert = true;
-  byId('midnight-preview').inert = false;
+  expandedFrame.inert = voice;
+  byId('midnight-preview').inert = !voice;
   byId('preview-title').textContent = voice ? 'Listening…' : 'Ready';
   byId('preview-main').removeAttribute('title');
   byId('preview-main').setAttribute('aria-label', 'Open ' + assistantName());
@@ -74,8 +80,14 @@ function showMidnight(voice) {
 }
 // An incoming task takes precedence over the decorative preview and exposes Stop.
 new MutationObserver(() => {
-  if (pill.hasAttribute('data-preview') && pill.matches('[data-activity], [data-working], [data-watching]')) {
-    peek = false;
+  if (pill.matches('[data-activity],[data-watching]')) {
+    if(pill.matches('[data-preview],[data-music-peek]')){
+      clearMusicPeek();
+      openFrame('ask',false);
+    }
+    if(toolsToggle.getAttribute('aria-expanded')==='true')toolsToggle.click();
+  } else if (pill.matches('[data-preview][data-working]')) {
+    peek=false;
     mode('open');
   }
 }).observe(pill,{attributes:true,attributeFilter:['data-activity','data-working','data-watching']});
@@ -93,24 +105,25 @@ pill.addEventListener('pointerenter',e=>{
   hoverTimer=setTimeout(()=>{
     if(pull || pill.dataset.mode!=='idle' || !byId('compact').matches(':hover'))return;
     peek=true;
-    if(window.currentTrack?.playing&&!listening&&!question.value&&!window.sophiaBusy&&!pill.hasAttribute('data-activity')){
+    if(canPreviewMusic()){
       openFrame('music',false);
       pill.setAttribute('data-music-peek','');
       return;
     }
     if((listening&&!microphoneReady)||!showMidnight(microphoneReady))openFrame('ask',false);
-  },220);
+  },340);
 });
 byId('compact').addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
-pill.addEventListener('pointerdown',()=>{
+pill.addEventListener('pointerdown',event=>{
+  if(pill.hasAttribute('data-music-peek')&&event.target.closest('.transport'))return;
   const wasCollapsed=pill.dataset.mode==='idle';
   peek=false;clearTimeout(hoverTimer);clearTimeout(leaveTimer);
   if(wasCollapsed)pill.removeAttribute('data-music-peek');
 });
 pill.addEventListener('pointerleave',()=>{
   if(peek)leaveTimer=setTimeout(()=>{
-    if(peek&&!dialog.open&&!question.value&&!window.sophiaBusy){clearMusicPeek();mode('idle');}
-  },350);
+    if(peek&&!document.querySelector('dialog[open]')&&!question.value&&!window.sophiaBusy){clearMusicPeek();mode('idle');}
+  },460);
 });
 
 const syncLevel=segmented(byId('level'));segmented(musicSetting);const syncProvider=segmented(provider);provider.addEventListener('restored',syncProvider);
@@ -135,33 +148,49 @@ window.addEventListener('DOMContentLoaded',()=>{
     return b;
   };
   const head=expandedFrame.querySelector('header');
-  const more=iconButton('next','Open full player',clearMusicPeek);
+  window.moonPersonality.introduction='Hey, I’m '+assistantName()+'. What can I help you with?';
+  if(!listening)byId('personality').textContent=window.moonPersonality.introduction;
+  const more=iconButton('expand','Open full player',openMusic);
   more.id='expand-player';
   head.append(more);
   const musicPreview=byId('p-music').querySelector('.track-head');
   musicPreview.addEventListener('click',event=>{
-    if(!event.target.closest('button'))more.click();
+    if(pill.hasAttribute('data-music-peek')&&!event.target.closest('button'))more.click();
+  });
+  const detach=iconButton('detach','Open in a separate window',async()=>{
+    if(window.sophiaBusy||detach.disabled)return;
+    const frame=selected;
+    detach.disabled=true;
+    try{await moveResult(frame+'|current',jobId);}
+    catch(error){statusText(String(error.message||error));}
+    finally{detach.disabled=false;}
+  });
+  detach.id='detach-frame';
+  head.querySelector('.window-actions').before(detach);
+  question.addEventListener('focus',()=>{
+    if(toolsToggle.getAttribute('aria-expanded')==='true')toolsToggle.click();
   });
   const inline=document.createElement('div');
   inline.id='inline-track';inline.hidden=true;
   const info=document.createElement('button');
   info.type='button';info.setAttribute('aria-label','Open music player');
-  info.onclick=()=>openFrame('music',false);
+  info.onclick=openMusic;
   const art=new Image();art.alt='';
   const song=document.createElement('strong'),artist=document.createElement('small');
   info.append(art,song,artist);
   const pause=iconButton('pause','Pause',()=>transport[2].click());
-  const skip=iconButton('next','Next track',()=>transport[3].click());
+  const skip=iconButton('skip','Next track',()=>transport[3].click());
+  const playerLink=iconButton('detach','Open full player',openMusic);
   const controls=document.createElement('div');
   controls.className='inline-controls';
   controls.setAttribute('role','group');
   controls.setAttribute('aria-label','Music controls');
-  controls.append(pause,skip);
+  controls.append(pause,skip,playerLink);
   inline.append(info,controls);
   byId('chat-form').before(inline);
   function showInline(){
     const track=window.currentTrack;
-    inline.hidden=!track?.playing||!track.title||!pill.hasAttribute('data-conversation')||
+    inline.hidden=!track?.playing||!track.title||listening||
       !byId('screen-preview').hidden||pill.matches('[data-activity],[data-working]');
     if(inline.hidden)return;
     pause.disabled=transport[2].disabled;skip.disabled=transport[3].disabled;
@@ -169,7 +198,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     art.hidden=!track.cover?.startsWith('data:image/jpeg;base64,');
     if(!art.hidden&&art.src!==track.cover)art.src=track.cover;
   }
-  new MutationObserver(showInline).observe(pill,{attributes:true,attributeFilter:['data-conversation','data-activity','data-working']});
+  new MutationObserver(showInline).observe(pill,{attributes:true,attributeFilter:['data-listening','data-activity','data-working']});
   new MutationObserver(showInline).observe(musicPreview,{childList:true,subtree:true,attributes:true,attributeFilter:['src','hidden']});
   new MutationObserver(showInline).observe(byId('moon-face-mark'),{attributes:true,attributeFilter:['data-music']});
   new MutationObserver(showInline).observe(byId('p-music').querySelector('.transport'),{attributes:true,subtree:true,attributeFilter:['disabled']});
@@ -177,13 +206,15 @@ window.addEventListener('DOMContentLoaded',()=>{
   label.id='sheet-name';
   head.querySelector('.little-moon')?.after(label);
   const title=()=>{
-    label.textContent=toolsToggle.getAttribute('aria-expanded')==='true'?'Tools':
-      selected==='ask'&&!byId('screen-preview').hidden?'Screen help':
-      ({music:'Now playing',wordle:'Wordle',notes:'Notes',chess:'Chess',calculator:'Calculator',timer:'Timer'})[selected]||'';
+    label.textContent=({
+      music:window.currentTrack?.title?(window.currentTrack.playing?'Now playing':'Paused'):'Music',
+      wordle:'Wordle',notes:'Notes',chess:'Chess',calculator:'Calculator',timer:'Focus timer'
+    })[selected]||'';
   };
   const observeTitle=new MutationObserver(title);
   new MutationObserver(()=>{title();showInline();}).observe(byId('screen-preview'),{attributes:true,attributeFilter:['hidden']});
-  observeTitle.observe(toolsToggle,{attributes:true,attributeFilter:['aria-expanded']});
+  observeTitle.observe(transport[2],{attributes:true,attributeFilter:['aria-label']});
+  observeTitle.observe(musicPreview,{childList:true,subtree:true});
   observeTitle.observe(pill,{attributes:true,attributeFilter:['data-page']});
   title();
 
@@ -204,19 +235,38 @@ window.addEventListener('DOMContentLoaded',()=>{
     const file=browse.files[0];browse.value='';
     if(file)takeFile(file).catch(err=>statusText(err.message));
   };
-  const drop=button('file','Choose or drop a file',()=>browse.click());
+  const drop=button('file','Add file',()=>browse.click());
   drop.id='file-drop';
-  drop.title='Choose or drop a PDF, Word document, text file or image';
-  drop.innerHTML=icon('file')+'<span><strong>Choose or drop a file</strong><small>PDF · Word · text · images · up to 20 MB</small></span>';
-  launcher.append(actions,drop,browse);
+  drop.title='Choose or drop a PDF, Word document, text file or image, up to 20 MB';
+  const timerLabel=actions.children[2].lastChild;
+  const syncCountdown=()=>{timerLabel.textContent=timerShortcut.hidden?'Timer':timerShortcut.textContent;};
+  new MutationObserver(syncCountdown).observe(timerShortcut,{childList:true,attributes:true,attributeFilter:['hidden']});
+  syncCountdown();
+  const heading=document.createElement('strong');
+  heading.textContent='Quick access';
+  const preferences=iconButton('settings','Settings',()=>safetyButton.click());
+  heading.append(preferences);
+  launcher.append(heading,actions,browse);
   byId('tools-tabs').after(launcher);
-  // Keep the original tabs (and their keyboard navigation) available as a second row.
-  const moreTools=document.createElement('details');
+
+  const shortcuts=document.createElement('div');
+  shortcuts.id='quick-actions';
+  const gamesButton=button('grid','Games',()=>gamesLink.click());
+  gamesButton.firstElementChild.replaceWith(gamesLink.firstElementChild.cloneNode(true));
+  const moreTools=document.createElement('button');
   moreTools.id='other-tools';
-  moreTools.innerHTML='<summary>All shortcuts</summary>';
-  launcher.append(moreTools);
-  moreTools.append(byId('tools-tabs'));
-  toolsToggle.setAttribute('aria-controls',launcher.id);
+  moreTools.type='button';
+  moreTools.textContent='All tools';
+  moreTools.setAttribute('aria-controls','tools-tabs');
+  moreTools.setAttribute('aria-expanded','false');
+  moreTools.onclick=()=>moreTools.setAttribute('aria-expanded',String(moreTools.getAttribute('aria-expanded')!=='true'));
+  launcher.append(byId('tools-tabs'));
+  shortcuts.append(drop,gamesButton,moreTools);
+  inline.after(shortcuts);
+  toolsToggle.setAttribute('aria-controls','tool-launcher quick-actions');
+  micButton.addEventListener('click',()=>{
+    if(toolsToggle.getAttribute('aria-expanded')==='true')toolsToggle.click();
+  },true);
   const games=byId('games-menu');
   const minimize=document.createElement('label');
   minimize.id='game-compact';
@@ -268,6 +318,42 @@ window.addEventListener('DOMContentLoaded',()=>{
   const close=iconButton('collapse','Close settings',()=>byId('done').click());
   close.id='settings-dismiss';settingsHead.append(close);
   settingsHead.after(home);
+
+  // Modals live in the top layer. Route their shortcuts through the same buttons
+  // after closing the current dialog, including the normal settings save path.
+  function addShortcuts(box,current,exit){
+    const nav=document.createElement('div');
+    nav.className='onde-nav';
+    nav.setAttribute('role','group');
+    nav.setAttribute('aria-label','Shortcuts');
+    for(const source of ondeNav.children){
+      const target=document.createElement('button');
+      target.type='button';
+      target.title=source.getAttribute('aria-label');
+      target.setAttribute('aria-label',target.title);
+      target.innerHTML=source.innerHTML;
+      if(source===current)target.setAttribute('aria-current','page');
+      target.onclick=async()=>{
+        if(source===current||box.hasAttribute('data-departing')||nav.inert)return;
+        nav.inert=true;
+        const forward=()=>{
+          nav.inert=false;
+          if(pill.dataset.mode==='open'&&!document.querySelector('dialog[open]'))source.click();
+        };
+        box.addEventListener('close',forward,{once:true});
+        if(!await exit()){
+          box.removeEventListener('close',forward);
+          nav.inert=false;
+        }
+      };
+      nav.append(target);
+    }
+    box.querySelector('header .little-moon').after(nav);
+  }
+  addShortcuts(byId('games-dialog'),gamesLink,()=>{byId('games-close').click();return true;});
+  addShortcuts(dialog,safetyButton,()=>byId('done').onclick());
+  byId('games-close').innerHTML=icon('collapse');
+  byId('games-dialog').querySelector('[aria-current]').autofocus=true;
   function showHome(){
     dialog.dataset.view='home';up.hidden=true;
     byId('settings-title').textContent='Settings';
@@ -275,7 +361,7 @@ window.addEventListener('DOMContentLoaded',()=>{
       const select=byId(field.dataset.value);
       field.textContent=select?.selectedOptions?.[0]?.textContent||'';
     }
-    if(dialog.open)home.querySelector('button').focus({preventScroll:true});
+    if(dialog.open)settingsHead.querySelector('[aria-current]')?.focus({preventScroll:true});
   }
   function section(id,name,focus){
     dialog.dataset.view=id;
@@ -303,9 +389,14 @@ window.addEventListener('DOMContentLoaded',()=>{
     row.append(current);row.insertAdjacentHTML('beforeend',icon('next'));
     home.append(row);
   }
+  const light=document.createElement('label');
+  paths.sun='M9 1v2m0 12v2M1 9h2m12 0h2M3.3 3.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4M13 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z';
+  light.innerHTML=icon('sun')+'Light appearance<input type="checkbox">';
+  light.lastChild.onchange=()=>window.moonSurface.setLight(light.lastChild.checked);
+  home.prepend(light);
   const reduce=document.createElement('label');
-  reduce.innerHTML=icon('collapse')+'Reduce motion<input type="checkbox" aria-label="Reduce motion">';
-  home.children[4].before(reduce);
+  reduce.innerHTML=icon('spark')+'Reduce motion<input type="checkbox" aria-label="Reduce motion">';
+  light.after(reduce);
   const preference=byId('sophia-motion-level');
   reduce.lastChild.onchange=()=>{
     preference.value=reduce.lastChild.checked?'reduced':'full';
@@ -313,6 +404,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   };
   preference.addEventListener('change',()=>preference.nextElementSibling.querySelector('summary').textContent=preference.selectedOptions[0].textContent);
   const resetSettings=()=>{
+    light.lastChild.checked=document.body.hasAttribute('data-moonlight');
     reduce.lastChild.checked=preference.value!=='full';
     showHome();
   };

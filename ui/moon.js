@@ -135,7 +135,9 @@ function followAnimation() {
 
 const toolsToggle = byId('tools-toggle');
 toolsToggle.onclick = () => {
-  toolsToggle.setAttribute('aria-expanded', String(toolsToggle.getAttribute('aria-expanded') !== 'true'));
+  const opening=toolsToggle.getAttribute('aria-expanded')!=='true';
+  if(opening){mode('open');selectTab('ask');}
+  toolsToggle.setAttribute('aria-expanded',String(opening));
   measureFrame();
   followAnimation();
 };
@@ -187,7 +189,12 @@ for (const tab of tabs) {
   tab.addEventListener('keydown', e => moveTabFocus(e,tab));
 }
 const openCompanion = () => openFrame('ask');
-byId('compact').onclick = e => { const control=e.target.closest('button,input,textarea,select,[role=button]');if(control&&control!==e.currentTarget)return;openFrame('ask'); };
+byId('compact').onclick = e => {
+  const control=e.target.closest('button,input,textarea,select,[role=button]');
+  if(control&&control!==e.currentTarget)return;
+  if(canPreviewMusic())openMusic();
+  else openFrame('ask');
+};
 let lastToastKind='info';
 byId('toast-open').onclick = () => openFrame(lastToastKind==='reminder'?'ask':lastToastKind==='download'?'ask':'timer');
 byId('toast-snooze').onclick=()=>window.sophiaAlerts?.snooze(3600000);
@@ -213,7 +220,7 @@ document.addEventListener('pointerdown', e => { if (!pill.contains(e.target)) ou
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); mode('idle', true); }
   if (e.key === 'Enter' && [document.body, byId('compact')].includes(e.target) && pill.dataset.mode === 'idle') {
-    e.preventDefault(); openFrame('ask');
+    e.preventDefault(); byId('compact').click();
   }
 });
 function toast(title, detail, kind='info') {
@@ -347,12 +354,11 @@ new MutationObserver(records => {
 let pull=null;
 function dragHeader(e){
   if(e.button!==0 || e.target.closest('button,input,textarea,select'))return;
-  if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,.little-moon'))return;
+  if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,#sheet-name,.little-moon'))return;
   e.preventDefault();native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
 for (const handle of [byId('compact'), byId('preview-main')]) {
-  handle.title='Click to write · drag to move';
   let dragStart=null,suppressClick=false;
   handle.addEventListener('pointerdown',e=>{
     const control=e.target.closest('button,input,textarea,select,[role=button]');
