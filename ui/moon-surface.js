@@ -107,6 +107,14 @@
     sync();
   }
   // Match the native hit region to the two lobes and their connecting neck.
+  // An upright island (docked on the left or right) is drawn as the level shape turned sideways.
+  // turned() says which way: null, "left" (the handle on the left) or "right".
+  function turned(el){
+    if(el.id!=="pill-surface"||!document.body.hasAttribute("data-island-side"))return null;
+    if(getComputedStyle(el.parentElement).getPropertyValue("--upright").trim()!=="1")return null;
+    return document.body.dataset.dock==="right"?"right":"left";
+  }
+  // h is the height of the shape as drawn: the width on screen when turned.
   function bridge(el,h){
     if(el.id==='chatgpt-notice')return null;
     const pill=el.parentElement;
@@ -118,7 +126,8 @@
     const cap=main?53:header.offsetTop+header.offsetHeight+7;
     const gap=el.id==='remote'?20:el.id==='tool-shell'?25:24;
     const base=cap+Math.min(gap,Math.max(14,(h-cap-18)*.65));
-    const inset=Math.max(0,(el.clientWidth-header.offsetWidth)/2-(main?0:10));
+    const side=main&&turned(el);
+    const inset=Math.max(0,((side?el.clientHeight:el.clientWidth)-(side?header.offsetHeight:header.offsetWidth))/2-(main?0:10));
     return h>=base+18?{cap,base,inset}:null;
   }
   function paint(now){
@@ -133,24 +142,31 @@
     const t=animate?(now||performance.now())/1000:0;
     const playing=document.getElementById('moon-face-mark')?.hasAttribute('data-music');
     for(const [el,s] of active){
-      const rect=el.getBoundingClientRect(),w=el.clientWidth,h=el.clientHeight;
+      const box=el.getBoundingClientRect(),side=turned(el);
+      // Drawn as if level: w across the handle, h away from it. The pointer is moved into the same frame.
+      const w=side?el.clientHeight:el.clientWidth,h=side?el.clientWidth:el.clientHeight;
+      const rect=side?{left:0,top:0,right:w,bottom:h}:box;
+      const pointer=side?{x:mouse.y-box.top,y:side==="left"?mouse.x-box.left:box.right-mouse.x}:mouse;
       if(w<6||h<6)continue;
       const radius=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||22,w/2,h/2)-1;
       const r=Math.max(2,radius),pad=1.5;
       let bottom=h-9;
       // A mirrored island (panels opening upwards) has its rim at the top of the screen box.
-      const my=el.closest("#pill")&&document.body.hasAttribute("data-island-up")?rect.top+rect.bottom-mouse.y:mouse.y;
+      const my=!side&&el.closest("#pill")&&document.body.hasAttribute("data-island-up")?rect.top+rect.bottom-pointer.y:pointer.y;
       const near=Math.max(0,1-Math.abs(my-(rect.bottom-8))/Math.min(135,h+30));
-      const over=mouse.x>=rect.left&&mouse.x<=rect.right&&my>=rect.top-10&&my<=rect.bottom+12;
-      const target=over?Math.max(.05,Math.min(.95,(mouse.x-rect.left)/w)):.5;
+      const over=pointer.x>=rect.left&&pointer.x<=rect.right&&my>=rect.top-10&&my<=rect.bottom+12;
+      const target=over?Math.max(.05,Math.min(.95,(pointer.x-rect.left)/w)):.5;
       const dt=Math.min(50,Math.max(1,(now||performance.now())-(s.last||0)));
       s.last=now||performance.now();
       s.x+=(target-s.x)*(1-Math.exp(-dt/52));
       const desired=animate&&over?near*5:0;
       s.pull+=(desired*(1+Math.min(speed,14)*.018)-s.pull)*(1-Math.exp(-dt/105));
-      if(s.width!==w||s.height!==h){
-        s.svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
-        s.width=w;s.height=h;
+      if(s.width!==w||s.height!==h||s.side!==side){
+        s.svg.setAttribute('viewBox',side?`0 0 ${h} ${w}`:`0 0 ${w} ${h}`);
+        // Turned: the level drawing's top (the handle) goes to the docked side.
+        const turn=side==="left"?"matrix(0 1 1 0 0 0)":side==="right"?`matrix(0 1 -1 0 ${h} 0)`:"";
+        for(const p of [s.path,s.line,s.shine])turn?p.setAttribute("transform",turn):p.removeAttribute("transform");
+        s.width=w;s.height=h;s.side=side;
       }
       const activity=level*1.35+(playing ? .6 : 0);
       const age=Math.max(0,t-s.start/1000);
@@ -204,7 +220,7 @@
       s.shine.setAttribute('d',edgePath);
       // Keep game boards and text inside the spreading drop during entry.
       const content=el.id==='pill-surface'?document.getElementById('pill-content'):el;
-      if(content&&join&&animate&&age<.52){
+      if(content&&join&&animate&&age<.52&&!side){
         content.style.clipPath='path("'+d.replace(/\s+/g,' ')+'")';
         s.clipped=true;
       }else if(content&&s.clipped){
@@ -230,7 +246,7 @@
     if(animate&&active.length)frame=requestAnimationFrame(paint);
   }
   function refresh(){cancelAnimationFrame(frame);frame=0;lastPaint=0;paint(0);}
-  window.moonSurface={refresh,bridge,setLight,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
+  window.moonSurface={refresh,bridge,turned,setLight,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
   document.addEventListener('pointermove',e=>{
     speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));
     mouse=lastMouse={x:e.clientX,y:e.clientY};

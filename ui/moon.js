@@ -18,34 +18,64 @@ const timerShortcut = byId('timer-shortcut');
 timerShortcut.onclick = () => openFrame('timer');
 byId('music-shortcut').onclick = () => openFrame('music');
 let appliedRegions = [];
-// Near the bottom of a display the whole island is mirrored, so its panels open upwards.
-// Moon decides this in Rust after a move (keep_on_screen) and calls moonIslandUp.
+// Where the island is docked on its display: an edge or a corner. Rust decides when a move ends
+// (dock_island) and calls moonIslandDock; the island is then laid out against that side of the window.
+// Docked at the bottom the whole island is mirrored, so its panels open upwards; on the left or right
+// it stands upright (vertical). The window itself always stays on the display.
+const DOCKS = ['top','bottom','left','right','top-left','top-right','bottom-left','bottom-right'];
+const islandDock = () => document.body.dataset.dock || 'top';
 const islandUp = () => document.body.hasAttribute('data-island-up');
-window.moonIslandUp = up => {
-  if (islandUp() === !!up) return;
-  document.body.toggleAttribute('data-island-up', !!up);
-  localStorage.setItem('island-up', String(!!up));
-  mirrorDialogs();
+const islandSide = () => document.body.hasAttribute('data-island-side');
+function applyDock(dock, along) {
+  if (!DOCKS.includes(dock)) dock = 'top';
+  const side = dock === 'left' || dock === 'right';
+  document.body.dataset.dock = dock;
+  document.body.toggleAttribute('data-island-up', dock.startsWith('bottom'));
+  document.body.toggleAttribute('data-island-side', side);
+  // Corners use the far end of their edge; the island stops at the window's side.
+  const at = dock.endsWith('-left') ? 0 : dock.endsWith('-right') ? 100000 : along;
+  if (Number.isFinite(at)) pill.style.setProperty(side ? '--dock-y' : '--dock-x', at + 'px');
+  pill.style.removeProperty(side ? '--dock-x' : '--dock-y');
+}
+window.moonIslandDock = (dock, along) => {
+  applyDock(dock, along);
+  localStorage.setItem('island-dock', islandDock());
+  if (Number.isFinite(along)) localStorage.setItem('island-along', String(along));
+  placeDialogs();
   lastShape = '';
   followAnimation();
 };
-document.body.toggleAttribute('data-island-up', localStorage.getItem('island-up') === 'true');
-// Open dialogs are in the top layer, so mirror each one around the window's middle line instead.
-// Mirroring also reverses the order of the blocks under the dialog's header. Each block is moved
-// back so they read in their usual order, whatever layout (grid, flex or blocks) the dialog uses.
-const dialogBlocks = new ResizeObserver(() => mirrorDialogs());
-function mirrorDialogs() {
+applyDock(localStorage.getItem('island-dock') || 'top', Number(localStorage.getItem('island-along')) || innerWidth / 2);
+// Open dialogs are in the top layer, outside the island, so each is placed to match the dock here.
+// Across: centred on the island, stopping at the window's sides. On the left or right they keep
+// their usual layout and sit beside the edge, level with the island.
+// At the bottom each is mirrored around the window's middle line. Mirroring also reverses the order
+// of the blocks under the dialog's header, so each block is moved back into its usual order,
+// whatever layout (grid, flex or blocks) the dialog uses.
+const dialogBlocks = new ResizeObserver(() => placeDialogs());
+function placeDialogs() {
+  const dock = islandDock(), side = islandSide();
+  const x = parseFloat(pill.style.getPropertyValue('--dock-x')), y = parseFloat(pill.style.getPropertyValue('--dock-y'));
   for (const box of pill.querySelectorAll(':scope > dialog')) {
-    const up = islandUp() && box.open;
     const blocks = [...box.children].filter(el => el.localName !== 'svg' && el.localName !== 'header');
-    if (up && !box.dataset.mirrorWatched) {
-      box.dataset.mirrorWatched = '';
-      for (const el of blocks) dialogBlocks.observe(el);
+    if (!box.open) {
+      for (const name of ['margin-left', 'top', 'transform-origin']) box.style.removeProperty(name);
+      for (const el of blocks) el.style.removeProperty('translate');
+      continue;
     }
-    if (!up) {
+    const width = box.offsetWidth, height = box.offsetHeight;
+    const centre = dock.endsWith('left') ? 0 : dock.endsWith('right') ? innerWidth : Number.isFinite(x) ? x : innerWidth / 2;
+    box.style.marginLeft = Math.round(Math.max(5, Math.min(innerWidth - width - 5, centre - width / 2))) + 'px';
+    if (side && Number.isFinite(y)) box.style.top = Math.round(Math.max(5, Math.min(innerHeight - height - 5, y - height / 2))) + 'px';
+    else box.style.removeProperty('top');
+    if (!islandUp()) {
       box.style.removeProperty('transform-origin');
       for (const el of blocks) el.style.removeProperty('translate');
       continue;
+    }
+    if (!box.dataset.mirrorWatched) {
+      box.dataset.mirrorWatched = '';
+      for (const el of blocks) dialogBlocks.observe(el);
     }
     box.style.transformOrigin = '50% ' + (innerHeight / 2 - box.offsetTop) + 'px';
     const shown = blocks.filter(el => el.offsetParent === box && el.offsetHeight);
@@ -58,19 +88,38 @@ function mirrorDialogs() {
     }
   }
 }
-// The island's top and bottom in this page, sent so Rust can keep it where it is on screen.
-function islandPlace() {
+// The island's box in this page (left, top, right, bottom), sent so Rust can dock it where it was let go.
+function islandBox() {
   const open = pill.dataset.mode === 'open' && expandedFrame.querySelector('header')?.offsetHeight;
   const box = (open ? expandedFrame.querySelector('header') : pillSurface).getBoundingClientRect();
-  return {island: [box.top, box.bottom], up: islandUp()};
+  return [box.left, box.top, box.right, box.bottom];
 }
 function moveIsland(horizontal) {
-  return native('move_window', {horizontal, ...islandPlace()}).catch(console.error);
+  return native('move_window', {horizontal, island: islandBox()}).then(dock => { if (dock) squish(); }).catch(console.error);
 }
 function settleIsland() {
   if (!native) return Promise.resolve();
-  const {island: [top, bottom], up} = islandPlace();
-  return native('settle_island', {top, bottom, up}).catch(console.error);
+  return native('settle_island', {island: islandBox(), dock: islandDock()}).catch(console.error);
+}
+// A short squash against the edge it docked to, then a spring back. The face follows a moment later
+// with a little more give. The island only ever shrinks, so it stays inside its click region;
+// the face has room to stretch inside it. Reduced motion halves it, and Off skips it.
+function squish() {
+  const level = document.body.dataset.motionLevel;
+  if (level === 'off' || !pill.animate) return;
+  const amount = level === 'reduced' ? .5 : 1, dock = islandDock(), side = islandSide(), corner = dock.includes('-');
+  const ease = (across, down) => (1 - (1 - across) * amount).toFixed(3) + ' ' + (1 - (1 - down) * amount).toFixed(3);
+  // Steps as [across, down] on screen; a vertical island squashes sideways instead.
+  const steps = (squash, stretch, settle) => [[1, 1], squash, stretch, settle, [1, 1]]
+    .map(([a, b]) => ({scale: side ? ease(b, a) : corner ? ease(Math.min(a, b), Math.min(a, b)) : ease(a, b)}));
+  // The mirrored island's own top is the screen's bottom, so its origin stays at the top.
+  pill.style.transformOrigin = side ? (dock === 'left' ? 'left center' : 'right center')
+    : (corner ? (dock.endsWith('left') ? 'left' : 'right') : 'center') + ' top';
+  const timing = {duration: 520, easing: 'cubic-bezier(.3,.7,.4,1)'};
+  pill.animate(steps([.97, .8], [1, 1], [1, .96]), timing).finished.then(() => pill.style.removeProperty('transform-origin'), () => {});
+  for (const face of pill.querySelectorAll('#compact > .moon-mark, #expanded > header .little-moon')) {
+    if (face.getClientRects().length) face.animate(steps([1.3, .62], [.84, 1.2], [1.08, .94]), {...timing, duration: 620, delay: 60});
+  }
 }
 
 function drawGeometry() {
@@ -125,7 +174,7 @@ function onDisplayScale() {
   applyDevicePixel();
   lastShape = '';
   measureFrame();
-  mirrorDialogs();
+  placeDialogs();
   followAnimation();
   settleIsland();
 }
@@ -156,14 +205,21 @@ async function syncShape() {
     const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
     // The ChatGPT account notice is a standalone modal, not a dropdown from
     // the island. Keep its native click region aligned with the painted panel.
-    const bridge=element.id==='chatgpt-notice'?null:window.moonSurface?.bridge(element,height);
+    // An upright island is drawn as the level shape turned sideways (moon-surface.js).
+    const side=element===pillSurface?window.moonSurface?.turned?.(element):null;
+    const across=side?height:width,away=side?width:height;
+    const bridge=element.id==='chatgpt-notice'?null:window.moonSurface?.bridge(element,away);
     if (bridge) {
+      // Worked out as if level, from the handle: u across it, v away from it.
       // Leave antialiasing room on both sides of the SVG rim.
-      const center=(left+right)/2,cap=top+bridge.cap,base=top+bridge.base;
-      const parts=[[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-62,cap-2,center+62,base+3,3],
-        [left,base-2,right,bottom,Math.min(14,(bottom-base)/2)]];
-      // A mirrored island has its handle at the bottom: mirror the click regions too.
-      return islandUp() ? parts.map(([l,t,r,b,radius])=>[l,top+bottom-b,r,top+bottom-t,radius]) : parts;
+      const {cap,base,inset}=bridge,middle=across/2;
+      const parts=[[inset,0,across-inset,cap+3,14],[middle-62,cap-2,middle+62,base+3,3],
+        [0,base-2,across,away,Math.min(14,(away-base)/2)]];
+      return parts.map(([u1,v1,u2,v2,radius])=>
+        side==='left' ? [left+v1,top+u1,left+v2,top+u2,radius] :
+        side==='right' ? [right-v2,top+u1,right-v1,top+u2,radius] :
+        // A mirrored island has its handle at the bottom: mirror the click regions too.
+        islandUp() ? [left+u1,bottom-v2,left+u2,bottom-v1,radius] : [left+u1,top+v1,left+u2,top+v2,radius]);
     }
     return [[left,top,right,bottom,radius]];
   });
@@ -187,7 +243,7 @@ function followAnimation() {
   if (!native || regionFrame) return;
   regionFrame = requestAnimationFrame(() => {
     regionFrame = 0;
-    if (islandUp()) mirrorDialogs();
+    if (pill.querySelector(':scope > dialog[open]')) placeDialogs();
     syncShape().catch(console.error);
   });
 }
@@ -405,7 +461,7 @@ for (const name of ['animationend', 'animationcancel']) {
 new MutationObserver(records => {
   const dialogs = records.map(record => record.target).filter(element => element.matches('dialog'));
   if (!dialogs.length) return;
-  mirrorDialogs();
+  placeDialogs();
   for (const box of dialogs) shapeObserver.observe(box);
   followAnimation();
 }).observe(pill, {subtree:true, attributes:true, attributeFilter:['open']});
