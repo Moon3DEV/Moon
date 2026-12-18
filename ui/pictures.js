@@ -39,7 +39,7 @@ function pictureChoice(page,info,name,topic){
 }
 function pictureFromRequest(text){
   if(!pill.hasAttribute('data-gallery')||!pictureChoices.length)return null;
-  const m=/^(?:(?:please|okay|ok|now)[, ]+)?(?:download|save|keep)(?: (?:it|this|that|this one|that one|(?:the |this |that )?(?:(first|second|third|1st|2nd|3rd|last) )?(?:one|picture|photo|image)(?: (?:number )?([1-3]))?))?(?: (?:for me|to my pc|to my computer|on my pc|on my computer))?(?:,? please)?$/i.exec(text.trim());
+  const m=/^(?:(?:please|okay|ok|now)[, ]+)?(?:download|save|keep)(?: (?:it|this|that|this one|that one|(?:the |this |that )?(?:(first|second|third|1st|2nd|3rd|last) )?(?:one|picture|photo|image)(?: (?:number )?([1-3]))?))?(?: (?:for me|to my pc|to my computer|on my pc|on my computer))?(?:,? please)?$/i.exec(text.trim().replace(/[\s,.!?]+$/,''));
   if(!m)return null;
   const words={first:1,'1st':1,second:2,'2nd':2,third:3,'3rd':3,last:pictureChoices.length},n=m[1]?words[m[1].toLowerCase()]:Number(m[2]||0);
   if(n)return pictureChoices[n-1]||{error:'There are only '+pictureChoices.length+' pictures.'};

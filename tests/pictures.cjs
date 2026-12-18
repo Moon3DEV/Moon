@@ -80,6 +80,8 @@ const page=(n,info)=>({index:n,title:'File:Picture '+n+'.jpg',imageinfo:[{
     assert.equal(ctx.pictureFromRequest('save the second picture').name,'Picture 2');
     assert.equal(ctx.pictureFromRequest('Download picture 3').name,'Picture 3');
     assert.equal(ctx.pictureFromRequest('save the last one please').name,'Picture 3');
+    assert.equal(ctx.pictureFromRequest('Save the second picture,').name,'Picture 2','requestBody leaves a comma before please');
+    assert.equal(ctx.pictureFromRequest('download picture 1!').name,'Picture 1');
     assert.equal(ctx.pictureFromRequest('keep the 1st photo').name,'Picture 1');
     assert.match(ctx.pictureFromRequest('download it').error,/Which one/);
     ctx.activePhoto='f2';
