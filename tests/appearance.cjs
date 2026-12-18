@@ -45,4 +45,12 @@ assert.match(markup,/<h2>Voice and screen<\/h2>[\s\S]{0,400}id="screen-share-con
   const jobs=fs.readFileSync(__dirname+'/../ui/jobs.js','utf8');
   assert.equal(jobs.split("mood:'happy'").length,2);assert.match(jobs,/mood:'happy'\}\);\s*traceDesktopTask\(id,'Task complete'/);
 }
+// Settings sets its own dark panel colours, so light mode must replace them there, or text turns white on white.
+{
+  const visual=fs.readFileSync(require('node:path').join(__dirname,'../ui/moon-visual.css'),'utf8');
+  const settings=/body\[data-moonlight\] #pill > #settings\[open\] \{([^}]*)\}/.exec(visual);
+  assert.ok(settings,'light mode overrides the Settings panel colours');
+  for(const name of ['--panel-ink','--panel-muted','--panel-well','--panel-item'])assert.match(settings[1],new RegExp(name+':'),name);
+  assert.match(visual,/body\[data-moonlight\] #pill #settings :is\(#agent-cursor-settings,#alert-settings\) \{background:var\(--raised\);\}/);
+}
 console.log('Appearance motion levels, themes, accessible core states and reduced-motion CSS passed.');
