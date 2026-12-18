@@ -612,8 +612,12 @@ body[data-island-side] #pill[data-mode=idle] {
   --side-h: round(nearest, min(var(--pill-width), 100vh - 8px), var(--device-pixel));
 }
 body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
+  /* --side-handle is the room for the icons and the bridge. The drawn panel runs from 78.5px past the docked
+   * edge to 10px short of the far one (moon-surface.js), so the page is centred between those: --side-page
+   * is its distance from the docked side of the island. */
   --side-handle: 91px;
-  --side-h: round(nearest, min(max(var(--pill-height), 392px), 100vh - 8px), var(--device-pixel));
+  --side-page: calc((68.5px + var(--side-handle)) / 2 + var(--frame-inset));
+  --side-h: round(nearest, min(max(var(--pill-height), 300px), 100vh - 8px), var(--device-pixel));
 }
 @supports (width: round(nearest, 1px, 1px)) {
   body[data-island-side] #pill {
@@ -633,27 +637,28 @@ body[data-island-side] #pill[data-mode=idle]:is([data-job],[data-activity],[data
   width: var(--snapped-width);
 }
 /* Upright and resting: the face, then the name and clock reading down the side. */
-body[data-island-side] #pill[data-mode=idle] #compact { flex-direction: column; padding: 14px 0; }
+body[data-island-side] #pill[data-mode=idle] #compact { flex-direction: column; padding: 14px 9px 14px 0; }
+body[data-dock=right] #pill[data-mode=idle] #compact { padding: 14px 0 14px 9px; }
 body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
   & #compact > :is(#compact-name, #clock) { writing-mode: vertical-rl; }
   & #compact > .mini-signal { rotate: 90deg; }
 }
 /* Upright and open: the icons run down the side; the panel sits beside them, past the bridge. */
 body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
-  & #expanded { inset: 0 auto auto var(--side-handle); width: calc(var(--frame-width) - 2 * var(--frame-inset)); }
+  /* The page is centred down the island too, which can be taller than the page beside it. */
+  /* Not stretched to the island's height: moon.js measures the page to size the island. */
+  & #expanded { inset: 50% auto auto var(--side-page); translate: 0 -50%; width: calc(var(--frame-width) - 2 * var(--frame-inset)); }
   & #expanded > header {
-    /* Centred on the island, which can be taller than the page beside it. */
-    position: absolute; inset: calc(var(--side-h) / 2) auto auto calc(13px - var(--side-handle)); translate: 0 -50%;
+    position: absolute; inset: 50% auto auto calc(13px - var(--side-page)); translate: 0 -50%;
     width: 36px; height: auto; padding-block: 6px; flex-direction: column;
   }
   & #expanded > header :is(#quick-links, .window-actions) { flex-direction: column; margin: 0; }
   & #expanded > header #quick-links::before, & #expanded > header #quick-links::after { width: 18px; height: 1px; }
 }
 body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
-  /* The liquid rim's room is on the left here, so the page moves in by as much. */
-  --side-handle: 100px;
-  & #expanded { left: 9px; }
-  & #expanded > header { left: auto; right: calc(13px - var(--side-handle)); }
+  /* Mirrored: the rim's room is on the left, the bridge on the right. */
+  & #expanded { left: calc(var(--side-handle) - var(--side-page) + 2 * var(--frame-inset)); }
+  & #expanded > header { left: auto; right: calc(13px - var(--side-page)); }
 }
 
 /* Resting in a corner the island bends around it (--corner-l tells moon-surface.js to draw an L): the face sits
@@ -662,6 +667,7 @@ body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]
 body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
   --corner-l: 1;
   & #compact { align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 10px 12px 0; }
+  & #compact > #compact-name { margin-block: 7px; }
   & #compact > :is(#clock, .mini-signal) { position: absolute; left: 0; width: 53px; margin: 0; }
   & #compact > #clock { top: 72px; writing-mode: vertical-rl; display: flex; justify-content: center; align-items: center; }
   & #compact > .mini-signal { top: 128px; height: 16px; rotate: 90deg; }
