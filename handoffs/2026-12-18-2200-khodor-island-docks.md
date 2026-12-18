@@ -22,6 +22,8 @@
 - **Squish.** After a move the island squashes against its dock and springs back, and the face follows (`squish()` in `ui/moon.js`).
   - The island only ever shrinks, so it never leaves its click region. The face moves within it.
   - Reduced animation halves the squish and Off skips it. The face's expressions and headphones are untouched, because only its `<svg>` element is scaled, never the symbol.
+- **Centring.** On the sides, the page sits in the middle of the drawn panel (`--side-page`), and the island, its icons and the page share one middle line. The open side panel only needs to fit the icons (300px minimum). When resting, the face, name and clock are centred on the drawn shape.
+- **Light mode.** The Settings dropdown rows (Moon updates, Display and the rest) stay plain rows with dividers, as in Midnight. The light fill for buttons had pushed their text against its edge and the arrow into the scrollbar. The fix is at the end of `ui/moon-visual.css`.
 
 ## Tested, and how
 - Rust unit tests: nearest edge, the four corners (and dragging past one), window placement at both ends of each edge, 150 % scale, a second display above the first, and dock names. They run in the full build.
