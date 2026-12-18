@@ -14,10 +14,9 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Light mode: readable Settings text, light sections and scrollbars. Draft PR, offline tests pass. | Khodor-Jarkas | `fix/light-mode-panels` | `ui/moon-visual.css` (end of the Moonlight block), `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Island stays on screen; near the bottom its panels open upwards. Draft PR. | Khodor-Jarkas | `feat/island-stays-on-screen` | `src-tauri/src/windows.rs`, `ui/moon.js`, end of `ui/moon-island.css`, one change in `ui/moon-surface.js`, one line in `src-tauri/src/main.rs` |
+| Island docks to any edge or corner: vertical on the left and right, an L in corners, with a squish. Draft PR. | Khodor-Jarkas | `feat/island-docks-to-edges` | `src-tauri/src/windows.rs`, `ui/moon.js`, `ui/moon-surface.js`, end of `ui/moon-island.css`, one line in `src-tauri/src/main.rs` |
 
 ## Build storage on GitHub
 
@@ -174,3 +173,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Music preview sizing, hover and Lyrics controls (PR 17)
 - Living Island V4 design (PR 18)
 - Save a picture with its source and license (PR 19)
+- Light mode: readable Settings (PR 20)
+- Island stays on screen and opens upwards near the bottom (PR 21)
