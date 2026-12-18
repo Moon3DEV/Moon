@@ -32,7 +32,7 @@ function load(){
 
 const page=(n,info)=>({index:n,title:'File:Picture '+n+'.jpg',imageinfo:[{
   url:'https://upload.wikimedia.org/wikipedia/commons/a/ab/Picture_'+n+'.jpg',
-  thumburl:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Picture_'+n+'.jpg/1600px-Picture_'+n+'.jpg',
+  thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Picture_'+n+'.jpg/1600px-Picture_'+n+'.jpg',
   descriptionurl:'https://commons.wikimedia.org/wiki/File:Picture_'+n+'.jpg',mime:'image/jpeg',size:2e6,
   extmetadata:{Artist:{value:'<a href="//commons.wikimedia.org/wiki/User:Jane">Jane &amp; Co</a>'},LicenseShortName:{value:'CC BY-SA 4.0'},LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/4.0'}},...info}]});
 

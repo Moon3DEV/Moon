@@ -51,15 +51,18 @@ pub async fn save_picture(
     .map_err(|e| e.to_string())?
 }
 
-/// Only full pictures and thumbnails from Wikimedia's own file servers.
+/// Only full pictures (upload.wikimedia.org) and smaller copies (thumb.wikimedia.org) from Wikimedia's own file servers.
 fn picture_url(raw: &str) -> Result<Url, String> {
     let url = Url::parse(raw).map_err(|_| "This picture link is not valid.".to_string())?;
     let ok = url.scheme() == "https"
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
-        && url.host_str() == Some("upload.wikimedia.org")
-        && url.path().starts_with("/wikipedia/commons/");
+        && match url.host_str() {
+            Some("upload.wikimedia.org") => url.path().starts_with("/wikipedia/commons/"),
+            Some("thumb.wikimedia.org") => url.path().starts_with("/wikipedia/commons/thumb/"),
+            _ => false,
+        };
     if ok { Ok(url) } else { Err("Moon only saves pictures from Wikimedia Commons.".into()) }
 }
 
@@ -227,6 +230,8 @@ mod tests {
     fn only_downloads_from_wikimedia_file_servers() {
         assert!(picture_url("https://upload.wikimedia.org/wikipedia/commons/a/ab/Cat.jpg").is_ok());
         assert!(picture_url("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Cat.jpg/1600px-Cat.jpg").is_ok());
+        assert!(picture_url("https://upload.wikimedia.org/wikipedia/commons/c/c6/Red_Panda.JPG?utm_source=commons.wikimedia.org&utm_content=original").is_ok());
+        assert!(picture_url("https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Example.svg/1920px-Example.svg.png?utm_content=thumbnail").is_ok());
         for bad in [
             "http://upload.wikimedia.org/wikipedia/commons/a/ab/Cat.jpg",
             "https://upload.wikimedia.org.evil.example/wikipedia/commons/a.jpg",
@@ -234,6 +239,8 @@ mod tests {
             "https://user@upload.wikimedia.org/wikipedia/commons/a.jpg",
             "https://upload.wikimedia.org:8443/wikipedia/commons/a.jpg",
             "https://upload.wikimedia.org/other/a.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a/ab/Cat.jpg",
+            "https://upload.wikimedia.org/wikipedia/commons/../../other/a.jpg",
             "file:///C:/Windows/win.ini",
         ] {
             assert!(picture_url(bad).is_err(), "{bad}");
