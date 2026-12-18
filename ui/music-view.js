@@ -76,9 +76,12 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   button.textContent='Lyrics';
   button.title='Look up song title, artist and duration on LRCLIB while enabled';
   button.setAttribute('aria-pressed','false');
+  button.setAttribute('aria-expanded','false');
+  button.setAttribute('aria-controls','music-lyrics');
   panel.querySelector('.track-head').append(button);
   box.hidden=true;
   box.className='lyrics';
+  box.id='music-lyrics';
   box.innerHTML='<div></div><small>LRCLIB<span class="lyrics-timing" hidden><button type="button" title="Show the lyrics half a second earlier" aria-label="Lyrics earlier">−</button><output></output><button type="button" title="Show the lyrics half a second later" aria-label="Lyrics later">+</button></span></small>';
   panel.append(box);
   const timing=box.querySelector('.lyrics-timing'),offsetText=timing.querySelector('output');
@@ -89,7 +92,9 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   const pill=mini.closest?.('#pill');
   let miniHasCue=false;
   const measureMini=()=>{
-    if(!miniHasCue){pill?.style?.removeProperty?.('--pill-height');return;}
+    if(!miniHasCue||pill?.dataset?.mode==='open'){
+      pill?.style?.removeProperty?.('--pill-height');return;
+    }
     const rect=miniText.getBoundingClientRect?.();
     const height=Math.ceil(rect?.height||miniText.scrollHeight||0);
     if(height>0)pill?.style?.setProperty?.('--pill-height',Math.max(62,height+22)+'px');
@@ -98,6 +103,7 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   miniResizeObserver?.observe(mini);
   if(!miniResizeObserver&&typeof window.addEventListener==='function')window.addEventListener('resize',measureMini);
   const scheduleMiniMeasure=()=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(measureMini):measureMini();
+  if(pill&&typeof window.MutationObserver==='function')new window.MutationObserver(scheduleMiniMeasure).observe(pill,{attributes:true,attributeFilter:['data-mode']});
   const cover=new Image(),small=new Image();
   cover.alt=small.alt='';
   cover.hidden=small.hidden=true;
@@ -211,9 +217,13 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
     }finally{clearTimeout(timeout);}
   }
   button.onclick=()=>{
-    box.hidden=!box.hidden;
-    button.setAttribute('aria-pressed',String(!box.hidden));
-    panel.toggleAttribute('data-lyrics',!box.hidden);
+    const show=box.hidden;
+    box.hidden=!show;
+    button.textContent=show?'Hide lyrics':'Lyrics';
+    button.title=show?'Hide lyrics':'Look up song title, artist and duration on LRCLIB';
+    button.setAttribute('aria-pressed',String(show));
+    button.setAttribute('aria-expanded',String(show));
+    panel.toggleAttribute('data-lyrics',show);
     lookup();
   };
   window.musicView=(track,timestamp)=>{
