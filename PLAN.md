@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Fix Music opening and hover state, preview sizing/tooltip, Timer shortcut visibility and the Lyrics control/layout. | Codex | `fix/music-peek-lyrics-layout` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css` |
+| Adapt the Living Island V4 preview, soften waves and check music, lyrics, tools and dialog sizing. | Codex | `design/living-island-v4` | `ui/island.js`, `ui/music-view.js`, `ui/moon-visual.css`, `ui/living-island.css`, `ui/moon-surface.js`, `ui/moon-face.js`, `ui/moon.js`, `ui/frames.js`, `ui/buddy.css` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 
@@ -170,3 +170,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Lyrics measurement now works in the offline test VM (PR 14)
 - Compact island clicks open chat while drag-to-move remains available (PR 15)
 - Lyrics, 20 MB files, music controls, shortcuts, liquid motion and white moon eyes (PR 16)
+- Music preview sizing, hover and Lyrics controls (PR 17)
