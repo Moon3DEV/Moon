@@ -1109,3 +1109,6 @@ body[data-moonlight] #pill #settings .update-panel strong {color:var(--ink);}
 body[data-moonlight] #pill #settings button:disabled {opacity:.62;}
 /* Scrollbars are tinted for Midnight in several files; one light tint replaces them all. */
 body[data-moonlight] * {scrollbar-color:#b3c1d6 transparent !important;}
+/* Dropdown rows (Moon updates, Display, …) are plain rows with dividers, as in Midnight; the fill above is for buttons and fields. */
+body[data-moonlight] #pill #settings#settings .settings-body details:not(.dropdown) > summary {background:transparent;}
+body[data-moonlight] #pill #settings#settings .settings-body details:not(.dropdown) > summary:hover {color:var(--accent);}
