@@ -96,13 +96,70 @@ fn place(window:&WebviewWindow, main:&WebviewWindow)->Result<(),String>{
 pub async fn anchor(window:WebviewWindow)->Result<(),String>{place(&window,&window)}
 #[tauri::command]
 pub async fn center_island(window:WebviewWindow)->Result<(),String>{
+    orient(&window,false);
     let m=window.current_monitor().map_err(|e|e.to_string())?.ok_or("Display unavailable")?;
     let a=m.work_area();let w=window.outer_size().map_err(|e|e.to_string())?.width as i32;
     window.set_position(PhysicalPosition::new(a.position.x+(a.size.width as i32-w)/2,a.position.y+(8.*m.scale_factor()).round() as i32)).map_err(|e|e.to_string())
 }
+/// Tells the page whether the island's panels open upwards. The page mirrors itself to match.
+fn orient(window:&WebviewWindow,up:bool){
+    if window.label()=="main"{let _=window.eval(&format!("window.moonIslandUp?.({up})"));}
+}
+/// Where the window goes so the island keeps its place on screen, and whether its panels open upwards.
+/// All values are physical pixels. `island_top` and `island_bottom` are the island on screen, `gap` is the
+/// distance from the island to the window edge it sits against, and `area` is the display's work area (top, bottom).
+fn placement(area:(f64,f64),height:f64,island_top:f64,island_bottom:f64,gap:f64)->(f64,bool){
+    let (top,bottom)=area;
+    let down=island_top-gap;
+    let up=island_bottom+gap-height;
+    let opens_up=if down>=top&&down+height<=bottom{false}
+        else if up>=top&&up+height<=bottom{true}
+        else{island_bottom-top>bottom-island_top};
+    let y=if opens_up{up}else{down};
+    (y.clamp(top,(bottom-height).max(top)),opens_up)
+}
+/// Keeps the whole window on its display. For the island, also chooses whether its panels open
+/// up or down, so a panel never ends up below the taskbar or off the screen.
+fn keep_on_screen(window:&WebviewWindow,island:Option<[f64;2]>,up:bool)->Result<bool,String>{
+    let pos=window.outer_position().map_err(|e|e.to_string())?;
+    let size=window.outer_size().map_err(|e|e.to_string())?;
+    let (w,h)=(size.width as f64,size.height as f64);
+    let scale=window.scale_factor().map_err(|e|e.to_string())?;
+    let (top,bottom)=match island{Some([t,b])=>(pos.y as f64+t*scale,pos.y as f64+b*scale),None=>(pos.y as f64,pos.y as f64+h)};
+    let monitor=window.monitor_from_point(pos.x as f64+w/2.,(top+bottom)/2.).map_err(|e|e.to_string())?
+        .or(window.current_monitor().map_err(|e|e.to_string())?).ok_or("Display unavailable")?;
+    let a=monitor.work_area();
+    let (left,right)=(a.position.x as f64,a.position.x as f64+a.size.width as f64);
+    let area=(a.position.y as f64,a.position.y as f64+a.size.height as f64);
+    let x=(pos.x as f64).clamp(left,(right-w).max(left));
+    let (y,opens_up)=match island{
+        // In the mirrored page the island sits as far from the bottom edge as it does from the top.
+        Some([t,b])=>placement(area,h,top,bottom,if up{h-b*scale}else{t*scale}),
+        None=>((pos.y as f64).clamp(area.0,(area.1-h).max(area.0)),false),
+    };
+    let target=PhysicalPosition::new(x.round() as i32,y.round() as i32);
+    if island.is_some(){orient(window,opens_up);}
+    if target!=pos{window.set_position(target).map_err(|e|e.to_string())?;}
+    Ok(opens_up)
+}
+/// Called after the page loads or the island changes display or size: keeps it on screen.
 #[tauri::command]
-pub async fn move_window(window:WebviewWindow,horizontal:bool)->Result<(),String>{
-    if !horizontal{return window.start_dragging().map_err(|e|e.to_string());}
+pub async fn settle_island(window:WebviewWindow,top:f64,bottom:f64,up:bool)->Result<bool,String>{
+    keep_on_screen(&window,Some([top,bottom]),up)
+}
+#[tauri::command]
+pub async fn move_window(window:WebviewWindow,horizontal:bool,island:Option<[f64;2]>,up:Option<bool>)->Result<bool,String>{
+    let up=up.unwrap_or(false);
+    if !horizontal{
+        window.start_dragging().map_err(|e|e.to_string())?;
+        return tauri::async_runtime::spawn_blocking(move||{
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+            // Windows moves the window until the button is released. Then bring it back on screen.
+            let started=std::time::Instant::now();
+            while unsafe{GetAsyncKeyState(1)}<0&&started.elapsed()<Duration::from_secs(120){std::thread::sleep(Duration::from_millis(15));}
+            keep_on_screen(&window,island,up)
+        }).await.map_err(|e|e.to_string())?;
+    }
     tauri::async_runtime::spawn_blocking(move||{
         use windows_sys::Win32::{Foundation::POINT,UI::{Input::KeyboardAndMouse::GetAsyncKeyState,WindowsAndMessaging::GetCursorPos}};
         let origin=window.outer_position().map_err(|e|e.to_string())?;
@@ -117,7 +174,7 @@ pub async fn move_window(window:WebviewWindow,horizontal:bool)->Result<(),String
             if x!=last{window.set_position(PhysicalPosition::new(x,y)).map_err(|e|e.to_string())?;last=x;}
             std::thread::sleep(Duration::from_millis(12));
         }
-        Ok(())
+        keep_on_screen(&window,island,up)
     }).await.map_err(|e|e.to_string())?
 }
 
@@ -152,6 +209,7 @@ pub async fn move_island_display(window:WebviewWindow,display:String,player:Opti
             tauri::WebviewWindowBuilder::new(window.app_handle(),label.as_str(),tauri::WebviewUrl::App(page.into())).title(format!("Sophie · {title}")).inner_size(size.width,size.height).visible(false).focused(false).decorations(false).transparent(true).resizable(false).shadow(false).always_on_top(true).build().map_err(|e|e.to_string())?
         }
     }else{window};
+    orient(&surface,false);
     let width=(logical_size(surface.label()).width*target.scale_factor()).round() as i32;
     surface.set_position(PhysicalPosition::new(area.position.x+(area.size.width as i32-width)/2,area.position.y+(8.*target.scale_factor()).round() as i32)).map_err(|e|e.to_string())?;
     surface.show().map_err(|e|e.to_string())?;
@@ -211,4 +269,51 @@ pub async fn close_tool_frame(window:WebviewWindow,frame:String)->Result<bool,St
             Err("Could not verify that the tool window closed.".to_owned())
         }).await.map_err(|e|e.to_string())?
     }else{Ok(false)}
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::placement;
+    // A 1080p display at 100% with a 48 px taskbar, and Moon's 560 px window.
+    const AREA:(f64,f64)=(0.,1032.);
+    const H:f64=560.;
+
+    #[test]
+    fn opens_down_when_the_panel_fits_below() {
+        assert_eq!(placement(AREA,H,8.,59.,4.),(4.,false));
+        assert_eq!(placement(AREA,H,400.,451.,4.),(396.,false));
+    }
+
+    #[test]
+    fn opens_up_near_the_bottom_and_keeps_the_island_in_place() {
+        // The island at 900 px: a panel below would end under the taskbar.
+        let (y,up)=placement(AREA,H,900.,951.,4.);
+        assert!(up);
+        assert_eq!(y,951.+4.-H);
+        assert!(y>=AREA.0&&y+H<=AREA.1);
+    }
+
+    #[test]
+    fn never_leaves_the_screen() {
+        // Dragged past the bottom edge.
+        let (y,up)=placement(AREA,H,1020.,1071.,4.);
+        assert!(up);
+        assert_eq!(y,AREA.1-H);
+        // Dragged above the top edge.
+        let (y,up)=placement(AREA,H,-40.,11.,4.);
+        assert!(!up);
+        assert_eq!(y,0.);
+        // A display shorter than the window keeps the window's top on screen.
+        let (y,_)=placement((0.,500.),H,200.,251.,4.);
+        assert_eq!(y,0.);
+    }
+
+    #[test]
+    fn works_on_a_second_display_above_the_first() {
+        let area=(-1080.,-48.);
+        assert_eq!(placement(area,H,-1072.,-1021.,4.),(-1076.,false));
+        let (y,up)=placement(area,H,-150.,-99.,4.);
+        assert!(up);
+        assert!(y>=area.0&&y+H<=area.1);
+    }
 }

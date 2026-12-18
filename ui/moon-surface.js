@@ -138,8 +138,10 @@
       const radius=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||22,w/2,h/2)-1;
       const r=Math.max(2,radius),pad=1.5;
       let bottom=h-9;
-      const near=Math.max(0,1-Math.abs(mouse.y-(rect.bottom-8))/Math.min(135,h+30));
-      const over=mouse.x>=rect.left&&mouse.x<=rect.right&&mouse.y>=rect.top-10&&mouse.y<=rect.bottom+12;
+      // A mirrored island (panels opening upwards) has its rim at the top of the screen box.
+      const my=el.closest("#pill")&&document.body.hasAttribute("data-island-up")?rect.top+rect.bottom-mouse.y:mouse.y;
+      const near=Math.max(0,1-Math.abs(my-(rect.bottom-8))/Math.min(135,h+30));
+      const over=mouse.x>=rect.left&&mouse.x<=rect.right&&my>=rect.top-10&&my<=rect.bottom+12;
       const target=over?Math.max(.05,Math.min(.95,(mouse.x-rect.left)/w)):.5;
       const dt=Math.min(50,Math.max(1,(now||performance.now())-(s.last||0)));
       s.last=now||performance.now();

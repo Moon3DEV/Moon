@@ -17,6 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Light mode: readable Settings text, light sections and scrollbars. Draft PR, offline tests pass. | Khodor-Jarkas | `fix/light-mode-panels` | `ui/moon-visual.css` (end of the Moonlight block), `tests/appearance.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
+| Island stays on screen; near the bottom its panels open upwards. Draft PR. | Khodor-Jarkas | `feat/island-stays-on-screen` | `src-tauri/src/windows.rs`, `ui/moon.js`, end of `ui/moon-island.css`, one change in `ui/moon-surface.js`, one line in `src-tauri/src/main.rs` |
 
 ## Build storage on GitHub
 
@@ -127,7 +128,7 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 
 ### Paused, on hold or later
 
-- Paused: buttons always visible, and the panel opening upwards near the bottom of the screen
+- Paused: buttons always visible. (The panel opening upwards near the bottom of the screen was un-paused on 18 December, see In progress.)
 - On hold: sending Discord messages with no AI at all
 - Later: Moon's browser is fixed to Opera GX
 

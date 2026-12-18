@@ -576,3 +576,16 @@ body:is([data-motion-level=reduced], [data-motion-level=off]) #pill { transition
   #screen-share-controls.settings-screen-share { align-items:flex-start; flex-direction:column; gap:6px; }
   #screen-share-controls.settings-screen-share #screen-share-status { text-align:left; }
 }
+
+/* Near the bottom of a display the island is mirrored so its panels open upwards (body[data-island-up], set by moon.js).
+ * Mirroring keeps every shape, bridge and animation; each content block is turned back upright.
+ * rotate is used, not transform or scale, so existing transforms and :active scaling still apply. */
+body[data-island-up] #pill { top: auto; bottom: 4px; rotate: x 180deg; }
+body[data-island-up] #pill-content > :not(#expanded),
+body[data-island-up] #expanded > *,
+body[data-island-up] #pill > dialog[open] > :not(svg) { rotate: x 180deg; }
+/* Open dialogs sit in the top layer, outside #pill: moon.js sets their transform-origin to the window's middle line. */
+body[data-island-up] #pill > dialog[open] { rotate: x 180deg; }
+/* Mirroring reverses the order of the blocks under the island; put Quick access back above the page. */
+body[data-island-up] #expanded > header { order: -1; }
+body[data-island-up] #expanded > #tool-launcher { order: 1; }

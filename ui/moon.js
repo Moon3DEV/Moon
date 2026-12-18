@@ -18,6 +18,60 @@ const timerShortcut = byId('timer-shortcut');
 timerShortcut.onclick = () => openFrame('timer');
 byId('music-shortcut').onclick = () => openFrame('music');
 let appliedRegions = [];
+// Near the bottom of a display the whole island is mirrored, so its panels open upwards.
+// Moon decides this in Rust after a move (keep_on_screen) and calls moonIslandUp.
+const islandUp = () => document.body.hasAttribute('data-island-up');
+window.moonIslandUp = up => {
+  if (islandUp() === !!up) return;
+  document.body.toggleAttribute('data-island-up', !!up);
+  localStorage.setItem('island-up', String(!!up));
+  mirrorDialogs();
+  lastShape = '';
+  followAnimation();
+};
+document.body.toggleAttribute('data-island-up', localStorage.getItem('island-up') === 'true');
+// Open dialogs are in the top layer, so mirror each one around the window's middle line instead.
+// Mirroring also reverses the order of the blocks under the dialog's header. Each block is moved
+// back so they read in their usual order, whatever layout (grid, flex or blocks) the dialog uses.
+const dialogBlocks = new ResizeObserver(() => mirrorDialogs());
+function mirrorDialogs() {
+  for (const box of pill.querySelectorAll(':scope > dialog')) {
+    const up = islandUp() && box.open;
+    const blocks = [...box.children].filter(el => el.localName !== 'svg' && el.localName !== 'header');
+    if (up && !box.dataset.mirrorWatched) {
+      box.dataset.mirrorWatched = '';
+      for (const el of blocks) dialogBlocks.observe(el);
+    }
+    if (!up) {
+      box.style.removeProperty('transform-origin');
+      for (const el of blocks) el.style.removeProperty('translate');
+      continue;
+    }
+    box.style.transformOrigin = '50% ' + (innerHeight / 2 - box.offsetTop) + 'px';
+    const shown = blocks.filter(el => el.offsetParent === box && el.offsetHeight);
+    const top = Math.min(...shown.map(el => el.offsetTop)), bottom = Math.max(...shown.map(el => el.offsetTop + el.offsetHeight));
+    // In the mirrored dialog a block at [a, b] shows at the mirror of that span; shift it so the group keeps its order.
+    for (const el of blocks) {
+      if (!shown.includes(el)) { el.style.removeProperty('translate'); continue; }
+      const shift = el.offsetTop + (el.offsetTop + el.offsetHeight) - top - bottom;
+      el.style.translate = shift ? '0 ' + -shift + 'px' : '';
+    }
+  }
+}
+// The island's top and bottom in this page, sent so Rust can keep it where it is on screen.
+function islandPlace() {
+  const open = pill.dataset.mode === 'open' && expandedFrame.querySelector('header')?.offsetHeight;
+  const box = (open ? expandedFrame.querySelector('header') : pillSurface).getBoundingClientRect();
+  return {island: [box.top, box.bottom], up: islandUp()};
+}
+function moveIsland(horizontal) {
+  return native('move_window', {horizontal, ...islandPlace()}).catch(console.error);
+}
+function settleIsland() {
+  if (!native) return Promise.resolve();
+  const {island: [top, bottom], up} = islandPlace();
+  return native('settle_island', {top, bottom, up}).catch(console.error);
+}
 
 function drawGeometry() {
   if (!geometryToggle.checked) return;
@@ -71,7 +125,9 @@ function onDisplayScale() {
   applyDevicePixel();
   lastShape = '';
   measureFrame();
+  mirrorDialogs();
   followAnimation();
+  settleIsland();
 }
 onDisplayScale();
 
@@ -104,8 +160,10 @@ async function syncShape() {
     if (bridge) {
       // Leave antialiasing room on both sides of the SVG rim.
       const center=(left+right)/2,cap=top+bridge.cap,base=top+bridge.base;
-      return [[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-62,cap-2,center+62,base+3,3],
+      const parts=[[left+bridge.inset,top,right-bridge.inset,cap+3,14],[center-62,cap-2,center+62,base+3,3],
         [left,base-2,right,bottom,Math.min(14,(bottom-base)/2)]];
+      // A mirrored island has its handle at the bottom: mirror the click regions too.
+      return islandUp() ? parts.map(([l,t,r,b,radius])=>[l,top+bottom-b,r,top+bottom-t,radius]) : parts;
     }
     return [[left,top,right,bottom,radius]];
   });
@@ -129,6 +187,7 @@ function followAnimation() {
   if (!native || regionFrame) return;
   regionFrame = requestAnimationFrame(() => {
     regionFrame = 0;
+    if (islandUp()) mirrorDialogs();
     syncShape().catch(console.error);
   });
 }
@@ -315,7 +374,7 @@ deadline=Number(localStorage.getItem('session-timer'))||0;renderTime(); setInter
 
 async function align() {
   if (!native) return;
-  await native('anchor'); await syncShape();
+  await native('anchor'); await settleIsland(); await syncShape();
 }
 async function boot() {
   if (!native) return;
@@ -346,6 +405,7 @@ for (const name of ['animationend', 'animationcancel']) {
 new MutationObserver(records => {
   const dialogs = records.map(record => record.target).filter(element => element.matches('dialog'));
   if (!dialogs.length) return;
+  mirrorDialogs();
   for (const box of dialogs) shapeObserver.observe(box);
   followAnimation();
 }).observe(pill, {subtree:true, attributes:true, attributeFilter:['open']});
@@ -355,7 +415,7 @@ let pull=null;
 function dragHeader(e){
   if(e.button!==0 || e.target.closest('button,input,textarea,select'))return;
   if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,#sheet-name,.little-moon'))return;
-  e.preventDefault();native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
+  e.preventDefault();moveIsland(localStorage.getItem('island-movement')!=='free');
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
 for (const handle of [byId('compact'), byId('preview-main')]) {
@@ -370,7 +430,7 @@ for (const handle of [byId('compact'), byId('preview-main')]) {
     if(!dragStart || !(e.buttons&1) || Math.hypot(e.screenX-dragStart[0],e.screenY-dragStart[1])<4)return;
     dragStart=pull=null;suppressClick=true;
     if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId);
-    native('move_window',{horizontal:localStorage.getItem('island-movement')!=='free'}).catch(console.error);
+    moveIsland(localStorage.getItem('island-movement')!=='free');
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(event,()=>{dragStart=pull=null;});
   handle.addEventListener('click',e=>{if(suppressClick&&e.detail){e.stopImmediatePropagation();suppressClick=false;}},true);
