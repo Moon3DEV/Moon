@@ -655,3 +655,29 @@ body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]
   & #expanded { left: 9px; }
   & #expanded > header { left: auto; right: calc(13px - var(--side-handle)); }
 }
+
+/* Resting in a corner the island bends around it (--corner-l tells moon-surface.js to draw an L): the face sits
+ * in the corner, the name runs along the edge and the clock down the side. The mirrored island (a bottom corner)
+ * turns its content back upright as a whole, so here the content is laid out as seen on screen. */
+body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+  --corner-l: 1;
+  & #compact { align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 10px 12px 0; }
+  & #compact > :is(#clock, .mini-signal) { position: absolute; left: 0; width: 53px; margin: 0; }
+  & #compact > #clock { top: 72px; writing-mode: vertical-rl; display: flex; justify-content: center; align-items: center; }
+  & #compact > .mini-signal { top: 128px; height: 16px; rotate: 90deg; }
+}
+@supports (width: round(nearest, 1px, 1px)) {
+  body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+    height: round(nearest, min(172px, 100vh - 8px), var(--device-pixel));
+  }
+}
+body[data-island-corner][data-island-up] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+  & #compact { align-items: flex-end; padding: 0 12px 10px; }
+  & #compact > #clock { top: 62px; }
+  & #compact > .mini-signal { top: 26px; }
+}
+body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+  --core-x: calc(100% - 30px);
+  & #compact { flex-direction: row-reverse; }
+  & #compact > :is(#clock, .mini-signal) { left: auto; right: 0; }
+}

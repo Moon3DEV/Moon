@@ -114,6 +114,13 @@
     if(getComputedStyle(el.parentElement).getPropertyValue("--upright").trim()!=="1")return null;
     return document.body.dataset.dock==="right"?"right":"left";
   }
+  // Resting in a corner the island bends around it, an L (--corner-l, moon-island.css).
+  // bent() says which way it opens: null, "left" (the corner on the left) or "right".
+  function bent(el){
+    if(el.id!=="pill-surface"||!document.body.hasAttribute("data-island-corner"))return null;
+    if(getComputedStyle(el.parentElement).getPropertyValue("--corner-l").trim()!=="1")return null;
+    return document.body.dataset.dock.endsWith("right")?"right":"left";
+  }
   // h is the height of the shape as drawn: the width on screen when turned.
   function bridge(el,h){
     if(el.id==='chatgpt-notice')return null;
@@ -142,7 +149,7 @@
     const t=animate?(now||performance.now())/1000:0;
     const playing=document.getElementById('moon-face-mark')?.hasAttribute('data-music');
     for(const [el,s] of active){
-      const box=el.getBoundingClientRect(),side=turned(el);
+      const box=el.getBoundingClientRect(),side=turned(el),corner=bent(el);
       // Drawn as if level: w across the handle, h away from it. The pointer is moved into the same frame.
       const w=side?el.clientHeight:el.clientWidth,h=side?el.clientWidth:el.clientHeight;
       const rect=side?{left:0,top:0,right:w,bottom:h}:box;
@@ -161,12 +168,21 @@
       s.x+=(target-s.x)*(1-Math.exp(-dt/52));
       const desired=animate&&over?near*5:0;
       s.pull+=(desired*(1+Math.min(speed,14)*.018)-s.pull)*(1-Math.exp(-dt/105));
-      if(s.width!==w||s.height!==h||s.side!==side){
+      const orient=side||(corner==="right"?"flip":null);
+      if(s.width!==w||s.height!==h||s.side!==orient){
         s.svg.setAttribute('viewBox',side?`0 0 ${h} ${w}`:`0 0 ${w} ${h}`);
         // Turned: the level drawing's top (the handle) goes to the docked side.
-        const turn=side==="left"?"matrix(0 1 1 0 0 0)":side==="right"?`matrix(0 1 -1 0 ${h} 0)`:"";
+        // Bent into a right-hand corner: the left-hand L, flipped.
+        const turn=side==="left"?"matrix(0 1 1 0 0 0)":side==="right"?`matrix(0 1 -1 0 ${h} 0)`:orient==="flip"?`matrix(-1 0 0 1 ${w} 0)`:"";
         for(const p of [s.path,s.line,s.shine])turn?p.setAttribute("transform",turn):p.removeAttribute("transform");
-        s.width=w;s.height=h;s.side=side;
+        s.width=w;s.height=h;s.side=orient;
+      }
+      if(corner){
+        // One arm along the edge with the face in the corner, one down the side; rounded ends, a soft inner corner.
+        const t=53,p=1.5,inner=10,end=t/2,round=22;
+        const d=`M${p} ${p+round} Q${p} ${p} ${p+round} ${p} H${w-p-end} A${end} ${end} 0 0 1 ${w-p-end} ${p+t} H${p+t+inner} Q${p+t} ${p+t} ${p+t} ${p+t+inner} V${h-p-end} A${end} ${end} 0 0 1 ${p} ${h-p-end}Z`;
+        s.path.setAttribute("d",d);s.line.setAttribute("d",d);s.shine.setAttribute("d","");
+        continue;
       }
       const activity=level*1.35+(playing ? .6 : 0);
       const age=Math.max(0,t-s.start/1000);
@@ -246,7 +262,7 @@
     if(animate&&active.length)frame=requestAnimationFrame(paint);
   }
   function refresh(){cancelAnimationFrame(frame);frame=0;lastPaint=0;paint(0);}
-  window.moonSurface={refresh,bridge,turned,setLight,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
+  window.moonSurface={refresh,bridge,turned,bent,setLight,setLevel(value){level=Math.max(0,Math.min(1,Number(value)||0));if(!frame)refresh();}};
   document.addEventListener('pointermove',e=>{
     speed=Math.min(24,Math.hypot(e.clientX-lastMouse.x,e.clientY-lastMouse.y));
     mouse=lastMouse={x:e.clientX,y:e.clientY};

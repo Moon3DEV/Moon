@@ -32,6 +32,7 @@ function applyDock(dock, along) {
   document.body.dataset.dock = dock;
   document.body.toggleAttribute('data-island-up', dock.startsWith('bottom'));
   document.body.toggleAttribute('data-island-side', side);
+  document.body.toggleAttribute('data-island-corner', dock.includes('-'));
   // Corners use the far end of their edge; the island stops at the window's side.
   const at = dock.endsWith('-left') ? 0 : dock.endsWith('-right') ? 100000 : along;
   if (Number.isFinite(at)) pill.style.setProperty(side ? '--dock-y' : '--dock-x', at + 'px');
@@ -205,6 +206,15 @@ async function syncShape() {
     const radius = Math.min(width/2, height/2, parseFloat(getComputedStyle(element).borderTopLeftRadius));
     // The ChatGPT account notice is a standalone modal, not a dropdown from
     // the island. Keep its native click region aligned with the painted panel.
+    // Resting in a corner the island is an L: one arm along the edge, one down the side (moon-surface.js).
+    const corner=element===pillSurface?window.moonSurface?.bent?.(element):null;
+    if (corner) {
+      const arm=56,radius=Math.min(22,arm/2);
+      return [[0,0,width,arm,radius],[0,0,arm,height,radius]].map(([x1,y1,x2,y2,r])=>{
+        const [l,rr]=corner==='right'?[right-x2,right-x1]:[left+x1,left+x2];
+        return islandUp()?[l,bottom-y2,rr,bottom-y1,r]:[l,top+y1,rr,top+y2,r];
+      });
+    }
     // An upright island is drawn as the level shape turned sideways (moon-surface.js).
     const side=element===pillSurface?window.moonSurface?.turned?.(element):null;
     const across=side?height:width,away=side?width:height;
