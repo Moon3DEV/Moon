@@ -515,13 +515,17 @@ function dragHeader(e){
   e.preventDefault();moveIsland(localStorage.getItem('island-movement')!=='free');
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
-for (const handle of [byId('compact'), byId('preview-main')]) {
+// The song card and the open page's empty space move the island too (a drag past 4px; a click still clicks).
+const grabsIsland=(handle,target)=>handle!==expandedFrame||target===handle||!target.closest('#expanded>header')&&(!!target.closest('#p-music .track-head')||
+  pill.hasAttribute('data-music-peek')&&!target.closest('#song-progress,.track-time,.lyrics,[role=slider]'));
+for (const handle of [byId('compact'), byId('preview-main'), expandedFrame]) {
   let dragStart=null,suppressClick=false;
   handle.addEventListener('pointerdown',e=>{
-    const control=e.target.closest('button,input,textarea,select,[role=button]');
-    if(e.button!==0||control&&control!==handle)return;
+    const control=e.target.closest('button,input,textarea,select,a,[role=button],[contenteditable]');
+    if(e.button!==0||control&&control!==handle||!grabsIsland(handle,e.target))return;
     dragStart=[e.screenX,e.screenY];pull=dragStart;suppressClick=false;
-    handle.setPointerCapture(e.pointerId);
+    // Not the page: capturing there would send the song card's click to the page instead.
+    if(handle!==expandedFrame)handle.setPointerCapture(e.pointerId);
   });
   handle.addEventListener('pointermove',e=>{
     if(!dragStart || !(e.buttons&1) || Math.hypot(e.screenX-dragStart[0],e.screenY-dragStart[1])<4)return;
@@ -543,3 +547,9 @@ toolChannel.onmessage=({data})=>{
     if(row&&row.textContent===data.expected){row.firstChild.checked=data.done;saveSessionNotes();}
   }
 };
+
+// Dragging the island must move it, never drag its text out as a ghost (the clock stuck to the mouse).
+document.addEventListener('dragstart',event=>{
+  const at=event.target?.nodeType===3?event.target.parentElement:event.target;
+  if(at?.closest?.('#pill')&&!at.closest('input,textarea,[contenteditable]'))event.preventDefault();
+});

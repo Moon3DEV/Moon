@@ -670,7 +670,8 @@ body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]
 body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   --corner-l: 1;
   & #compact { align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 10px 12px 0; }
-  & #compact > #compact-name { margin-block: 7px; }
+  /* Centred in the arm, between the face and the arm's end. */
+  & #compact > #compact-name { margin-block: 7px; flex: 1; text-align: center; }
   & #compact > :is(#clock, .mini-signal) { position: absolute; left: 0; width: 53px; margin: 0; }
   & #compact > #clock { top: 72px; writing-mode: vertical-rl; display: flex; justify-content: center; align-items: center; }
   & #compact > .mini-signal { top: 128px; height: 16px; rotate: 90deg; }
@@ -700,4 +701,18 @@ body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[da
 body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact {
   & > :is(#mini-track, img) { display: none; }
   & > #compact-name { display: block; }
+}
+
+/* Mirrored at the bottom, the wave sits above the resting island instead of below it: its room moves to the top. */
+body[data-island-up]:not([data-island-corner]) #pill[data-mode=idle] #compact#compact { padding-top: 8px; padding-bottom: 0; }
+/* Upright, the icon column has no room for the page's name. */
+body[data-island-side] #pill[data-mode=open] #expanded > header #sheet-name#sheet-name { display: none; }
+/* The song card moves the island (moon.js), so dragging it does not select its text. */
+#pill #p-music .track-head { user-select: none; }
+
+/* Moving the island grabbed the clock or name as dragged text. The bar and the panel header are
+   handles, not text: they can't be selected or dragged. */
+#pill #compact, #pill #compact *, #pill #expanded > header, #pill #expanded > header * {
+  user-select: none;
+  -webkit-user-drag: none;
 }

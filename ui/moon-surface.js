@@ -178,9 +178,10 @@
         s.width=w;s.height=h;s.side=orient;
       }
       if(corner){
-        // One arm along the edge with the face in the corner, one down the side; rounded ends, a soft inner corner.
-        const t=53,p=1.5,inner=10,end=t/2,round=22;
-        const d=`M${p} ${p+round} Q${p} ${p} ${p+round} ${p} H${w-p-end} A${end} ${end} 0 0 1 ${w-p-end} ${p+t} H${p+t+inner} Q${p+t} ${p+t} ${p+t} ${p+t+inner} V${h-p-end} A${end} ${end} 0 0 1 ${p} ${h-p-end}Z`;
+        // One arm along the edge with the face in the corner, one down the side; rounded ends, and the outer and
+        // inner corners rounded alike.
+        const t=53,p=1.5,inner=22,end=t/2,round=22;
+        const d=`M${p} ${p+round} A${round} ${round} 0 0 1 ${p+round} ${p} H${w-p-end} A${end} ${end} 0 0 1 ${w-p-end} ${p+t} H${p+t+inner} A${inner} ${inner} 0 0 0 ${p+t} ${p+t+inner} V${h-p-end} A${end} ${end} 0 0 1 ${p} ${h-p-end}Z`;
         s.path.setAttribute("d",d);s.line.setAttribute("d",d);s.shine.setAttribute("d","");
         continue;
       }
