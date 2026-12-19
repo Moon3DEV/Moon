@@ -405,7 +405,7 @@ document.addEventListener('submit',async e=>{
       const name=profile?.[1]||'';if(/[|]/.test(name))throw Error('Use the profile name shown on Netflix.');
       launchTarget='Open Netflix'+(name?' as '+name:'')+' and play the first available Continue Watching title';
       if(!await consent('Open apps')||id!==sequence)return;
-      await runJob([plannedStep('interact','Opera GX')]);
+      await runJob([plannedStep('interact',(globalThis.moonBrowser?.name||'Opera GX'))]);
     }
   }catch(err){if(id===sequence)turn('assistant',String(err.message||err));}finally{if(id===sequence){busy(false);statusText(providerName());}}
 },true);

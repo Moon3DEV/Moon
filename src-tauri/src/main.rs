@@ -15,6 +15,7 @@ mod playbooks;
 mod music;
 mod pdf;
 mod pictures;
+mod browser;
 mod hotkeys;
 #[tauri::command]
 fn moon_version() -> String { env!("CARGO_PKG_VERSION").to_string() }
@@ -192,7 +193,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![portable_mode,moon_version,pdf::extract_pdf_text,pictures::save_picture,hotkeys::set_mic_hotkey,music::youtube_dlp_search,music::youtube_dlp_update,playbooks::playbook_draft_save,playbooks::teach_draft_save,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::away_begin,safety::agent_tool,safety::agent_end,safety::teach_start,safety::teach_events,safety::teach_stop,safety::alert_snapshot,safety::fullscreen_active,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::settle_island,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,chatgpt::chatgpt_account,updates::update_status,updates::update_action,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key,groq::groq_models,groq::groq_save_key,groq::groq_forget_key,groq::groq_has_key])
+        .invoke_handler(tauri::generate_handler![portable_mode,moon_version,pdf::extract_pdf_text,pictures::save_picture,browser::set_browser,hotkeys::set_mic_hotkey,music::youtube_dlp_search,music::youtube_dlp_update,playbooks::playbook_draft_save,playbooks::teach_draft_save,skills::skill_registry,skills::skill_run,skills::skill_cancel,skills::skill_elevate,skills::skill_history,skills::skill_save,skills::skill_clear_history,games::find_roblox,usage::api_usage,coding::code_connection,coding::start_coding,safety::listen,safety::mic_control,safety::microphones,owns_focus,safety::launch,safety::guide,safety::agent_begin,safety::away_begin,safety::agent_tool,safety::agent_end,safety::teach_start,safety::teach_events,safety::teach_stop,safety::alert_snapshot,safety::fullscreen_active,safety::monitor_music,safety::now_playing,safety::active_context,shape, windows::close_player,windows::close_tool_frame,windows::buddy,windows::dock_buddy,windows::move_island_display, windows::anchor,windows::move_window,windows::settle_island,windows::center_island, reveal, quit, safety::controls, safety::configure, safety::preview, safety::halt, safety::chat, safety::desktop,chatgpt::chatgpt_account,updates::update_status,updates::update_action,claude::provider_settings,claude::list_models, claude::save_key,claude::forget_key,claude::has_key,groq::groq_models,groq::groq_save_key,groq::groq_forget_key,groq::groq_has_key])
         .run(tauri::generate_context!())
         .expect("Moon could not start");
 }

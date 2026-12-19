@@ -40,7 +40,7 @@ function rankFacts(query){
   const stop=new Set(['i','a','it','is','of','to','in','my','me','that','the','and','she','her','you','with','please']);
   const keys=new Set(tokens(query).filter(k=>!stop.has(k)));
   const facts=(localStorage.getItem('assistant-memory')||'').split('\n').filter(Boolean);
-  facts.push('My browser is Opera GX.');
+  facts.push('My browser is '+(globalThis.moonBrowser?.name||'Opera GX')+'.');
   return facts.map(f=>({f,score:tokens(f).filter(k=>keys.has(k)).length})).filter(x=>x.score)
     .sort((a,b)=>b.score-a.score).slice(0,5).map(x=>{window.sophiaMemory?.markFactUsed(x.f);return short(x.f,110);});
 }
