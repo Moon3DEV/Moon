@@ -585,6 +585,7 @@ window.moonBrowser={name:'Opera GX',process:'opera'};
   choice.value=localStorage.getItem('agent-browser')||'Opera GX';
   if(!choice.value)choice.value='Opera GX';
   choice.onchange=apply;apply();
+})();
 
 // Settings → Controls: a keybind that mutes and unmutes the microphone from anywhere in Windows.
 // Click the button, then press one key or a combination (Ctrl, Alt, Shift or Win with a key).
