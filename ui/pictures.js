@@ -39,9 +39,13 @@ function pictureChoice(page,info,name,topic){
 }
 function pictureFromRequest(text){
   if(!pill.hasAttribute('data-gallery')||!pictureChoices.length)return null;
-  const m=/^(?:(?:please|okay|ok|now)[, ]+)?(?:download|save|keep)(?: (?:it|this|that|this one|that one|(?:the |this |that )?(?:(first|second|third|1st|2nd|3rd|last) )?(?:one|picture|photo|image)(?: (?:number )?([1-3]))?))?(?: (?:for me|to my pc|to my computer|on my pc|on my computer))?(?:,? please)?$/i.exec(text.trim().replace(/[\s,.!?]+$/,''));
+  let command=String(text||'').trim(),liked='';
+  const likedThenSave=/^(?:(?:yes|yeah|yep|okay|ok(?:ay)?|sure|alright)[,.\s]+)*(?:i (?:like|love) (?:the )?(first|second|third|1st|2nd|3rd|last|this|that) (?:one|picture|photo|image)[,;:.!?\s]+)(.+)$/i.exec(command);
+  if(likedThenSave){liked=likedThenSave[1].toLowerCase();command=likedThenSave[2];}
+  if(typeof requestBody==='function')command=requestBody(command);
+  const m=/^(?:(?:please|okay|ok|now)[, ]+)?(?:download|save|keep)(?: (?:it|this|that|this one|that one|(?:the |this |that )?(?:(first|second|third|1st|2nd|3rd|last) )?(?:one|picture|photo|image)(?: (?:number )?([1-3]))?))?(?: (?:for me|to my pc|to my computer|on my pc|on my computer))?(?:,? please)?$/i.exec(command.trim().replace(/[\s,.!?]+$/,''));
   if(!m)return null;
-  const words={first:1,'1st':1,second:2,'2nd':2,third:3,'3rd':3,last:pictureChoices.length},n=m[1]?words[m[1].toLowerCase()]:Number(m[2]||0);
+  const words={first:1,'1st':1,second:2,'2nd':2,third:3,'3rd':3,last:pictureChoices.length},ordinal=liked&&liked!=='this'&&liked!=='that'?liked:m[1],n=ordinal?words[ordinal]:Number(m[2]||0);
   if(n)return pictureChoices[n-1]||{error:'There are only '+pictureChoices.length+' pictures.'};
   const active=pictureChoices.find((c,i)=>pictureUrls[i]===activePhoto);
   return active||(pictureChoices.length===1?pictureChoices[0]:{error:'Which one? Say “save the second picture”, or click Save under it.'});
