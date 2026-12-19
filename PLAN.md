@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Island docks to any edge or corner: upright on the left and right, an L when resting in a corner, with a squish. PR 22, offline tests pass. | Khodor-Jarkas | `feat/island-docks-to-edges` | `src-tauri/src/windows.rs`, `ui/moon.js`, `ui/moon-surface.js`, end of `ui/moon-island.css`, one line in `src-tauri/src/main.rs` |
+| Island fixes after testing PR 22: floats where it is dropped (snaps only near an edge), slides along a side, stays upright or an L while music plays, centred icons; headphones without the white outline, and she dances to music. PR 23, offline tests pass. | Khodor-Jarkas | `fix/island-free-and-music` | `src-tauri/src/windows.rs`, `ui/moon.js`, `ui/moon-face.js`, end of `ui/moon-island.css` |
 
 ## Build storage on GitHub
 
@@ -175,3 +175,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Save a picture with its source and license (PR 19)
 - Light mode: readable Settings (PR 20)
 - Island stays on screen and opens upwards near the bottom (PR 21)
+- Island docks to any edge or corner, upright on the sides, an L in corners (PR 22)
