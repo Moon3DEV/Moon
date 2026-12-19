@@ -551,3 +551,55 @@ byId('chat-form').addEventListener('submit',async e=>{
 },true);
 
 
+
+// Settings → Controls: a keybind that mutes and unmutes the microphone from anywhere in Windows.
+// Click the button, then press one key or a combination (Ctrl, Alt, Shift or Win with a key).
+// Esc cancels; Backspace or Delete clears it. Rust holds the hotkey and calls moonMicHotkey().
+window.moonMicHotkey=()=>micButton.click();
+(()=>{
+  const keyName=event=>{
+    const named={32:'Space',19:'Pause',20:'Caps Lock',33:'Page Up',34:'Page Down',35:'End',36:'Home',37:'Left',38:'Up',39:'Right',40:'Down',45:'Insert',145:'Scroll Lock'};
+    if(named[event.keyCode])return named[event.keyCode];
+    if(/^F\d{1,2}$/.test(event.key))return event.key;
+    if(/^Numpad/.test(event.code))return 'Num '+event.code.slice(6);
+    return event.key.length===1?event.key.toUpperCase():event.key;
+  };
+  const label=bind=>bind?[bind.mods&2&&'Ctrl',bind.mods&1&&'Alt',bind.mods&4&&'Shift',bind.mods&8&&'Win',bind.name].filter(Boolean).join(' + '):'Not set';
+  const heading=document.createElement('h2');heading.textContent='Controls';
+  const button=document.createElement('button');button.id='mic-keybind';button.type='button';
+  const row=document.createElement('label');row.append('Mute or unmute microphone ',button);
+  const note=document.createElement('small');note.id='mic-keybind-note';note.setAttribute('aria-live','polite');
+  const voice=[...document.querySelectorAll('#settings-frames h2')].find(h=>/^Voice/.test(h.textContent));
+  if(voice)voice.before(heading,row,note);else byId('settings-frames')?.append(heading,row,note);
+  let saved=null;try{saved=JSON.parse(localStorage.getItem('mic-keybind')||'null');}catch{}
+  const apply=async(bind,quiet=false)=>{
+    note.textContent='';
+    if(native)try{await native('set_mic_hotkey',{modifiers:bind?.mods||0,key:bind?.key||0});}
+    catch(error){note.textContent=String(error?.message||error);button.textContent=label(saved);return false;}
+    saved=bind;
+    if(bind)localStorage.setItem('mic-keybind',JSON.stringify(bind));else localStorage.removeItem('mic-keybind');
+    button.textContent=label(bind);
+    if(!quiet)note.textContent=bind?'Press '+label(bind)+' anywhere to mute or unmute.':'Keybind cleared.';
+    return true;
+  };
+  let listening=false;
+  button.onclick=()=>{
+    if(listening)return;
+    listening=true;button.textContent='Press a key…';button.setAttribute('aria-pressed','true');
+    note.textContent='Esc cancels. Backspace clears.';
+    const stop=()=>{listening=false;button.removeAttribute('aria-pressed');removeEventListener('keydown',take,true);button.removeEventListener('blur',cancel);};
+    const cancel=()=>{stop();button.textContent=label(saved);note.textContent='';};
+    const take=event=>{
+      event.preventDefault();event.stopPropagation();
+      if([16,17,18,91,92].includes(event.keyCode))return; // wait for the key that goes with the modifiers
+      const mods=(event.altKey?1:0)|(event.ctrlKey?2:0)|(event.shiftKey?4:0)|(event.metaKey?8:0);
+      if(event.key==='Escape'&&!mods){cancel();return;}
+      stop();
+      if((event.key==='Backspace'||event.key==='Delete')&&!mods){apply(null);return;}
+      apply({mods,key:event.keyCode,name:keyName(event)});
+    };
+    addEventListener('keydown',take,true);button.addEventListener('blur',cancel);
+  };
+  button.textContent=label(saved);
+  if(saved)apply(saved,true);
+})();

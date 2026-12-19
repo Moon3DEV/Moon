@@ -17,6 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Island fixes after testing PR 22: floats where it is dropped (snaps only near an edge), slides along a side, stays upright or an L while music plays, centred icons; headphones without the white outline, and she dances to music. PR 23, offline tests pass. | Khodor-Jarkas | `fix/island-free-and-music` | `src-tauri/src/windows.rs`, `ui/moon.js`, `ui/moon-face.js`, end of `ui/moon-island.css` |
+| Microphone keybind: Settings → Controls, one key or a combination, works anywhere in Windows. Offline tests pass. | Khodor-Jarkas | `feat/mic-mute-keybind` | `src-tauri/src/hotkeys.rs` (new), `main.rs`, `Cargo.toml` (one windows-sys feature), end of `ui/island.js`, `ui/memory-center.js` |
 
 ## Build storage on GitHub
 
