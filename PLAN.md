@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Music and websites in any browser: a Settings choice (Opera GX, Chrome, Edge, Brave or the Windows default) replaces the fixed Opera GX; the Spotify app first, its web player when it is not installed; pause and next aim at the player that is playing. Offline tests pass. | Khodor-Jarkas | `feat/music-apps-and-browsers` | `src-tauri/src/browser.rs` (new), `safety.rs`, `main.rs`, `desktop/Destination.cs`, `desktop/Desktop.cs`, `ui/agent.js`, `ui/island.js` and the Opera GX lines in `context.js`, `extras.js`, `intent.js`, `jobs.js`, `memory.js`, `memory-center.js`, `playbooks.js`, `requests.js`, `streaming.js`, `task-router.js` |
+| Microphone keybind: Settings → Controls, one key or a combination, works anywhere in Windows. Offline tests pass. | Khodor-Jarkas | `feat/mic-mute-keybind` | `src-tauri/src/hotkeys.rs` (new), `main.rs`, `Cargo.toml` (one windows-sys feature), end of `ui/island.js`, `ui/memory-center.js` |
 
 ## Build storage on GitHub
 
@@ -178,3 +178,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Island docks to any edge or corner, upright on the sides, an L in corners (PR 22)
 - Island floats where it is dropped; upright and corner shapes with music; Sophie dances (PR 23)
 - Island centred at the bottom, song card moves it, rounded corner L, text no longer drags; pictures Claude accepts (PR 24)
+- Music and websites in any browser chosen in Settings; Spotify app first, web player otherwise (PR 25)
