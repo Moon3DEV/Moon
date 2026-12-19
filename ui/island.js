@@ -566,3 +566,23 @@ byId('chat-form').addEventListener('submit',async e=>{
 },true);
 
 
+
+// The browser Moon uses for websites and web music: Opera GX, Chrome, Edge, Brave or the Windows default
+// (Settings → Desktop agent). Rust opens, browses and reads pages in it; globalThis.moonBrowser
+// ({name, process}) tells the rest of the page which one, so its windows are recognised. Opera GX until set.
+window.moonBrowser={name:'Opera GX',process:'opera'};
+(()=>{
+  const choice=document.createElement('select');choice.id='agent-browser';
+  for(const [value,label] of [['Opera GX','Opera GX'],['Chrome','Chrome'],['Edge','Edge'],['Brave','Brave'],['default','Windows default']])choice.add(new Option(label,value));
+  const row=document.createElement('label');row.append('Browser for websites and music ',choice);
+  byId('agent-dry')?.closest('label')?.after(row);
+  const apply=async()=>{
+    localStorage.setItem('agent-browser',choice.value);
+    if(!native)return;
+    try{const [name,process]=await native('set_browser',{choice:choice.value});window.moonBrowser={name,process};}
+    catch(error){console.error(error);}
+  };
+  choice.value=localStorage.getItem('agent-browser')||'Opera GX';
+  if(!choice.value)choice.value='Opera GX';
+  choice.onchange=apply;apply();
+})();

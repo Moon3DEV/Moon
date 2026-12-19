@@ -86,7 +86,8 @@ internal static class Destination {
     internal static System.Collections.Generic.List<WindowCandidate> EquallyPlausibleCandidates(System.Collections.Generic.List<WindowCandidate> windows,IntPtr foreground,string process,string hint,string page=null,string displayHint=null){
         var candidates=windows.Where(Eligible).Where(w=>w.Process.Equals(process,StringComparison.OrdinalIgnoreCase)).Where(w=>OnDisplay(w,displayHint)).ToList();
         if(candidates.Count==0)return candidates;
-        if(process.Equals("opera",StringComparison.OrdinalIgnoreCase)&&!String.IsNullOrWhiteSpace(page)&&page.Length<=30){
+        // In a browser, the window showing the requested page (its tab title) wins.
+        if(new[]{"opera","chrome","msedge","brave"}.Contains(process,StringComparer.OrdinalIgnoreCase)&&!String.IsNullOrWhiteSpace(page)&&page.Length<=30){
             var pages=candidates.Where(w=>MatchesBrowserPage(w.Title,page)).ToList();
             if(pages.Count>0){
                 candidates=pages;
@@ -206,7 +207,7 @@ internal static class Destination {
     }
     static bool KnownBrowserTitle(string title,string site){
         if(String.IsNullOrEmpty(site))return false;
-        var tabTitle=System.Text.RegularExpressions.Regex.Replace(title,@"\s*[-–—·|]\s*Opera(?: GX)?\s*$","",
+        var tabTitle=System.Text.RegularExpressions.Regex.Replace(title,@"\s*[-–—·|]\s*(?:Opera(?: GX)?|Google Chrome|(?:Personal - )?Microsoft\W*Edge|Brave)\s*$","",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
         return tabTitle.Equals(site,StringComparison.OrdinalIgnoreCase)||
             new[]{" - "," – "," — "," · "," | "}.Any(separator=>tabTitle.EndsWith(separator+site,StringComparison.OrdinalIgnoreCase));
@@ -407,6 +408,10 @@ internal static class Destination {
         if(target.StartsWith("window:"))return DisplayControl.Resolve(target);
         if(String.Equals(target,"Roblox",StringComparison.OrdinalIgnoreCase))target="RobloxPlayerBeta";
         if(String.Equals(target,"Opera GX",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"Opera",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"opera.exe",StringComparison.OrdinalIgnoreCase))target="opera";
+        // Browsers by the names Settings uses: their windows belong to these processes.
+        else if(String.Equals(target,"Chrome",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"Google Chrome",StringComparison.OrdinalIgnoreCase))target="chrome";
+        else if(String.Equals(target,"Edge",StringComparison.OrdinalIgnoreCase)||String.Equals(target,"Microsoft Edge",StringComparison.OrdinalIgnoreCase))target="msedge";
+        else if(String.Equals(target,"Brave",StringComparison.OrdinalIgnoreCase))target="brave";
         var processWindows=EnumerateProcessWindows(target);
         if(processWindows.Count>0){
             var candidates=EquallyPlausibleCandidates(processWindows,GetForegroundWindow(),target,taskHint,pageHint,displayHint);

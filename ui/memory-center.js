@@ -1,6 +1,6 @@
 'use strict';
 const memoryMetaKey='sophia-memory-meta.v1',glossaryKey='sophia-glossary.v1',approvedKey='sophia-approved-playbooks.v1';
-const portablePreferenceKeys=['assistant-display','island-movement','music-frame','sophia-provider','sophia-claude-model','sophia-model','sophia-theme','sophia-motion-level','agent-dry','agent-trusted'];
+const portablePreferenceKeys=['assistant-display','island-movement','music-frame','sophia-provider','sophia-claude-model','sophia-model','sophia-theme','sophia-motion-level','agent-dry','agent-trusted','agent-browser'];
 const normMemory=s=>String(s||'').trim().toLocaleLowerCase();
 function safeMemoryPayload(data){
   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('The memory file is not a Sophia export.');
