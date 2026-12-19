@@ -51,6 +51,7 @@ if(typeof window!=='undefined')(() => {
       #moon-face-mark .eye { transform-box: fill-box; transform-origin: center; }
       #moon-face-mark :is(.look,.talk) { transform-box: fill-box; transform-origin: center; }
       #face-head { transform-origin: 60px 60px; }
+      svg:has(> use[href="#moon-face-mark"]) { overflow: visible; }
       #moon-face-mark[data-face=listening] .eye { transform: scale(1.28,1.18); }
       #moon-face-mark[data-face=thinking] .look { transform: translate(5px,-8px); }
       #moon-face-mark[data-face=working] .eye { transform: translateY(3px) scaleY(.62); }
@@ -59,12 +60,21 @@ if(typeof window!=='undefined')(() => {
       body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-face=working] .look { animation: face-scan 1.8s ease-in-out infinite; }
       body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-face=replying] .talk { animation: face-talk .34s ease-in-out infinite alternate; }
       body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-face=sleepy] #face-head { animation: face-breathe 4.5s ease-in-out infinite; }
-      body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-music] #face-head { animation: face-groove .55s ease-in-out infinite alternate; }
+      /* With music on she dances: a dip and a tilt to each side on the beat, headphones and all. */
+      body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-music] #face-head { animation: face-dance 1.05s ease-in-out infinite; }
+      body[data-motion-level=full]:not([data-page-hidden]) #moon-face-mark[data-music][data-face=idle] .eye { animation: face-dance-eyes 1.05s ease-in-out infinite; }
       @keyframes face-think { 0%,40%,100% { transform: translate(6px,-8px); } 55%,85% { transform: translate(-6px,-8px); } }
       @keyframes face-scan { 0%,100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
       @keyframes face-talk { from { transform: scaleY(.45); } to { transform: scaleY(1.1); } }
       @keyframes face-breathe { 50% { transform: translateY(2.5px); } }
-      @keyframes face-groove { from { transform: translateY(1.5px) rotate(-4deg); } to { transform: translateY(-1.5px) rotate(4deg); } }
+      @keyframes face-dance {
+        0%, 100% { transform: translateY(0) rotate(0); }
+        20% { transform: translateY(6px) rotate(-11deg) scale(1.05,.94); }
+        45% { transform: translateY(-5px) rotate(0) scale(.97,1.04); }
+        70% { transform: translateY(6px) rotate(11deg) scale(1.05,.94); }
+        90% { transform: translateY(-3px) rotate(0); }
+      }
+      @keyframes face-dance-eyes { 0%, 45%, 90%, 100% { transform: none; } 20%, 70% { transform: scaleY(.55); } }
     </style>
     <symbol id="moon-face-mark" viewBox="0 0 120 120" stroke="none">
       <g id="face-head">
@@ -88,10 +98,9 @@ if(typeof window!=='undefined')(() => {
           <ellipse class="talk" data-for="replying" cx="60" cy="86" rx="9" ry="7" fill="#081933"/>
         </g>
         <g data-for="music">
-          <path d="M11 60a49 49 0 0 1 98 0" fill="none" stroke="#cfe4ff" stroke-width="12"/>
           <path d="M11 60a49 49 0 0 1 98 0" fill="none" stroke="#2c4fd0" stroke-width="8"/>
-          <rect x="2" y="49" width="19" height="35" rx="8.5" fill="#2c4fd0" stroke="#cfe4ff" stroke-width="2.5"/>
-          <rect x="99" y="49" width="19" height="35" rx="8.5" fill="#2c4fd0" stroke="#cfe4ff" stroke-width="2.5"/>
+          <rect x="2" y="49" width="19" height="35" rx="8.5" fill="#2c4fd0"/>
+          <rect x="99" y="49" width="19" height="35" rx="8.5" fill="#2c4fd0"/>
         </g>
       </g>
     </symbol></svg>`);

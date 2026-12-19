@@ -601,15 +601,17 @@ body[data-island-up] #expanded > #tool-launcher { order: 1; }
 
 /* On the left or right side the island stands upright while it rests or is open: the face at the top,
  * then the name and clock, and when open the icons run down the side with the panel beside them.
- * --upright tells moon-surface.js to draw the liquid shape turned to match. Wider states (a toast,
- * the song card, a preview, a running job) stay level, as a card beside the edge. --side-h is the
+ * --upright tells moon-surface.js to draw the liquid shape turned to match. While music plays it stays
+ * upright (the face wears its headphones; the song shows when it is opened). Wider states (a toast,
+ * a preview, a running job with its Stop button) stay level, as a card beside the edge. --side-h is the
  * island's height, so it can be centred on --dock-y and stop 4px from the window's top and bottom. */
 body[data-island-side] #pill { --side-h: round(nearest, min(var(--pill-height), 100vh - 8px), var(--device-pixel)); }
 body[data-island-side] #pill:is(
-  [data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))),
+  [data-mode=idle]:not([data-job],[data-activity],[data-watching]),
   [data-mode=open]:not([data-preview],[data-music-peek])) { --upright: 1; }
+/* A song widens the level island; upright it keeps its usual length (212px). */
 body[data-island-side] #pill[data-mode=idle] {
-  --side-h: round(nearest, min(var(--pill-width), 100vh - 8px), var(--device-pixel));
+  --side-h: round(nearest, min(var(--pill-width), 212px, 100vh - 8px), var(--device-pixel));
 }
 body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
   /* --side-handle is the room for the icons and the bridge. The drawn panel runs from 78.5px past the docked
@@ -632,14 +634,14 @@ body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek
   }
 }
 /* The wider idle states keep their level size. */
-body[data-island-side] #pill[data-mode=idle]:is([data-job],[data-activity],[data-watching],:has(#compact #mini-track:not(:empty))) {
+body[data-island-side] #pill[data-mode=idle]:is([data-job],[data-activity],[data-watching]) {
   --side-h: round(nearest, min(var(--pill-height), 100vh - 8px), var(--device-pixel));
   width: var(--snapped-width);
 }
 /* Upright and resting: the face, then the name and clock reading down the side. */
-body[data-island-side] #pill[data-mode=idle] #compact { flex-direction: column; padding: 14px 9px 14px 0; }
-body[data-dock=right] #pill[data-mode=idle] #compact { padding: 14px 0 14px 9px; }
-body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact { flex-direction: column; padding: 14px 9px 14px 0; }
+body[data-dock=right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact { padding: 14px 0 14px 9px; }
+body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   & #compact > :is(#compact-name, #clock) { writing-mode: vertical-rl; }
   & #compact > .mini-signal { rotate: 90deg; }
 }
@@ -649,7 +651,8 @@ body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek
   /* Not stretched to the island's height: moon.js measures the page to size the island. */
   & #expanded { inset: 50% auto auto var(--side-page); translate: 0 -50%; width: calc(var(--frame-width) - 2 * var(--frame-inset)); }
   & #expanded > header {
-    position: absolute; inset: 50% auto auto calc(13px - var(--side-page)); translate: 0 -50%;
+    /* Centred on the handle as moon-surface.js draws it (7px to 58.5px from the docked edge). */
+    position: absolute; inset: 50% auto auto calc(10px - var(--side-page)); translate: 0 -50%;
     width: 36px; height: auto; padding-block: 6px; flex-direction: column;
   }
   & #expanded > header :is(#quick-links, .window-actions) { flex-direction: column; margin: 0; }
@@ -658,13 +661,13 @@ body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek
 body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
   /* Mirrored: the rim's room is on the left, the bridge on the right. */
   & #expanded { left: calc(var(--side-handle) - var(--side-page) + 2 * var(--frame-inset)); }
-  & #expanded > header { left: auto; right: calc(13px - var(--side-page)); }
+  & #expanded > header { left: auto; right: calc(12px - var(--side-page)); }
 }
 
 /* Resting in a corner the island bends around it (--corner-l tells moon-surface.js to draw an L): the face sits
  * in the corner, the name runs along the edge and the clock down the side. The mirrored island (a bottom corner)
  * turns its content back upright as a whole, so here the content is laid out as seen on screen. */
-body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   --corner-l: 1;
   & #compact { align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 10px 12px 0; }
   & #compact > #compact-name { margin-block: 7px; }
@@ -673,17 +676,28 @@ body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[d
   & #compact > .mini-signal { top: 128px; height: 16px; rotate: 90deg; }
 }
 @supports (width: round(nearest, 1px, 1px)) {
-  body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+  body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
     height: round(nearest, min(172px, 100vh - 8px), var(--device-pixel));
+    width: round(nearest, min(var(--pill-width), 212px, 100vw - 8px), var(--device-pixel));
   }
 }
-body[data-island-corner][data-island-up] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+body[data-island-corner][data-island-up] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   & #compact { align-items: flex-end; padding: 0 12px 10px; }
   & #compact > #clock { top: 62px; }
   & #compact > .mini-signal { top: 26px; }
 }
-body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):not(:has(#compact #mini-track:not(:empty))) {
+body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   --core-x: calc(100% - 30px);
   & #compact { flex-direction: row-reverse; }
   & #compact > :is(#clock, .mini-signal) { left: auto; right: 0; }
+}
+
+/* A floating island stays exactly where it was dropped: moon.js moves it inside the window the rest of
+   the way the window could not follow (--float-shift; 0 when docked). */
+#pill { translate: 0 var(--float-shift, 0px); }
+
+/* Upright or bent into a corner while music plays: the song title and cover give way to the name. */
+body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact {
+  & > :is(#mini-track, img) { display: none; }
+  & > #compact-name { display: block; }
 }

@@ -18,8 +18,11 @@ const timerShortcut = byId('timer-shortcut');
 timerShortcut.onclick = () => openFrame('timer');
 byId('music-shortcut').onclick = () => openFrame('music');
 let appliedRegions = [];
-// Where the island is docked on its display: an edge or a corner. Rust decides when a move ends
-// (dock_island) and calls moonIslandDock; the island is then laid out against that side of the window.
+// Where the island is on its display: docked to an edge or a corner, or floating where it was dropped.
+// Rust decides when a move ends (dock_island) and calls moonIslandDock; the island is then laid out
+// against that side of the window. A floating island is laid out as the top or bottom dock, and the
+// window follows it as far as the display allows; the page moves it the rest of the way (--float-shift),
+// so it stays exactly where it was dropped. Opened, it moves back as far as its panel needs to fit.
 // Docked at the bottom the whole island is mirrored, so its panels open upwards; on the left or right
 // it stands upright (vertical). The window itself always stays on the display.
 const DOCKS = ['top','bottom','left','right','top-left','top-right','bottom-left','bottom-right'];
@@ -38,15 +41,35 @@ function applyDock(dock, along) {
   if (Number.isFinite(at)) pill.style.setProperty(side ? '--dock-y' : '--dock-x', at + 'px');
   pill.style.removeProperty(side ? '--dock-x' : '--dock-y');
 }
-window.moonIslandDock = (dock, along) => {
+let floatShift = 0;
+const floating = () => localStorage.getItem('island-floating') === 'true';
+// Moves a floating island by floatShift, as far as the window allows. Returns the distance moved.
+function shiftIsland() {
+  const now = parseFloat(pill.style.getPropertyValue('--float-shift')) || 0;
+  if (!floatShift && !now) return 0;
+  const box = pill.getBoundingClientRect(), top = box.top - now, bottom = box.bottom - now;
+  const moved = Math.round(Math.max(4 - top, Math.min(innerHeight - 4 - bottom, floatShift)));
+  if (moved !== now) pill.style.setProperty('--float-shift', moved + 'px');
+  return moved;
+}
+window.moonIslandDock = (dock, along, top = null) => {
   applyDock(dock, along);
   localStorage.setItem('island-dock', islandDock());
+  localStorage.setItem('island-floating', String(Number.isFinite(top)));
   if (Number.isFinite(along)) localStorage.setItem('island-along', String(along));
+  pill.style.removeProperty('--float-shift');
+  floatShift = Number.isFinite(top) ? Math.round(top - islandBox()[1]) : 0;
+  localStorage.setItem('island-shift', String(floatShift));
+  shiftIsland();
   placeDialogs();
   lastShape = '';
   followAnimation();
 };
 applyDock(localStorage.getItem('island-dock') || 'top', Number(localStorage.getItem('island-along')) || innerWidth / 2);
+if (floating()) { floatShift = Number(localStorage.getItem('island-shift')) || 0; shiftIsland(); }
+// As a floating island opens or grows it moves back just enough for its panel to fit, and its click
+// region follows.
+new ResizeObserver(() => { if (floatShift || pill.style.getPropertyValue('--float-shift')) { shiftIsland(); followAnimation(); } }).observe(pill);
 // Open dialogs are in the top layer, outside the island, so each is placed to match the dock here.
 // Across: centred on the island, stopping at the window's sides. On the left or right they keep
 // their usual layout and sit beside the edge, level with the island.
@@ -67,7 +90,10 @@ function placeDialogs() {
     const width = box.offsetWidth, height = box.offsetHeight;
     const centre = dock.endsWith('left') ? 0 : dock.endsWith('right') ? innerWidth : Number.isFinite(x) ? x : innerWidth / 2;
     box.style.marginLeft = Math.round(Math.max(5, Math.min(innerWidth - width - 5, centre - width / 2))) + 'px';
+    const shifted = Math.abs(parseFloat(pill.style.getPropertyValue('--float-shift')) || 0);
     if (side && Number.isFinite(y)) box.style.top = Math.round(Math.max(5, Math.min(innerHeight - height - 5, y - height / 2))) + 'px';
+    // A floating island's dialog opens from where the island is (at the bottom, mirrored: from below it).
+    else if (shifted) box.style.top = Math.round(Math.max(5, Math.min(innerHeight - height - 5, 5 + shifted))) + 'px';
     else box.style.removeProperty('top');
     if (!islandUp()) {
       box.style.removeProperty('transform-origin');
@@ -96,11 +122,14 @@ function islandBox() {
   return [box.left, box.top, box.right, box.bottom];
 }
 function moveIsland(horizontal) {
-  return native('move_window', {horizontal, island: islandBox()}).then(dock => { if (dock) squish(); }).catch(console.error);
+  // The squish is for landing against an edge; a floating island is just put down.
+  // A click (nothing moved) plays nothing. Along a side the island slides up and down.
+  return native('move_window', {horizontal, vertical: islandSide(), island: islandBox()})
+    .then(dock => { if (dock && !/^(still|float):/.test(dock)) squish(); }).catch(console.error);
 }
 function settleIsland() {
   if (!native) return Promise.resolve();
-  return native('settle_island', {island: islandBox(), dock: islandDock()}).catch(console.error);
+  return native('settle_island', {island: islandBox(), dock: islandDock(), floating: floating()}).catch(console.error);
 }
 // A short squash against the edge it docked to, then a spring back. The face follows a moment later
 // with a little more give. The island only ever shrinks, so it stays inside its click region;
@@ -253,6 +282,7 @@ function followAnimation() {
   if (!native || regionFrame) return;
   regionFrame = requestAnimationFrame(() => {
     regionFrame = 0;
+    shiftIsland();
     if (pill.querySelector(':scope > dialog[open]')) placeDialogs();
     syncShape().catch(console.error);
   });
@@ -480,7 +510,8 @@ new MutationObserver(records => {
 let pull=null;
 function dragHeader(e){
   if(e.button!==0 || e.target.closest('button,input,textarea,select'))return;
-  if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,#sheet-name,.little-moon'))return;
+  // The gaps between the icons grab too: upright on a side they are most of the handle.
+  if(e.target!==e.currentTarget&&!e.target.closest('#frame-title,#sheet-name,.little-moon')&&!e.target.matches('#quick-links,.window-actions'))return;
   e.preventDefault();moveIsland(localStorage.getItem('island-movement')!=='free');
 }
 document.querySelector('#expanded>header').addEventListener('pointerdown',dragHeader);
