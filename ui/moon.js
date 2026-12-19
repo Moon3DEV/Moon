@@ -547,3 +547,9 @@ toolChannel.onmessage=({data})=>{
     if(row&&row.textContent===data.expected){row.firstChild.checked=data.done;saveSessionNotes();}
   }
 };
+
+// Dragging the island must move it, never drag its text out as a ghost (the clock stuck to the mouse).
+document.addEventListener('dragstart',event=>{
+  const at=event.target?.nodeType===3?event.target.parentElement:event.target;
+  if(at?.closest?.('#pill')&&!at.closest('input,textarea,[contenteditable]'))event.preventDefault();
+});

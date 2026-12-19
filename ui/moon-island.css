@@ -709,3 +709,10 @@ body[data-island-up]:not([data-island-corner]) #pill[data-mode=idle] #compact#co
 body[data-island-side] #pill[data-mode=open] #expanded > header #sheet-name#sheet-name { display: none; }
 /* The song card moves the island (moon.js), so dragging it does not select its text. */
 #pill #p-music .track-head { user-select: none; }
+
+/* Moving the island grabbed the clock or name as dragged text. The bar and the panel header are
+   handles, not text: they can't be selected or dragged. */
+#pill #compact, #pill #compact *, #pill #expanded > header, #pill #expanded > header * {
+  user-select: none;
+  -webkit-user-drag: none;
+}
