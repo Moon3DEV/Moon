@@ -1,4 +1,37 @@
 'use strict';
+const pictureSkipWords=new Set(['a','an','and','about','for','from','in','me','of','on','or','photo','photos','picture','pictures','please','show','the','this','texture','textures','to','with','image','images']);
+function pictureWords(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];}
+function pictureSearchPlan(topic){
+  const clean=String(topic||'').replace(/\s+/g,' ').trim().slice(0,160),hints=/\bkatanas?\b/i.test(clean)?['sword']:[];
+  const core=pictureWords(clean).filter(word=>!pictureSkipWords.has(word));
+  return {topic:clean,hints,core,person:/\b(?:person|people|portrait|portraits|actor|actress|singer|artist|character)\b/i.test(clean),query:[clean,...hints,'filetype:bitmap'].join(' ')};
+}
+function pictureRelevance(page,plan){
+  const info=page.imageinfo?.[0],meta=info?.extmetadata||{},title=String(page.title||'').replace(/^File:/,''),description=pictureText(meta.ImageDescription?.value),categories=(page.categories||[]).map(category=>String(category.title||'').replace(/^Category:/,'')).join(' ');
+  const titleWords=new Set(pictureWords(title)),allWords=new Set(pictureWords(title+' '+description+' '+categories));
+  if(plan.hints.length&&!plan.hints.some(word=>allWords.has(word)))return null;
+  const coreMatches=plan.core.filter(word=>allWords.has(word));
+  if(plan.core.length&&!coreMatches.length)return null;
+  if(plan.core.length>1&&coreMatches.length<Math.min(2,plan.core.length))return null;
+  let score=0;
+  for(const word of plan.core)score+=titleWords.has(word)?8:allWords.has(word)?3:0;
+  for(const word of plan.hints)score+=titleWords.has(word)?7:allWords.has(word)?4:0;
+  const people=/\b(?:people|portraits?|persons?|women|men|activists)\b/i.test(categories);
+  if(people&&!plan.person)score-=plan.hints.length?12:2;
+  return score-(Number(page.index)||0)/1000;
+}
+function rankPicturePages(pages,plan){
+  return (pages||[]).map(page=>({page,score:pictureRelevance(page,plan)})).filter(item=>item.score!==null)
+    .sort((a,b)=>b.score-a.score||(a.page.index||0)-(b.page.index||0)).slice(0,12).map(item=>item.page);
+}
+async function searchPicturePages(query){
+  const params=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'20',prop:'imageinfo|categories',iiprop:'url|size|mime|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|UsageTerms|ImageDescription',iiextmetadatalanguage:'en',iiurlwidth:'1600',cllimit:'10',clshow:'!hidden'});
+  const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error('Image search is unavailable.');
+  let data;try{data=await response.json();}catch{throw Error('Wikimedia image search returned an invalid response. Try again shortly.');}
+  if(data.error){if(data.error.code==='cirrussearch-too-busy-error')throw Error('Wikimedia image search is busy right now. Try again in a moment.');throw Error('Wikimedia image search could not complete.');}
+  return data.query?.pages||[];
+}
 async function showPictures(topic,job=null){
   const id=++sequence;const current=()=>id===sequence&&(job===null||job===jobId);
   if(job===null){busy(true);turn('user',question.value.trim());question.value='';question.oninput();}
@@ -6,30 +39,40 @@ async function showPictures(topic,job=null){
     launchTarget='Search Wikimedia Commons for pictures of '+topic;
     if((job===null&&!await consent('Open apps'))||!current())return;
     statusText('Finding pictures…');
-    const params=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',generator:'search',gsrsearch:topic,gsrnamespace:'6',gsrlimit:'5',prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|UsageTerms',iiextmetadatalanguage:'en',iiurlwidth:'1600'});
-    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
-    if(!response.ok)throw Error('Image search is unavailable.');
-    const data=await response.json();if(!current())return;
-    const matches=(data.query?.pages||[]).sort((a,b)=>a.index-b.index).filter(p=>/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(p.imageinfo?.[0]?.thumburl)&&p.imageinfo[0].descriptionurl?.startsWith('https://commons.wikimedia.org/')).slice(0,3);
-    if(!matches.length)throw Error('I couldn’t find a picture for “'+topic+'”.');
-    pill.dataset.gallery='';turn('assistant','Pictures of '+topic);const gallery=document.createElement('div');gallery.className='image-results';
-    pictureUrls=[];pictureChoices=[];activePhoto=null;
-    for(const p of matches){
-      const info=p.imageinfo[0],button=document.createElement('button'),img=new Image(),name=p.title.replace(/^File:/,'').replace(/\.[^.]+$/,'');
-      img.alt=name;img.referrerPolicy='no-referrer';img.src=info.thumburl;button.title=name+' · Open full resolution';
-      const original=/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(info.url)?info.url:info.thumburl;pictureUrls.push(original);
-      const choice=pictureChoice(p,info,name,topic);pictureChoices.push(choice);if(matches.length===1)activePhoto=original;
-      button.append(img,document.createTextNode(name));button.onclick=()=>{activePhoto=original;runJob([plannedStep('navigate',original)]);};
-      const item=document.createElement('div'),credit=document.createElement('button'),save=document.createElement('button'),actions=document.createElement('div');credit.className='picture-credit';credit.textContent='Source & license';credit.onclick=()=>runJob([plannedStep('navigate',info.descriptionurl)]);
-      save.className='picture-credit picture-save';save.textContent='Save';save.title='Save this picture in Pictures with its source and license';save.onclick=()=>savePicture(choice);actions.className='picture-actions';actions.append(save,credit);item.append(button,actions);gallery.append(item);
+    const plan=pictureSearchPlan(topic),pages=await searchPicturePages(plan.query);if(!current())return;
+    const matches=rankPicturePages(pages,plan).filter(page=>{
+      const info=page.imageinfo?.[0];return /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(info?.thumburl||'')&&/^https:\/\/commons\.wikimedia\.org\//.test(info?.descriptionurl||'')&&/^image\//i.test(info?.mime||'');
+    });
+    if(!matches.length)throw Error('I couldn’t find a close picture match for “'+topic+'”. Try adding an object type, color, or style.');
+    pill.dataset.gallery='';turn('assistant','Pictures of '+topic);const gallery=document.createElement('section'),slide=document.createElement('div'),preview=document.createElement('button'),img=new Image(),placeholder=document.createElement('span'),title=document.createElement('div'),footer=document.createElement('div'),actions=document.createElement('div'),save=document.createElement('button'),credit=document.createElement('button'),navigation=document.createElement('div'),count=document.createElement('span'),next=document.createElement('button');
+    gallery.className='image-results';gallery.setAttribute('role','region');gallery.setAttribute('aria-label','Picture results for '+topic);
+    slide.className='picture-slide';preview.className='picture-preview';preview.type='button';img.alt='';img.referrerPolicy='no-referrer';placeholder.className='picture-placeholder';placeholder.textContent='Preview unavailable';placeholder.hidden=true;preview.append(img,placeholder);
+    title.className='picture-title';footer.className='picture-footer';actions.className='picture-actions';save.className='picture-credit picture-save';save.type='button';save.textContent='Save';save.title='Save this picture in Pictures with its source and license';credit.className='picture-credit';credit.type='button';credit.textContent='Source & license';actions.append(save,credit);
+    navigation.className='picture-navigation';count.className='picture-count';count.setAttribute('aria-live','polite');next.className='picture-next';next.type='button';next.textContent='Another one';next.setAttribute('aria-label','Show another picture');navigation.append(count,next);footer.append(actions,navigation);slide.append(preview,title,footer);gallery.append(slide);
+    const choices=matches.map(page=>{const info=page.imageinfo[0],name=page.title.replace(/^File:/,'').replace(/\.[^.]+$/,''),original=/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(info.url)?info.url:info.thumburl;return {...pictureChoice(page,info,name,topic),thumbnail:info.thumburl,original};});
+    pictureChoices=choices;pictureUrls=choices.map(choice=>choice.original);activePhoto=null;activePictureGallery=gallery;
+    let index=0;
+    function renderChoice(){
+      const choice=choices[index];img.hidden=false;placeholder.hidden=true;img.src=choice.thumbnail;img.alt=choice.name;title.textContent=choice.name;count.textContent=(index+1)+' of '+choices.length;preview.title=choice.name+' · Open full resolution';preview.setAttribute('aria-label','Open '+choice.name+' at full resolution');
+      preview.onclick=()=>{if(activePictureGallery===gallery)activePhoto=choice.original;runJob([plannedStep('navigate',choice.original)]);};
+      save.onclick=()=>savePicture(choice);credit.onclick=()=>runJob([plannedStep('navigate',choice.page)]);
+      if(activePictureGallery===gallery)activePhoto=choice.original;
     }
-    byId('transcript').append(gallery);gallery.scrollIntoView({block:'nearest'});
+    img.onerror=()=>{img.hidden=true;placeholder.hidden=false;};img.onload=()=>{img.hidden=false;placeholder.hidden=true;};
+    next.hidden=choices.length<2;
+    next.onclick=()=>{
+      if(next.disabled||choices.length<2)return;
+      next.disabled=true;slide.classList.add('is-changing');
+      window.setTimeout(()=>{index=(index+1)%choices.length;renderChoice();requestAnimationFrame(()=>{slide.classList.remove('is-changing');next.disabled=false;});},120);
+    };
+    renderChoice();byId('transcript').append(gallery);gallery.scrollIntoView({block:'nearest'});
   }catch(e){if(job!==null)throw e;if(current())turn('assistant',e.message||String(e));}
   finally{if(job===null&&id===sequence){busy(false);statusText(providerName());}}
 }
 
 
 let pictureChoices=[];
+let activePictureGallery=null;
 const pictureSaveTypes=['image/jpeg','image/png','image/gif','image/webp'];
 function pictureText(html){const box=document.createElement('template');box.innerHTML=String(html||'');return box.content.textContent.replace(/\s+/g,' ').trim().slice(0,400);}
 // Saves the full picture when Moon can store it as it is, otherwise the 1600 px copy.

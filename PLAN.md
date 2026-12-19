@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Route picture and texture searches to the Wikimedia gallery before generic web research; preserve the existing save confirmation. Branch pushed; tests and real app behavior not checked. | Codex | `fix/picture-search-routing` | `ui/task-router.js`, `ui/pictures.js` |
+| Improve picture relevance and show one large result at a time, with an “Another one” fade transition; keep the save and source controls. | Codex | `improve/picture-gallery-presentation` | `ui/pictures.js`, `ui/moon-frames.css`, `tests/pictures.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Microphone keybind: Settings → Controls, one key or a combination, works anywhere in Windows. Offline tests pass. | Khodor-Jarkas | `feat/mic-mute-keybind` | `src-tauri/src/hotkeys.rs` (new), `main.rs`, `Cargo.toml` (one windows-sys feature), end of `ui/island.js`, `ui/memory-center.js` |
@@ -174,6 +174,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Music preview sizing, hover and Lyrics controls (PR 17)
 - Living Island V4 design (PR 18)
 - Save a picture with its source and license (PR 19)
+- Route picture and texture searches to the Wikimedia gallery before generic web research (PR 27)
 - Light mode: readable Settings (PR 20)
 - Island stays on screen and opens upwards near the bottom (PR 21)
 - Island docks to any edge or corner, upright on the sides, an L in corners (PR 22)

@@ -53,20 +53,22 @@ const page=(n,info)=>({index:n,title:'File:Picture '+n+'.jpg',imageinfo:[{
     assert.equal(ctx.pictureChoice('',terms,'Picture 3','cats').license,'Public domain');
   }
 
-  // The gallery shows Save under every picture, and fetches license details.
+  // The gallery shows one relevant picture at a time, with Save and source controls.
   {
     const {ctx,transcript}=load();let asked='';
-    ctx.fetch=async url=>{asked=url;return {ok:true,json:async()=>({query:{pages:[page(1),page(2),page(3)]}})};};
+    const pages=[1,2,3].map(n=>({...page(n),title:'File:Red panda '+n+'.jpg',categories:[{title:'Category:Red pandas'}]}));
+    ctx.fetch=async url=>{asked=url;return {ok:true,json:async()=>({query:{pages}})};};
     ctx.jobId=null;await ctx.showPictures('red pandas');
     assert.match(asked,/iiprop=url%7Csize%7Cmime%7Cextmetadata/);
     assert.match(asked,/iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CUsageTerms/);
-    const gallery=transcript.children.at(-1),items=gallery.children;
-    assert.equal(items.length,3);
-    for(const item of items){
-      const row=item.children[1];
-      assert.equal(row.className,'picture-actions');
-      assert.deepEqual(row.children.map(b=>b.textContent),['Save','Source & license']);
-    }
+    assert.match(asked,/gsrlimit=20/);
+    const gallery=transcript.children.at(-1),slide=gallery.children[0];
+    assert.equal(gallery.children.length,1,'only the current picture is shown');
+    assert.equal(slide.className,'picture-slide');
+    assert.equal(slide.children[1].textContent,'Red panda 1');
+    const row=slide.children[2].children[0];
+    assert.equal(row.className,'picture-actions');
+    assert.deepEqual(row.children.map(b=>b.textContent),['Save','Source & license']);
     assert.equal(ctx.pictureChoices().length,3);
     assert.equal(ctx.pictureChoices()[1].topic,'red pandas');
   }
