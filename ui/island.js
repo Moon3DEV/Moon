@@ -500,13 +500,28 @@ async function takeFile(file){
     const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read the PDF file.'));r.readAsDataURL(file);});
     const extracted=await native('extract_pdf_text',{data:String(data).split(',')[1]});
     item={name:file.name,mime:'application/pdf',text:extracted.text,pages:extracted.pages,truncated:extracted.truncated};
-  }else if(['image/jpeg','image/png','image/webp'].includes(mime)){
-    const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read file.'));r.readAsDataURL(file);});item.data=data.split(',')[1];
+  }else if(/^image\/(jpeg|png|webp|gif)$/.test(mime)||['jpg','jpeg','png','webp','gif'].includes(ext)){
+    item.mime='image/jpeg';item.data=await pictureForModel(file);
   }else if(ext==='docx'){item.text=await docxText(file);}
   else if(mime.startsWith('text/')||['txt','md','csv','json','log','js','py','rs','yaml','yml'].includes(ext)){item.text=await file.text();}
-  else throw Error('Drop a PDF, DOCX, text file, PNG, JPEG or WebP.');
+  else throw Error('Drop a PDF, DOCX, text file, PNG, JPEG, GIF or WebP.');
   if(item.text!==undefined && (!item.text.trim()||(item.mime!=='application/pdf'&&new TextEncoder().encode(item.text).length>12000)))throw Error('Choose a document with readable text under 12,000 bytes.');
   if(epoch===fileEpoch){clearScreen();setFile(item);statusText(item.mime==='application/pdf'?'PDF text extracted on this PC · ask Sophie a question':'File attached · ask a question');}
+}
+// Pictures are sent as a JPEG no larger than the model reads (2576px on the long edge) and well under
+// the API's 5 MB limit: a phone photo is often bigger, and a file's name can disagree with its real type.
+async function pictureForModel(file){
+  let picture;try{picture=await createImageBitmap(file);}catch{throw Error('Could not read this picture. Try a PNG or JPEG.');}
+  try{
+    for(const [edge,quality] of [[2576,.9],[2048,.82],[1568,.75],[1024,.7]]){
+      const scale=Math.min(1,edge/Math.max(picture.width,picture.height));
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(picture.width*scale));canvas.height=Math.max(1,Math.round(picture.height*scale));
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(picture,0,0,canvas.width,canvas.height);
+      const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+      if(data&&data.length<=3800000)return data;
+    }
+  }finally{picture.close();}
+  throw Error('This picture is too large to send.');
 }
 async function docxText(file){
   const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer);

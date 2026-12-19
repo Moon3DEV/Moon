@@ -16,7 +16,6 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Island fixes after testing PR 22: floats where it is dropped (snaps only near an edge), slides along a side, stays upright or an L while music plays, centred icons; headphones without the white outline, and she dances to music. PR 23, offline tests pass. | Khodor-Jarkas | `fix/island-free-and-music` | `src-tauri/src/windows.rs`, `ui/moon.js`, `ui/moon-face.js`, end of `ui/moon-island.css` |
 | Music and websites in any browser: a Settings choice (Opera GX, Chrome, Edge, Brave or the Windows default) replaces the fixed Opera GX; the Spotify app first, its web player when it is not installed; pause and next aim at the player that is playing. Offline tests pass. | Khodor-Jarkas | `feat/music-apps-and-browsers` | `src-tauri/src/browser.rs` (new), `safety.rs`, `main.rs`, `desktop/Destination.cs`, `desktop/Desktop.cs`, `ui/agent.js`, `ui/island.js` and the Opera GX lines in `context.js`, `extras.js`, `intent.js`, `jobs.js`, `memory.js`, `memory-center.js`, `playbooks.js`, `requests.js`, `streaming.js`, `task-router.js` |
 
 ## Build storage on GitHub
@@ -177,3 +176,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Light mode: readable Settings (PR 20)
 - Island stays on screen and opens upwards near the bottom (PR 21)
 - Island docks to any edge or corner, upright on the sides, an L in corners (PR 22)
+- Island floats where it is dropped; upright and corner shapes with music; Sophie dances (PR 23)
+- Island centred at the bottom, song card moves it, rounded corner L, text no longer drags; pictures Claude accepts (PR 24)
