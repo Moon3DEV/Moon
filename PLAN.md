@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Improve picture relevance and show one large result at a time, with an “Another one” fade transition; keep the save and source controls. | Codex | `improve/picture-gallery-presentation` | `ui/pictures.js`, `ui/moon.css`, `ui/moon-frames.css` |
+| Improve picture relevance and show one large result at a time, with an “Another one” fade transition; keep the save and source controls. | Codex | `improve/picture-gallery-presentation` | `ui/pictures.js`, `ui/moon-frames.css`, `tests/pictures.cjs` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Microphone keybind: Settings → Controls, one key or a combination, works anywhere in Windows. Offline tests pass. | Khodor-Jarkas | `feat/mic-mute-keybind` | `src-tauri/src/hotkeys.rs` (new), `main.rs`, `Cargo.toml` (one windows-sys feature), end of `ui/island.js`, `ui/memory-center.js` |
