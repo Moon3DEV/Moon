@@ -36,7 +36,7 @@ function matchedPlaybook(text){
 function escapeRegExp(value){return String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
 function playbookTarget(book){
   if(!book)return 'active';
-  if(['netflix','youtube','disney-plus','prime-video','youtube-music'].includes(book.id))return 'Opera GX';
+  if(['netflix','youtube','disney-plus','prime-video','youtube-music'].includes(book.id))return (globalThis.moonBrowser?.name||'Opera GX');
   if(book.id==='spotify')return 'Spotify';if(book.id==='discord')return 'Discord';if(book.id==='roblox')return 'Roblox';
-  return 'Opera GX';
+  return (globalThis.moonBrowser?.name||'Opera GX');
 }

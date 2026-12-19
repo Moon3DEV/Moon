@@ -9,9 +9,9 @@ for(const [field,fallback] of [[codingAgent,'Codex'],[codingFolder,'']]){
 segmented(codingAgent);
 function memoryReply(words){
   if(/^(?:what(?:'s| is) my (?:web )?browser|which (?:web )?browser do i use)$/i.test(words))
-    return 'You use Opera GX.';
+    return 'You use '+(globalThis.moonBrowser?.name||'Opera GX')+'.';
   if(/^what do you remember(?: about me)?$/i.test(words))
-    return ['You use Opera GX.',preference.value].filter(Boolean).join('\n')||'Your memory is empty.';
+    return ['You use '+(globalThis.moonBrowser?.name||'Opera GX')+'.',preference.value].filter(Boolean).join('\n')||'Your memory is empty.';
   const command=/^remember (?:that )?(.+)$/i.exec(words)||/^(.+?)[,.!]?\s+remember (?:it|that|this)$/i.exec(words);
   if(!command)return null;
   const fact=command[1].replace(/[,!.]+$/,'').trim();

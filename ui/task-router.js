@@ -259,7 +259,7 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
     }catch(error){return {kind:'invalid',goal:raw,error};}
   }
   const stream=typeof parseStreamingTask==='function'?parseStreamingTask(raw):null;
-  if(stream)return {kind:'playbook',playbook:stream.app,task:stream,goal:raw,target:'Opera GX'};
+  if(stream)return {kind:'playbook',playbook:stream.app,task:stream,goal:raw,target:(globalThis.moonBrowser?.name||'Opera GX')};
   // Simple website-opening requests are deterministic. Resolve them before
   // app playbooks or the vision agent can turn them into a screen-reading task.
   const directWebsite=typeof namedBrowserRequest==='function'?namedBrowserRequest(text):null;

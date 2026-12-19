@@ -45,7 +45,7 @@ function desktopStep(operation,input){
   if(!['open','close','minimize','maximize','restore','focus'].includes(op))throw Error('Unknown desktop action.');
   let target=input.replace(/\b(?:webrowser|webbrowser|webrow[sz]er)\b/ig,'web browser').trim().replace(/\s+(?:for me|please)$/i,'').trim();
   if(!target||target.length>2048||/[\x00-\x1f]/.test(target))throw Error('Name an app, window, or website for this step.');
-  if(/^(?:(?:my|your|the|a)\s+)?(?:default\s+)?(?:web\s+|internet\s+)?browser$/i.test(target) && op==='open')target='Opera GX';
+  if(/^(?:(?:my|your|the|a)\s+)?(?:default\s+)?(?:web\s+|internet\s+)?browser$/i.test(target) && op==='open')target=(globalThis.moonBrowser?.name||'Opera GX');
   else if(/^(?:(?:my|the)\s+)?note\s*pad(?:\s+(?:app|window))?$/i.test(target))target='Notepad';
   const label=op+' '+target;
   if(op==='open' && Object.hasOwn(aliases,target.toLowerCase()))return {op:'navigate',target:aliases[target.toLowerCase()],label,kind:'Open apps'};
@@ -629,7 +629,7 @@ byId('p-ask').addEventListener('submit',async e=>{
     try{steps=parseJob(raw);}catch(err){parseError=err;}
     if(!steps&&!parseError)return;
     if(hasPlanner() && steps?.length===1 && steps[0].op==='open' &&
-      !['Notepad','default browser','Opera GX','Roblox','Minecraft','Minecraft Java'].some(name=>name.toLowerCase()===steps[0].target.toLowerCase()) &&
+      !['Notepad','default browser','Opera GX','Chrome','Edge','Brave','Roblox','Minecraft','Minecraft Java'].some(name=>name.toLowerCase()===steps[0].target.toLowerCase()) &&
       !Object.hasOwn(aliases,steps[0].target.toLowerCase()))return;
     if(hasPlanner() && (parseError || steps?.some(s=>s.op==='open' && (s.target.split(/\s+/).length>5 || /\b(?:and|then|which|where)\b/i.test(s.target)))))return;
   }

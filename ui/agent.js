@@ -23,11 +23,11 @@ function agentIntent(words){
   if(/^(?:how (?:do|can|would|could) (?:i|you)|explain how|what (?:would|will) happen if)\b/i.test(words))return null;
   if(typeof itemIntent==='function'&&/\b(?:on|in) youtube$/i.test(words)&&itemIntent(words)){
     const opened=[recentTarget(),lastOpenedTarget].find(t=>t?.site&&t.label.toLowerCase()==='youtube');
-    return {app:opened?.target||'Opera GX'};
+    return {app:opened?.target||(globalThis.moonBrowser?.name||'Opera GX')};
   }
   const app=/\b(discord|spotify|minecraft|roblox)\b/i.exec(words)?.[1];
   if(app&&/\b(find|tell|message|send|play|mine|walk|move|describe|look|what|press|click|here|search)\b/i.test(words)&&!(/roblox/i.test(app)&&/\b(join|experience|called)\b/i.test(words)))return {app};
-  if(/\bclose (?:all )?(?:the )?other tabs\b/i.test(words))return {app:'Opera GX'};
+  if(/\bclose (?:all )?(?:the )?other tabs\b/i.test(words))return {app:(globalThis.moonBrowser?.name||'Opera GX')};
   if(/^(mine the block|walk forward)\b/i.test(words))return {app:'Minecraft'};
   const named=/^(?:type|write|click|press|scroll|search for) .+? (?:in|inside|using) (?:the )?([\p{L}\d ._-]{1,60})$/iu.exec(words)
     ||/^(?:use|control) ([\p{L}\d ._-]{1,60}?) (?:to|and) (?:type|write|click|press|search|scroll)\b/iu.exec(words);
@@ -40,9 +40,9 @@ function agentIntent(words){
     const item=itemIntent(words);
     if(item){
       if(item.mediaSearch||item.verb==='play'&&(/\b(?:music|songs?|tracks?|playlist|mix|videos?)\b/i.test(item.phrase)||
-        !item.transport&&!/\b(?:chess|roblox|minecraft|game|calculator|timer|notes?)\b/i.test(item.phrase)))return {app:'Opera GX'};
+        !item.transport&&!/\b(?:chess|roblox|minecraft|game|calculator|timer|notes?)\b/i.test(item.phrase)))return {app:(globalThis.moonBrowser?.name||'Opera GX')};
       const target=recentTarget()?.target||working.screenSubject?.window||'';
-      return {app:target|| (requestedDisplayHint(words)?'Opera GX':'active')};
+      return {app:target|| (requestedDisplayHint(words)?(globalThis.moonBrowser?.name||'Opera GX'):'active')};
     }
   }
   return null;
@@ -382,8 +382,8 @@ function agentDestination(target,task,playbook){
   const site=explicitSite||(Object.hasOwn(agentSites,playbook)?playbook:'')||knownSite;
   const webContext=known?.site||/^(?:opera|default browser|web browser|browser|opera(?: gx)?(?:\.exe)?|chrome|firefox|edge|brave)$/i.test(target)||
     /^(?:opera|chrome|msedge|firefox|brave|vivaldi)$/i.test(screenApp);
-  const processTarget=known?.site||site&&site!=='spotify'?'Opera GX':screenApp||known?.label||
-    (/^window:\d+:\d+$/.test(target)?'Opera GX':target);
+  const processTarget=known?.site||site&&site!=='spotify'?(globalThis.moonBrowser?.name||'Opera GX'):screenApp||known?.label||
+    (/^window:\d+:\d+$/.test(target)?(globalThis.moonBrowser?.name||'Opera GX'):target);
   const browser=!/\broblox\b/i.test(task)&&(!!webContext||
     (!!site&&site!=='spotify')||/\b(?:website|web page|browser|on this site)\b|https?:\/\/|\b[a-z0-9-]+\.(?:com|net|org|io|tv|co|app|dev)\b/i.test(task));
   if(!browser){
@@ -394,9 +394,9 @@ function agentDestination(target,task,playbook){
   const remembered=site&&[recentTarget(),lastOpenedTarget].find(row=>
     row?.site&&agentSiteKey(row.label)===site&&/^window:\d+:\d+$/.test(row.target));
   return {
-    target:exactWindow?target:remembered?.target||'Opera GX',
-    displayName:agentSites[site]?.name||known?.label||(target==='active'?'Opera GX':target),
-    browser:true,site:agentSites[site]||null,processTarget:'Opera GX'
+    target:exactWindow?target:remembered?.target||(globalThis.moonBrowser?.name||'Opera GX'),
+    displayName:agentSites[site]?.name||known?.label||(target==='active'?(globalThis.moonBrowser?.name||'Opera GX'):target),
+    browser:true,site:agentSites[site]||null,processTarget:(globalThis.moonBrowser?.name||'Opera GX')
   };
 }
 function boundSiteMatches(site,binding){
@@ -688,12 +688,12 @@ async function runDesktopAgent(target,task,id,invoke=native){
   // A workflow can pass the exact window opened by its previous step. Keep
   // that binding authoritative so stale screen memory cannot switch tabs.
   target=target.startsWith('window:')?target:explicit?.app||target.replace(/:\s+(?:find|click|press|look|select|type|tap|locate)\b.*$/i,'').trim();
-  const playbookBrowser=target==='Opera GX'&&Object.hasOwn(agentSites,working.playbook);
+  const playbookBrowser=target===(globalThis.moonBrowser?.name||'Opera GX')&&Object.hasOwn(agentSites,working.playbook);
   const boundStep=session&&working.plan?.steps?.[working.plan.next];
   const verifiedTarget=/^window:\d+:\d+$/.test(target)&&boundStep?.useOpenedWindow&&boundStep.target===target;
   if(!explicit&&!verifiedTarget&&!playbookBrowser&&target!=='active'&&!task.toLowerCase().includes(target.toLowerCase())){
     const recent=recentTarget();
-    if(recent?.site&&target==='Opera GX'&&/^window:\d+:\d+$/.test(recent.target)&&/^(?:opera(?: gx)?|youtube(?: music)?)$/i.test(recent.label))target=recent.target;
+    if(recent?.site&&target===(globalThis.moonBrowser?.name||'Opera GX')&&/^window:\d+:\d+$/.test(recent.target)&&/^(?:opera(?: gx)?|(?:google )?chrome|(?:microsoft )?edge|brave|youtube(?: music)?)$/i.test(recent.label))target=recent.target;
     else if(recent&&(['last','current tab','browser','current window',recent.label.toLowerCase(),recent.target.toLowerCase()].includes(target.toLowerCase())))target=recent.target;
     else if(clarifiedTarget?.task===task)target=clarifiedTarget.app;
     else {awaitingTarget={task,at:Date.now()};throw Error('Which app should I use for this task?');}
@@ -705,7 +705,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
   // the browser on that monitor instead of reusing a stale app/window from
   // the last task (which may have been a game on another display).
   if(displayHint&&visibleItem?.verb==='play'){
-    destination={...destination,target:'Opera GX',displayName:'Opera GX',browser:true,site:null,processTarget:'Opera GX'};
+    destination={...destination,target:(globalThis.moonBrowser?.name||'Opera GX'),displayName:(globalThis.moonBrowser?.name||'Opera GX'),browser:true,site:null,processTarget:(globalThis.moonBrowser?.name||'Opera GX')};
   }
   const {displayName,browser:browserTask,site}=destination;
   target=destination.target;
@@ -827,7 +827,7 @@ async function runDesktopAgent(target,task,id,invoke=native){
       try{return await tool('bind',bindArgs);}
       catch(error){
         if(!browserTask||!target.startsWith('window:')||!/That window closed/i.test(String(error)))throw error;
-        return tool('bind',{...bindArgs,window:'Opera GX'});
+        return tool('bind',{...bindArgs,window:(globalThis.moonBrowser?.name||'Opera GX')});
       }
     };
     try{binding=await bind();}catch(e){
@@ -835,12 +835,20 @@ async function runDesktopAgent(target,task,id,invoke=native){
       if(candidates?.length>1){
         for(const candidate of candidates)await invoke('launch',{target:candidate.token,operation:'highlight-window',confirmed:true}).catch(()=>{});
         const selected=await chooseAgentWindow(candidates);if(!selected)throw Error('Window selection cancelled.');
-        saveStep('Window selected','Selected '+(selected.title||'Opera window')+' by numbered choice.','',null,{method:'window resolver',window:selected.token,process:selected.process||'opera'});
+        saveStep('Window selected','Selected '+(selected.title||(globalThis.moonBrowser?.name||'Opera GX')+' window')+' by numbered choice.','',null,{method:'window resolver',window:selected.token,process:selected.process||(globalThis.moonBrowser?.process||'opera')});
         binding=await tool('bind',{...bindArgs,window:selected.token});
       }else{
         if(dry||!(/No running window/i.test(String(e)))||!(scope.browser||scope.app==='spotify'||scope.app==='discord'||/\bopen|launch\b/i.test(task)))throw e;
-        const appToOpen=scope.browser?'Opera GX':target;
-        await agentPermission('Open apps');await invoke('launch',{target:appToOpen,operation:null,confirmed:true});
+        let appToOpen=scope.browser?(globalThis.moonBrowser?.name||'Opera GX'):target;
+        await agentPermission('Open apps');
+        try{await invoke('launch',{target:appToOpen,operation:null,confirmed:true});}
+        catch(error){
+          // The Spotify app is used first; without it, its web player opens in the chosen browser.
+          if(scope.app!=='spotify'||scope.browser||!/No Start menu app/i.test(String(error)))throw error;
+          await invoke('launch',{target:'https://open.spotify.com/',operation:'browse',confirmed:true});
+          appToOpen=(globalThis.moonBrowser?.name||'Opera GX');scope.browser=true;
+          saveStep('Spotify web player','The Spotify app is not installed, so Spotify opened in '+appToOpen+'.','');
+        }
         // Check immediately, then poll more often while the app is likely to
         // appear. Keep the existing five-second launch window for slower apps.
         const bindAt=[0,80,180,320,520,850,1350,2100,3300,5000],launchedAt=Date.now();
@@ -852,10 +860,10 @@ async function runDesktopAgent(target,task,id,invoke=native){
         }
       }
     }
-    if(scope.browser)saveStep('Bound Opera GX window',binding.title||'Connected to the normal browser window','',null,{method:'browser',window:binding.window,process:binding.process||'opera',url:binding.url||'',title:binding.title||''});
+    if(scope.browser)saveStep('Bound '+(globalThis.moonBrowser?.name||'Opera GX')+' window',binding.title||'Connected to the normal browser window','',null,{method:'browser',window:binding.window,process:binding.process||(globalThis.moonBrowser?.process||'opera'),url:binding.url||'',title:binding.title||''});
     if(scope.browser&&site&&!boundSiteMatches(site,binding)){
       await agentPermission('Open apps');
-      if(access.level==='Guarded'&&!await agentQuestion('Open this site in Opera GX?',site.home))throw Error('Opening the website was cancelled.');
+      if(access.level==='Guarded'&&!await agentQuestion('Open this site in '+(globalThis.moonBrowser?.name||'Opera GX')+'?',site.home))throw Error('Opening the website was cancelled.');
       const before=await browserContext(null,site.home);
       await tool('navigate',{url:site.home,newTab:true});
       if(before)await browserContext(before,site.home);

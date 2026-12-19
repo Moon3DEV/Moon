@@ -155,7 +155,9 @@ internal static class Desktop {
             }
         }
         var s=ActiveSession(manager);
-        if(source!=null){var matches=new System.Collections.Generic.List<GlobalSystemMediaTransportControlsSession>();foreach(var session in manager.GetSessions())if(session.SourceAppUserModelId.IndexOf(source,StringComparison.OrdinalIgnoreCase)>=0)matches.Add(session);if(matches.Count!=1)throw new Exception("Cannot identify a unique media session for this app.");s=matches[0];}
+        if(source!=null){var matches=new System.Collections.Generic.List<GlobalSystemMediaTransportControlsSession>();foreach(var session in manager.GetSessions())if(session.SourceAppUserModelId.IndexOf(source,StringComparison.OrdinalIgnoreCase)>=0)matches.Add(session);// Several players in one app (two browser tabs): the one that is playing, if only one is.
+            if(matches.Count>1){var playing=matches.FindAll(m=>m.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);if(playing.Count==1)matches=playing;}
+            if(matches.Count!=1)throw new Exception(matches.Count==0?"No music is playing in this app.":"Cannot identify a unique media session for this app.");s=matches[0];}
         if(action.StartsWith("netflix-")){
             action=action.Substring(8);
             var matches=new System.Collections.Generic.List<GlobalSystemMediaTransportControlsSession>();

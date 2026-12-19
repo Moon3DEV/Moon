@@ -23,13 +23,13 @@ function plannedStep(operation,target){
   // Never run the appended prose. Execution keeps the original user goal.
   if(operation==='interact'&&target.includes('|')){
     const name=target.split('|',1)[0].trim();
-    if(!/^(?:opera(?: gx)?|spotify|discord|window:\d+:\d+)$/i.test(name))throw Error('Use one app name for this step.');
-    target=/^opera(?: gx)?$/i.test(name)?'Opera GX':name;
+    if(!/^(?:opera(?: gx)?|(?:google )?chrome|(?:microsoft )?edge|brave|spotify|discord|window:\d+:\d+)$/i.test(name))throw Error('Use one app name for this step.');
+    target=/^(?:opera(?: gx)?|(?:google )?chrome|(?:microsoft )?edge|brave)$/i.test(name)?(globalThis.moonBrowser?.name||'Opera GX'):name;
   }
   if(operation==='interact'||operation==='move-display')return step(operation,'Manage windows',operation==='interact'?'Inspect '+target:'Move window');
   if(operation==='read-page')return step('read-page','Open apps','Read visible text on '+new URL(target).hostname);
   if(operation==='join')return step('join','Open apps','Request Roblox join · '+target);
-  if(operation==='netflix')return step('interact','Manage windows','Continue watching on Netflix','Opera GX');
+  if(operation==='netflix')return step('interact','Manage windows','Continue watching on Netflix',(globalThis.moonBrowser?.name||'Opera GX'));
   if(operation==='inbox'){
     const provider=['gmail','outlook'].includes(target.toLowerCase())?target.toLowerCase():mailProvider.value;
     return step('inbox','Open apps','Check '+(provider==='gmail'?'Gmail':'Outlook')+' for unread mail',provider);

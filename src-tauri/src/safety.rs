@@ -525,16 +525,16 @@ pub async fn launch(app:AppHandle,target:String,confirmed:bool,operation:Option<
             if parts.len()!=3{return Err("Missing window, field or text.".into())}
             cmd.arg("--type").args(parts);"Manage windows"
         }else if operation.as_deref()==Some("read-page"){
-            cmd.args(["--read-page","Opera GX",&target]);"Open apps"
+            cmd.args(["--read-page",crate::browser::chosen(),&target]);"Open apps"
         }else if operation.as_deref()==Some("inbox"){
-            cmd.args(["--inbox",&target,"Opera GX"]);"Open apps"
+            cmd.args(["--inbox",&target,crate::browser::chosen()]);"Open apps"
         }else if operation.as_deref()==Some("browse"){
-            cmd.args(["--browse",&target,"Opera GX"]);"Open apps"
+            cmd.args(["--browse",&target,crate::browser::chosen()]);"Open apps"
         }else if operation.as_deref()==Some("press-control"){
             let (window,label)=target.split_once('|').ok_or("Missing window or control label")?;
             cmd.args(["--press",window,label]);"Manage windows"
-        }else if operation.is_none()&&["browser","web browser","default browser","chrome","google chrome","opera gx","opera","brave","edge","opera-gx"].iter().any(|name|target.eq_ignore_ascii_case(name)){
-            cmd.args(["--open","Opera GX"]);"Open apps"
+        }else if let (None,Some(browser))=(operation.as_deref(),crate::browser::named(&target)){
+            cmd.args(["--open",browser]);"Open apps"
         }else if let Some(op)=operation{
             if !["minimize","maximize","restore","focus","close","highlight-window"].contains(&op.as_str()){return Err("Unknown window action.".into())}
             let action=if op=="highlight-window"{allow_foreground=false;"highlight"}else{op.as_str()};

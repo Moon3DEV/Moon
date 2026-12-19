@@ -56,8 +56,8 @@ function resumeTarget(text){
   }else if(!/^[\p{L}\d ._-]{1,50}$/u.test(text)||/^(?:open|close|send|play|cancel|stop|show|create|move|put|all|what|how|can|could|tell|pause|resume|skip|check|read|inspect|look|focus|search|find|type|click|press|delete|launch|switch|help|fix|why|where|when)\b/i.test(text)){
     awaitingTarget=null;return null;
   }
-  // The remembered “my web browser” is the user's default browser, Opera GX.
-  if(/^(?:(?:my|the|default) )?(?:(?:web|internet) )?browser$/i.test(text.trim()))text='Opera GX';
+  // “My web browser” is the browser chosen in Settings.
+  if(/^(?:(?:my|the|default) )?(?:(?:web|internet) )?browser$/i.test(text.trim()))text=(globalThis.moonBrowser?.name||'Opera GX');
   awaitingTarget=null;
   clarifiedTarget={task:pending.task,app:text.trim()};
   return {...clarifiedTarget,remaining:pending.remaining||[]};
