@@ -24,6 +24,20 @@ function localTaskFields(text){
     screen:typeof screenRequest==='function'&&screenRequest(text)
   };
 }
+function pictureSearchTopic(text){
+  let value=String(text||'').trim();
+  if(typeof requestBody==='function')value=requestBody(value);
+  value=value.replace(/[.!?]+$/,'').replace(/\s+/g,' ').trim();
+  const match=/^(?:show|find|get|bring up|pull up|look(?: online)? for|search(?: (?:the web|online|the internet))? for)(?: me)?\s+(?:(?:some|a|an|the|real|actual|seamless|tileable)\s+)*(pictures?|photos?|images?|textures?)\s+(?:of|for|about)\s+(.+)$/i.exec(value);
+  if(!match)return null;
+  let topic=match[2].trim()
+    .replace(/\s+(?:and then\s+)?(?:show|display|bring up|pull up)\s+me$/i,'')
+    .replace(/\s+(?:online|on the web|on the internet)$/i,'')
+    .replace(/[,.!?]+$/,'').trim();
+  if(!topic)return null;
+  if(/^textures?$/i.test(match[1])&&!/\btextures?\b/i.test(topic))topic+=' texture';
+  return topic.slice(0,160);
+}
 // An incomplete request is not permission to guess a target or capture a screen.
 function clarifyRequest(text,goal,pending){
   const reply=message=>({kind:'memory',goal,remembered:{reply:message}});
@@ -159,6 +173,8 @@ function decideRequest(text,raw,command){
   if(/^(?:make (?:it|this|that) (?:smaller|bigger)|do (?:it|that) for me)$/i.test(text))
     return {kind:'memory',goal,remembered:{reply:/^make/i.test(text)?'Do you mean the window, the text size, or the page zoom?':'Which action would you like me to take?'}};
   if(Object.values(local).some(Boolean))return {kind:'local',goal,local};
+  const pictureTopic=pictureSearchTopic(text);
+  if(pictureTopic)return {kind:'intent',steps:[plannedStep('pictures',pictureTopic)],goal};
   if(webResearchRequest(text))return {kind:'research',goal};
   const resolved=window.sophiaMemory?.resolveText(text)||text;
   return routeTaskRequest(resolved,goal,local);
