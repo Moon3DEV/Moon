@@ -4,20 +4,35 @@ function pictureWords(value){return String(value||'').normalize('NFD').replace(/
 function pictureSearchPlan(topic){
   const clean=String(topic||'').replace(/\s+/g,' ').trim().slice(0,160),hints=/\bkatanas?\b/i.test(clean)?['sword']:[];
   const core=pictureWords(clean).filter(word=>!pictureSkipWords.has(word));
-  return {topic:clean,hints,core,person:/\b(?:person|people|portrait|portraits|actor|actress|singer|artist|character)\b/i.test(clean),query:[clean,...hints,'filetype:bitmap'].join(' ')};
+  const phrase=clean.replace(/"/g,' ').replace(/\s+/g,' ').trim();
+  return {topic:clean,hints,core,person:/\b(?:person|people|portrait|portraits|actor|actress|singer|artist|character)\b/i.test(clean),primaryQuery:['intitle:"'+phrase+'"',...hints,'filetype:bitmap'].join(' '),query:[clean,...hints,'filetype:bitmap'].join(' ')};
+}
+function pictureWordVariants(word){
+  const variants=new Set([word]);
+  if(word==='leaves')variants.add('leaf');else if(word==='leaf')variants.add('leaves');
+  else if(/[^aeiou]ies$/.test(word))variants.add(word.slice(0,-3)+'y');
+  else if(/(?:ches|shes|xes|zes|sses)$/.test(word))variants.add(word.slice(0,-2));
+  else if(/[^s]s$/.test(word))variants.add(word.slice(0,-1));
+  if(word==='katana')variants.add('sword');
+  if(word==='sakura'){variants.add('cherry');variants.add('blossom');}
+  if(word==='cherry'||word==='blossom')variants.add('sakura');
+  return variants;
 }
 function pictureRelevance(page,plan){
   const info=page.imageinfo?.[0],meta=info?.extmetadata||{},title=String(page.title||'').replace(/^File:/,''),description=pictureText(meta.ImageDescription?.value),categories=(page.categories||[]).map(category=>String(category.title||'').replace(/^Category:/,'')).join(' ');
-  const titleWords=new Set(pictureWords(title)),allWords=new Set(pictureWords(title+' '+description+' '+categories));
-  if(plan.hints.length&&!plan.hints.some(word=>allWords.has(word)))return null;
-  const coreMatches=plan.core.filter(word=>allWords.has(word));
-  if(plan.core.length&&!coreMatches.length)return null;
-  if(plan.core.length>1&&coreMatches.length<Math.min(2,plan.core.length))return null;
+  const titleWords=new Set(pictureWords(title)),categoryWords=new Set(pictureWords(categories)),descriptionWords=new Set(pictureWords(description));
+  const matches=(word,words)=>[...pictureWordVariants(word)].some(variant=>words.has(variant));
+  const strongMatches=plan.core.filter(word=>matches(word,titleWords)||matches(word,categoryWords));
+  const requiredMatches=plan.core.length>1?Math.ceil(plan.core.length*.6):plan.core.length;
+  if(plan.core.length&&!strongMatches.length)return null;
+  if(plan.core.length>1&&strongMatches.length<requiredMatches)return null;
+  if(plan.hints.length&&!plan.hints.some(word=>matches(word,titleWords)||matches(word,categoryWords)))return null;
   let score=0;
-  for(const word of plan.core)score+=titleWords.has(word)?8:allWords.has(word)?3:0;
-  for(const word of plan.hints)score+=titleWords.has(word)?7:allWords.has(word)?4:0;
+  for(const word of plan.core)score+=matches(word,titleWords)?12:matches(word,categoryWords)?8:matches(word,descriptionWords)?1:0;
+  for(const word of plan.hints)score+=matches(word,titleWords)?10:matches(word,categoryWords)?7:0;
   const people=/\b(?:people|portraits?|persons?|women|men|activists)\b/i.test(categories);
-  if(people&&!plan.person)score-=plan.hints.length?12:2;
+  if(people&&!plan.person)score-=6;
+  if(plan.core.length>1&&strongMatches.length===plan.core.length)score+=4;
   return score-(Number(page.index)||0)/1000;
 }
 function rankPicturePages(pages,plan){
@@ -39,10 +54,11 @@ async function showPictures(topic,job=null){
     launchTarget='Search Wikimedia Commons for pictures of '+topic;
     if((job===null&&!await consent('Open apps'))||!current())return;
     statusText('Finding pictures…');
-    const plan=pictureSearchPlan(topic),pages=await searchPicturePages(plan.query);if(!current())return;
-    const matches=rankPicturePages(pages,plan).filter(page=>{
+    const plan=pictureSearchPlan(topic),isImage=page=>{
       const info=page.imageinfo?.[0];return /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(info?.thumburl||'')&&/^https:\/\/commons\.wikimedia\.org\//.test(info?.descriptionurl||'')&&/^image\//i.test(info?.mime||'');
-    });
+    },pages=await searchPicturePages(plan.primaryQuery);if(!current())return;
+    let matches=rankPicturePages(pages,plan).filter(isImage);
+    if(!matches.length){const fallback=await searchPicturePages(plan.query);if(!current())return;matches=rankPicturePages(fallback,plan).filter(isImage);}
     if(!matches.length)throw Error('I couldn’t find a close picture match for “'+topic+'”. Try adding an object type, color, or style.');
     pill.dataset.gallery='';turn('assistant','Pictures of '+topic);const gallery=document.createElement('section'),slide=document.createElement('div'),preview=document.createElement('button'),img=new Image(),placeholder=document.createElement('span'),title=document.createElement('div'),footer=document.createElement('div'),actions=document.createElement('div'),save=document.createElement('button'),credit=document.createElement('button'),navigation=document.createElement('div'),count=document.createElement('span'),next=document.createElement('button');
     gallery.className='image-results';gallery.setAttribute('role','region');gallery.setAttribute('aria-label','Picture results for '+topic);
@@ -65,7 +81,7 @@ async function showPictures(topic,job=null){
       next.disabled=true;slide.classList.add('is-changing');
       window.setTimeout(()=>{index=(index+1)%choices.length;renderChoice();requestAnimationFrame(()=>{slide.classList.remove('is-changing');next.disabled=false;});},120);
     };
-    renderChoice();byId('transcript').append(gallery);gallery.scrollIntoView({block:'nearest'});
+    renderChoice();byId('transcript').append(gallery);gallery.scrollIntoView({block:'end'});
   }catch(e){if(job!==null)throw e;if(current())turn('assistant',e.message||String(e));}
   finally{if(job===null&&id===sequence){busy(false);statusText(providerName());}}
 }
