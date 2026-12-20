@@ -65,7 +65,7 @@ async function showPictures(topic,job=null){
       next.disabled=true;slide.classList.add('is-changing');
       window.setTimeout(()=>{index=(index+1)%choices.length;renderChoice();requestAnimationFrame(()=>{slide.classList.remove('is-changing');next.disabled=false;});},120);
     };
-    renderChoice();byId('transcript').append(gallery);gallery.scrollIntoView({block:'nearest'});
+    renderChoice();byId('transcript').append(gallery);gallery.scrollIntoView({block:'end'});
   }catch(e){if(job!==null)throw e;if(current())turn('assistant',e.message||String(e));}
   finally{if(job===null&&id===sequence){busy(false);statusText(providerName());}}
 }
