@@ -14,10 +14,9 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Improve picture search relevance, keep previews fully visible, and scroll each result fully into view. | Codex | `fix/picture-preview-cropping` | `ui/pictures.js`, `ui/moon-frames.css` |
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Microphone keybind: Settings → Controls, one key or a combination, works anywhere in Windows. Offline tests pass. | Khodor-Jarkas | `feat/mic-mute-keybind` | `src-tauri/src/hotkeys.rs` (new), `main.rs`, `Cargo.toml` (one windows-sys feature), end of `ui/island.js`, `ui/memory-center.js` |
+| App groups: saved lists of apps, websites and folders by any name. “Open my work stuff” opens them, “close my work stuff” closes them after a confirmation (apps still ask to save), “save what’s open as work” saves one. Edited in Settings → Controls. Offline tests pass. | Khodor-Jarkas | `feat/app-groups` | end of `ui/context.js`, end of `ui/island.js`, two lines in `ui/task-router.js`, `desktop/Destination.cs` (open a folder) |
 
 ## Build storage on GitHub
 
@@ -28,7 +27,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
 2. ~~Automatic updates inside Moon~~ Done, see **Details**.
 3. **Better speech**, French and English. Sophie answers in English for now.
-4. **Small improvements:** ~~lyrics that match~~ (done), ~~saving a picture with its source and license~~ (done), opening and closing "my station".
+4. **Small improvements:** ~~lyrics that match~~ (done), ~~saving a picture with its source and license~~ (done), opening and closing app groups (in progress).
 5. **Let the AI understand requests itself**, in small steps. Keeps Moon's purpose and every permission check. Covers shorter answers, follow-up questions, documents and screen help.
 6. **Control center:** screenshot, QR, color picker, Wi-Fi, Bluetooth, volume, command box, file drop zone.
 7. **Phone**, Android first, from anywhere: files first, then the PC screen. Needs its own plan for security before any code.
@@ -87,7 +86,7 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 
 - ~~Lyrics~~ Done: cleans the title, checks song and artist, has timing buttons, and stays visible while the mic is on.
 - ~~"Download it"~~ Done: Save under each picture, or "download it" in chat. Saves in `Pictures\Moon\<topic>` with a text file for the source and license.
-- "Open / close my station": saved groups of apps, sites and folders. Closing lets apps ask to save work.
+- "Open / close my work stuff" (any name, not the word station): saved groups of apps, sites and folders. Closing lets apps ask to save work. In progress on `feat/app-groups`.
 
 ### 5. Let the AI understand requests itself
 
@@ -182,3 +181,5 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Island floats where it is dropped; upright and corner shapes with music; Sophie dances (PR 23)
 - Island centred at the bottom, song card moves it, rounded corner L, text no longer drags; pictures Claude accepts (PR 24)
 - Music and websites in any browser chosen in Settings; Spotify app first, web player otherwise (PR 25)
+- Microphone keybind in Settings → Controls (PR 26)
+- Picture search: relevance, previews not cropped, each result scrolled into view (PR 29)

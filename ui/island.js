@@ -638,3 +638,33 @@ window.moonMicHotkey=()=>micButton.click();
   button.textContent=label(saved);
   if(saved)apply(saved,true);
 })();
+
+// Settings → Controls → App groups: one group per line, "name: item, item, item". Items are app
+// names, websites or folders. "open my <name>" and "close my <name>" use them (see context.js).
+(()=>{
+  const box=document.createElement('textarea');box.id='app-groups';box.rows=4;box.maxLength=4000;box.spellcheck=false;
+  box.placeholder='work: Discord, Notion, github.com, C:\\Users\\you\\Projects\ngaming: Steam, Discord, twitch.tv';
+  const row=document.createElement('label');row.append('App groups · one per line, then say “open my work” or “close my work”',box);
+  const note=document.createElement('small');note.id='app-groups-note';note.setAttribute('aria-live','polite');
+  const anchor=byId('mic-keybind-note');
+  if(anchor)anchor.after(row,note);else byId('settings-frames')?.append(row,note);
+  const show=()=>{box.value=Object.entries(appGroups()).map(([name,items])=>name+': '+items.join(', ')).join('\n');};
+  box.onchange=()=>{
+    const groups={},problems=[];
+    for(const [n,line] of box.value.split('\n').entries()){
+      if(!line.trim())continue;
+      const at=line.indexOf(':');
+      const name=at>0?line.slice(0,at).trim():'',items=at>0?line.slice(at+1).split(',').map(item=>item.trim()).filter(Boolean):[];
+      if(!name||name.length>40||!items.length){problems.push('Line '+(n+1)+' needs a name, a colon and at least one app.');continue;}
+      if(items.some(item=>item.length>260||/[\u0000-\u001f]/.test(item))){problems.push('Line '+(n+1)+' has an item that is too long.');continue;}
+      groups[name]=[...new Set(items)].slice(0,12);
+    }
+    if(Object.keys(groups).length>20)problems.push('Keep it to 20 groups.');
+    if(problems.length){note.textContent=problems.join(' ');return;}
+    localStorage.setItem('app-groups',JSON.stringify(groups));
+    note.textContent=Object.keys(groups).length?'Saved '+Object.keys(groups).join(', ')+'.':'No app groups.';
+  };
+  addEventListener('app-groups-changed',show);
+  // context.js, which reads the groups, loads after this file.
+  if(document.readyState==='complete')show();else addEventListener('load',show,{once:true});
+})();

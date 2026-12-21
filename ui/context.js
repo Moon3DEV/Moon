@@ -194,6 +194,8 @@ function namedBrowserRequest(text){
 
 // Ordered by specificity. Both typed and finalized microphone input enter here.
 function routeDesktopRequest(text,raw){
+  const appGroup=appGroupRequest(text);
+  if(appGroup)return appGroup;
   const sequence=/^(?:open|visit|launch|go (?:on|to))\s+(?:my\s+)?(youtube|spotify)(?:,? (?:and then |then |and )?|,\s*)(play .+)$/i.exec(text);
   if(sequence&&typeof itemIntent==='function'&&itemIntent(sequence[2])){
     const spotify=/spotify/i.test(sequence[1]);
@@ -215,4 +217,73 @@ function routeDesktopRequest(text,raw){
   if(app)return {step:plannedStep('interact',app.app)};
   if(messageContract(raw)&&/^(?:send|tell|message)\b/i.test(text))return {ask:'Which app should I use for this message?'};
   return null;
+}
+
+// App groups: saved lists of apps, websites and folders that open or close together, by any name
+// ("open my work stuff", "close my gaming apps"). Edited in Settings → Controls, or saved from what
+// is open ("save what's open as work"). Closing asks each window to close, so apps with unsaved work
+// still ask to save. Stored as {name: [items]} in localStorage "app-groups".
+function appGroups(){
+  try{const groups=JSON.parse(localStorage.getItem('app-groups')||'{}');return groups&&typeof groups==='object'&&!Array.isArray(groups)?groups:{};}
+  catch{return {};}
+}
+const appGroupKey=name=>String(name||'').toLowerCase().replace(/^(?:my|the)\s+/,'')
+  .replace(/\s+(?:stuff|apps|things|setup|group|windows|programs)$/,'').replace(/\s+/g,' ').trim();
+function findAppGroup(name){
+  const key=appGroupKey(name),groups=appGroups();
+  const found=key&&Object.keys(groups).find(saved=>appGroupKey(saved)===key);
+  return found?{name:found,items:groups[found]}:null;
+}
+function appGroupRequest(text){
+  const save=/^(?:save|remember|keep) (?:what(?:'s|’s| is) open|(?:all )?(?:my )?open (?:apps|windows)|this setup|these apps) as (?:my |a |the )?(.{1,40}?)(?: group)?[.!]*$/i.exec(text);
+  if(save)return {saveGroup:save[1].trim()};
+  const named=/^(open|launch|start|load|bring up|close|quit|exit|shut down|close down) (?:up )?(?:all (?:of )?)?(?:my|the) (.{1,40}?)[.!]*$/i.exec(text);
+  const group=named&&findAppGroup(named[2]);
+  if(!group)return null;
+  if(/^(?:close|quit|exit|shut)/i.test(named[1]))return {closeApps:group};
+  // Websites open in the browser chosen in Settings; apps and folders open as themselves.
+  return {steps:group.items.map(item=>plannedStep(/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/i.test(item)?'navigate':'open',item))};
+}
+// Whether an open window belongs to a group item: an app by its process or window name, a website
+// by a browser window showing it, a folder by its File Explorer window.
+function appGroupOwns(item,win){
+  const low=value=>String(value||'').toLowerCase(),flat=value=>low(value).replace(/[\s._-]/g,'');
+  const title=low(win.title),process=low(win.process);
+  if(/^[a-z]:[\\/]/i.test(item)){
+    const folder=low(item.replace(/[\\/]+$/,'').split(/[\\/]/).pop());
+    return process==='explorer'&&(title===folder||title.startsWith(folder+' - '));
+  }
+  const site=/^(?:https?:\/\/)?(?:www\.)?([\w-]+)\.[a-z][\w.-]*(?:\/\S*)?$/i.exec(item)?.[1]||(Object.hasOwn(websites,low(item))?low(item):'');
+  if(site)return !!win.browser&&title.includes(low(site));
+  return flat(process)===flat(item)||title===low(item)||new RegExp('[-–—|] '+low(item).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$').test(title);
+}
+async function saveOpenAsGroup(name,invoke=native){
+  if(!await consent('Manage windows'))return;
+  const list=JSON.parse(await invoke('launch',{operation:'list-windows',target:'visible',confirmed:true}));
+  const items=[...new Set(list.map(win=>win.browser?(globalThis.moonBrowser?.name||'Opera GX'):win.process).filter(Boolean))].slice(0,12);
+  if(!items.length){turn('assistant','Nothing is open to save.');return;}
+  const groups=appGroups(),existing=findAppGroup(name);
+  if(existing)delete groups[existing.name];
+  groups[name]=items;localStorage.setItem('app-groups',JSON.stringify(groups));
+  window.dispatchEvent(new Event('app-groups-changed'));
+  turn('assistant','Saved '+name+': '+items.join(', ')+'. Say “open my '+name+'” or “close my '+name+'”. Add websites or folders in Settings → Controls.');
+}
+async function closeAppGroup(group,invoke=native){
+  const id=++jobId;let count=0;busy(true);
+  try{
+    if(!await consent('Manage windows')||id!==jobId)return;
+    const list=JSON.parse(await invoke('launch',{operation:'list-windows',target:'visible',confirmed:true}));
+    const close=list.filter(win=>group.items.some(item=>appGroupOwns(item,win)));
+    if(!close.length){turn('assistant','Nothing from '+group.name+' is open.');return;}
+    const detail=close.map(win=>win.process+' · '+win.title+(win.browser?' (the whole browser window)':'')).join('\n');
+    if(id!==jobId||!await agentQuestion('Close '+close.length+' window'+(close.length===1?'':'s')+' from '+group.name+'?',detail)||id!==jobId)return;
+    if(agentDry.checked){turn('assistant','Dry run complete. All windows are still open.');return;}
+    for(const win of close){
+      if(id!==jobId)return;
+      showWork(count,close.length,'Closing '+win.title);
+      await invoke('launch',{operation:'close-listed',target:JSON.stringify([win.token,win.title]),confirmed:true});count++;
+    }
+    turn('assistant','Closed '+count+' window'+(count===1?'':'s')+' from '+group.name+'. Apps with unsaved work ask before they close.');
+  }catch(error){turn('assistant','Closed '+count+'. '+String(error.message||error));}
+  finally{clearWork();busy(false);}
 }
