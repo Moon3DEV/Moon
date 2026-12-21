@@ -601,6 +601,12 @@ internal static class Destination {
             path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
             arguments=@"shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft";
         }else if(browser)path=DefaultBrowser();
+        // A folder from an app group opens in File Explorer.
+        else if(target.Length<=260&&Path.IsPathRooted(target)&&Directory.Exists(target)){
+            path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+            var folder=Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);if(folder.EndsWith(":"))folder+="\\.";
+            arguments="\""+folder+"\""; // no trailing backslash, so the closing quote is not escaped
+        }
         else if(Uri.TryCreate(target,UriKind.Absolute,out uri)){
             if((uri.Scheme!="https" && uri.Scheme!="http") || uri.Host.Length==0 || uri.UserInfo.Length!=0)throw new Exception("Use an HTTP or HTTPS website address.");
             path=uri.AbsoluteUri;

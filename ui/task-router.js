@@ -336,6 +336,8 @@ async function dispatchTaskRoute(route){
     if(r.closeTools){await closeToolGroup(r.closeTools);return true;}
     if(r.steps){await runJob(r.steps);return true;}
     if(r.bulk){await closeGroup(r.bulk);return true;}
+    if(r.closeApps){await closeAppGroup(r.closeApps);return true;}
+    if(r.saveGroup){await saveOpenAsGroup(r.saveGroup);return true;}
     if(r.ask){awaitingTarget={task:route.goal,at:Date.now(),remaining:[]};storeWorking();turn('assistant',r.ask);return true;}
     if(r.step){await runJob([r.step]);return true;}
   }
