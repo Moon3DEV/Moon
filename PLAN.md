@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| App groups: saved lists of apps, websites and folders by any name. “Open my work stuff” opens them, “close my work stuff” closes them after a confirmation (apps still ask to save), “save what’s open as work” saves one. Edited in Settings → Controls. Offline tests pass. | Khodor-Jarkas | `feat/app-groups` | end of `ui/context.js`, end of `ui/island.js`, two lines in `ui/task-router.js`, `desktop/Destination.cs` (open a folder) |
+| Understanding requests, steps 1 and 2: a phrase test set on the real page code, and questions no longer control the front window. Offline tests pass. | Khodor-Jarkas | `feat/phrase-tests` | `ui/task-router.js`, one rule in `ui/context.js`, one text in `ui/island.js`, new `tests/phrase*`, one line in `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
@@ -27,7 +27,7 @@ The storage for build files filled up on 17 December 2026. 19 old installers wer
 1. ~~Smaller installer and automatic publishing~~ Done, see **Details**.
 2. ~~Automatic updates inside Moon~~ Done, see **Details**.
 3. **Better speech**, French and English. Sophie answers in English for now.
-4. **Small improvements:** ~~lyrics that match~~ (done), ~~saving a picture with its source and license~~ (done), opening and closing app groups (in progress).
+4. **Small improvements:** ~~lyrics that match~~ (done), ~~saving a picture with its source and license~~ (done), ~~opening and closing app groups~~ (done).
 5. **Let the AI understand requests itself**, in small steps. Keeps Moon's purpose and every permission check. Covers shorter answers, follow-up questions, documents and screen help.
 6. **Control center:** screenshot, QR, color picker, Wi-Fi, Bluetooth, volume, command box, file drop zone.
 7. **Phone**, Android first, from anywhere: files first, then the PC screen. Needs its own plan for security before any code.
@@ -86,14 +86,14 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 
 - ~~Lyrics~~ Done: cleans the title, checks song and artist, has timing buttons, and stays visible while the mic is on.
 - ~~"Download it"~~ Done: Save under each picture, or "download it" in chat. Saves in `Pictures\Moon\<topic>` with a text file for the source and license.
-- "Open / close my work stuff" (any name, not the word station): saved groups of apps, sites and folders. Closing lets apps ask to save work. In progress on `feat/app-groups`.
+- ~~"Open / close my work stuff"~~ Done, with any name: saved groups of apps, sites and folders. Closing lets apps ask to save work.
 
 ### 5. Let the AI understand requests itself
 
 The safety parts are good and stay. Fixed word rules decide most requests before the AI sees them, the AI gets little history, and it never sees the results of its actions.
 
-1. A phrase test set, to measure before and after
-2. Quick wins: real chat history, short answers by default, "summarize it", no guessed targets, Groq replies shown as they are written
+1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 22 December: 96 of 133 right, 26 left to the AI, 11 wrong (26 wrong before).
+2. Quick wins: real chat history, short answers by default, "summarize it", ~~no guessed targets~~ (questions done, a few phrases left), Groq replies shown as they are written
 3. Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay.
 4. A new chat loop, behind a switch
 5. Groq and ChatGPT support
@@ -183,3 +183,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Music and websites in any browser chosen in Settings; Spotify app first, web player otherwise (PR 25)
 - Microphone keybind in Settings → Controls (PR 26)
 - Picture search: relevance, previews not cropped, each result scrolled into view (PR 29)
+- App groups: open, close or save a named set of apps, websites and folders (PR 30)
