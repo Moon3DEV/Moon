@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Understanding requests, step 2: real chat history, short answers, Groq replies shown as they are written. Offline tests pass, no real AI tried yet. | Khodor-Jarkas | `feat/chat-memory` | `ui/memory.js`, one line in `ui/sophia.js`, `src-tauri/src/groq.rs`, `src-tauri/src/safety.rs`, new `tests/chat-history.cjs`, small edits in `tests/conversation-memory.cjs`, `tests/phrases.txt` and `tests/run-offline.cjs` |
+| Lyrics fit the island on the sides and in the corners. Checked in the page preview, not in the installed app. | Khodor-Jarkas | `fix/lyrics-on-the-edges` | `ui/moon-island.css`, `ui/music-view.js` |
 
 ## Build storage on GitHub
 
@@ -185,3 +185,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Picture search: relevance, previews not cropped, each result scrolled into view (PR 29)
 - App groups: open, close or save a named set of apps, websites and folders (PR 30)
 - Phrase test set, and questions no longer control the front window (PR 31)
+- Understanding requests, step 2: real chat history, short answers, Groq replies shown as they are written (PR 32)
