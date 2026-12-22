@@ -6,8 +6,8 @@
 ## Done
 Priority 5, step 2.
 - **Real chat history.** The AI used to get only the new question, plus a few earlier lines as "untrusted data". It now gets the last questions and answers as a real conversation, so "and in 2014?", "tell me more" and "summarize it" work from the last answer. `chatHistory` in `ui/memory.js`; only the chat box asks for it (`history:true` in `ui/sophia.js`). Tasks, screen checks and Discord reading send what they did before.
-- It uses the messages already kept on the PC, so Forget, Edit and Clear still apply. Messages older than 6 hours are left out. Up to 12 messages, less for Groq (8,000 characters) and local models (6,500).
-- The six messages before the newest six are now kept when old ones are summarized. Before, the AI could be left with only the last two or three exchanges.
+- It uses the messages already kept on the PC, so Forget, Edit and Clear still apply. Messages older than 6 hours are left out. Up to 12 messages, less for Groq (4,500 characters, because its free plan allows 8,000 tokens a minute) and local models (6,500).
+- The six messages before the newest six are now kept when older ones are summarized. Before, the AI could be left with only the last two or three exchanges. A message is either kept or summarized, never both, so forgetting it once is enough.
 - **Short answers by default:** one to three sentences, longer when asked. The instructions also say to act only on the latest message and not to repeat earlier actions. In `src-tauri/src/safety.rs`.
 - **Groq replies appear as they are written.** `Stream` in `src-tauri/src/groq.rs`. A desktop plan is still collected and checked whole before anything runs. Desktop actions and item lookups do not stream.
 
@@ -18,6 +18,7 @@ Priority 5, step 2.
 
 ## Not tested, or broken
 - No real AI was called. Try a Groq chat, a follow-up, and "open Notepad and calculator" in the installed app.
+- With Groq, only the first 3,000 characters of a very long answer are sent back for "summarize it".
 - Groq's documentation does not show whether a streamed action arrives whole or in pieces. Both are handled.
 
 ## Still in progress (files to leave alone)

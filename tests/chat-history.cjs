@@ -33,7 +33,8 @@ async function ask(text,options={}){
 
   fresh();const long='A long answer. '.repeat(300);
   say('explain black holes',long);
-  for(const request of [{},{groq:true},{cloud:false}])assert.equal((await ask('summarize it',{request}))[1]?.content,long,'A long answer is there to summarize.');
+  for(const request of [{},{cloud:false}])assert.equal((await ask('summarize it',{request}))[1]?.content,long,'A long answer is there to summarize.');
+  assert.equal((await ask('summarize it',{request:{groq:true}}))[1]?.content,long.slice(0,3000)+'…');
 
   fresh();say('open discord','Opening Discord.');context.rememberMessage('assistant','Discord is open.');
   assert.equal((await ask('thanks'))[1].content,'Opening Discord.\nDiscord is open.');
@@ -44,7 +45,7 @@ async function ask(text,options={}){
   for(const request of [{},{groq:true},{cloud:false}])for(const text of ['😀'.repeat(6000),'x'+'😀'.repeat(6000),'مرحبا '.repeat(3000)]){
     fresh();for(let i=0;i<9;i++)say(text,text);
     sent=await ask('ok',{request});assert(sent.length>1);
-    assert(sent.slice(0,-1).reduce((n,m)=>n+m.content.length,0)<=(request.groq?8000:request.cloud===false?6500:16000));
+    assert(sent.slice(0,-1).reduce((n,m)=>n+m.content.length,0)<=(request.groq?4500:request.cloud===false?6500:16000));
   }
 
   fresh();for(let i=0;i<20;i++){say('question '+i,'answer '+i);assert((await ask('next '+i)).length>=Math.min(2*i+3,9),'Never forgets the last few exchanges.');context.rememberMessage('assistant','reply '+i);}
@@ -54,6 +55,17 @@ async function ask(text,options={}){
 
   fresh();say('my secret plan','Noted.');window.sophiaConversationMemory.forget('messages',1);window.sophiaConversationMemory.forget('messages',0);
   assert(!JSON.stringify(await ask('hi')).includes('secret'),'Forgotten messages are not sent.');
+
+  // A message is in one place at a time, so forgetting or editing it there is enough, before or after it is summarized.
+  const memory=window.sophiaConversationMemory;
+  for(const wait of [2,5,9,12])for(const change of ['forget','edit']){
+    fresh();say('remember my secret word','Noted.');
+    for(let i=0;i<wait;i++)say('remember step '+i,'Done '+i);
+    const state=memory.snapshot(),found=['messages','older','summary'].flatMap(section=>state[section].map((row,i)=>[section,i,row.content??row])).filter(row=>row[2].includes('secret'));
+    assert(found.length<=1,'Kept twice after '+wait+' exchanges.');
+    if(found.length)assert(change==='forget'?memory.forget(found[0][0],found[0][1]):memory.edit(found[0][0],found[0][1],'changed'));
+    for(let i=0;i<12;i++){assert(!JSON.stringify(await ask('later '+i)).includes('secret'),'Forgotten for good.');context.rememberMessage('assistant','Fine '+i);}
+  }
 
   fresh();say('who won the world cup in 2018?','France.');context.rememberMessage('user','check');let plain;
   await context.modelCall({cloud:true,messages:[{role:'user',content:'Is this visible?'}]},async(command,args)=>{if(command==='chat')plain=args;return null;});

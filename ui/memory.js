@@ -48,10 +48,12 @@ function rememberMessage(role,content){
   if(typeof content!=='string'||!content.trim())return;
   dialogue.messages.push({role,content,at:Date.now()});dialogue.count++;
   if(dialogue.messages.length>6)dialogue.older.push(dialogue.messages.shift());
-  if(dialogue.count%10===0&&dialogue.older.length){
-    const candidates=[...dialogue.summary,...dialogue.older.map(m=>short(m.content.replace(/\s+/g,' '),160))];
+  if(dialogue.count%10===0&&dialogue.older.length>6){
+    // Each message is kept whole or summarized, never both, so forgetting it once is enough.
+    const cut=dialogue.older.splice(0,dialogue.older.length-6);
+    const candidates=[...dialogue.summary,...cut.map(m=>short(m.content.replace(/\s+/g,' '),160))];
     const important=candidates.filter(t=>/\b(remember|prefer|always|instead|decided|sister|brother|draft|continue|unfinished|choose|use|will)\b/i.test(t));
-    dialogue.summary=[...new Set([...candidates.slice(-3),...important.slice(-2),candidates.at(-1)])].slice(-3);dialogue.older=dialogue.older.slice(-6);
+    dialogue.summary=[...new Set([...candidates.slice(-3),...important.slice(-2),candidates.at(-1)])].slice(-3);
   }
   localStorage.setItem(dialogStore,JSON.stringify(dialogue));
 }
@@ -159,11 +161,12 @@ function chatHistory(request){
     if(last?.role===role)last.content+='\n'+content;else turns.push({role,content});
   }
   if(turns.at(-1)?.role==='user')turns.pop(); // Never answered: stopped, or sent again after an error.
-  let room=request.groq?8000:request.cloud||request.bridge?16000:6500; // Always enough for the last question and answer.
+  // Groq's free plan allows 8,000 tokens a minute, and a question without history already uses about 3,000.
+  const newest=request.groq?3000:5000;let room=request.groq?4500:request.cloud||request.bridge?16000:6500; // Always enough for the last question and answer.
   const kept=[];
   for(const [i,row] of turns.reverse().entries()){
     // Whole characters only: half an emoji is not valid text.
-    const limit=i===0?5000:1200,content=row.content.length>limit?row.content.slice(0,limit).replace(/[\uD800-\uDBFF]$/,'')+'…':row.content;
+    const limit=i===0?newest:1200,content=row.content.length>limit?row.content.slice(0,limit).replace(/[\uD800-\uDBFF]$/,'')+'…':row.content;
     if(kept.length===12||content.length>room)break;
     room-=content.length;kept.unshift({role:row.role,content});
   }
