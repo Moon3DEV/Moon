@@ -211,6 +211,9 @@ function routeDesktopRequest(text,raw){
   if(move)return {step:move};
   const namedSite=namedBrowserRequest(text);
   if(namedSite)return {step:namedSite};
+  // A browser asked for by name is that browser, whichever one Settings uses for websites.
+  const browser=/^(?:open|launch|start)(?: up)? (?:google )?(chrome|edge|brave|opera(?: gx)?)$/i.exec(text);
+  if(browser)return {step:plannedStep('open',browser[1])};
   const site=/^(?:(?:open|visit|show me|bring up) )?(youtube|instagram|netflix)(?: and (?:show (?:it to )?me|bring it (?:to the front|up)))?$/i.exec(text);
   if(site)return {step:plannedStep('navigate',site[1])};
   const app=agentIntent(text);

@@ -1,0 +1,156 @@
+# What people say to Moon, and what should happen. One phrase a line:
+#   phrase | what should happen (more than one answer: split with " / ") | what happens now, only if it is wrong
+# "a >> b" is a conversation: only the last message is scored.
+#
+# ai            the AI answers, or plans the steps itself
+# agent X       the step-by-step agent works in X ("browser" is the one chosen in Settings, "active" the front window)
+# open X, site X, focus X, minimize X, inbox    done directly, without the AI
+# media X, tool X, web, pictures X, screen, screen-2
+# discord X: Y  a Discord draft to approve.  asks: Moon asks a question back.  says: Moon answers by itself
+
+[Questions and chat]
+what's the weather like in Beirut | ai / web
+who is the president of France | ai
+explain quantum computing simply | ai
+write me a short poem about the moon | ai
+translate good morning to French | ai
+how do I boil an egg | ai
+how do I open a jar | ai
+what does open source mean | ai
+what is the best way to play chess | ai
+should I play Elden Ring or Dark Souls | ai
+who sings Blinding Lights | ai
+is it safe to close a PC while updating | ai
+why do people watch horror movies | ai
+tell me about the movie Interstellar | ai
+tell me about netflix | ai
+is spotify free to use or do I have to play ads | ai
+who owns youtube and when did it open | ai
+recommend me a good movie | ai / web
+how are you | ai
+thanks | ai
+tell me a joke | ai
+can you help me write an email to my boss | ai
+read me a story | ai
+check my grammar: I has a apple | ai
+search engines are cool | ai
+my friend sent me a message and I don't know what to reply | ai
+what should I send to Ana for her birthday | ai
+I need to close my bank account | ai
+the window in my room is broken | ai
+play devil's advocate on this idea | ai | agent browser
+can you find the error in this sentence: she go home | ai | web
+open question: is free will real | ai | open question: is free will real
+press release for my new app | ai | agent active
+watch out for typos in this: teh cat | ai | agent browser
+what's 15% of 80 | ai / tool calculator
+how many days until Christmas | ai
+who won the 2018 world cup >> and in 2014? | ai
+find me a recipe for pasta >> make it vegetarian | ai
+
+[Apps and windows]
+open discord | agent discord / open discord
+open up discord for me | agent discord / open discord
+could you get discord up | agent discord / open discord
+fire up spotify | agent spotify / open spotify
+I want discord open | agent discord / open discord
+launch vs code | agent vs code / open vs code
+open chrome | open chrome
+open edge | open edge / agent edge
+open my downloads folder | agent downloads folder / open downloads folder
+open github | site github.com
+take me to github | site github.com
+go on youtube | site youtube.com
+pull up reddit | site reddit.com
+close discord | agent discord / close discord
+get rid of discord | agent discord / close discord
+close this | asks
+minimize spotify | minimize spotify
+switch to notepad | focus notepad
+put discord on my other screen | move-display discord|other
+close everything except discord | close-others discord
+click the save button | agent active
+scroll down | agent active
+close the tab | agent browser / agent active
+type hello in notepad | agent notepad
+what does the close button do on this page | agent active / screen
+open settings | agent settings / open settings
+open discord >> close it | agent discord / close discord | asks
+
+[Music and video]
+pause | media pause
+pause the video | media pause
+stop the music | media pause
+skip this one | media next
+next one please | media next | agent active
+go back to the last song | media previous
+turn it up | media volume-up
+it's too loud | media volume-down
+set the volume to 40 | media volume-set-40
+volume at half | media volume-set-50
+mute | media volume-set-0 / media mute
+what song is this | ai / says
+play lofi | agent browser
+play some jazz | agent browser
+put on some jazz | agent browser
+play Blinding Lights by The Weeknd | agent browser
+play Blinding Lights on spotify | agent spotify
+I want to hear Daft Punk | agent browser
+play my playlist on youtube music | agent browser
+find me a video about black holes | agent browser
+show me a video about black holes | agent browser
+look up black holes on youtube | agent browser | web
+search youtube for black holes | agent browser
+open youtube and play Daft Punk | site youtube.com + agent active
+open spotify and play Daft Punk | open spotify + agent spotify
+continue my show on netflix | agent browser
+what's playing on spotify | agent spotify
+play lofi >> pause it | media pause
+play lofi >> next | media next
+open youtube >> play the second one | agent active
+
+[Pictures and the web]
+show me pictures of Paris | pictures paris
+I want to see a picture of a tiger | pictures tiger
+show me what Paris looks like | pictures paris
+search the web for the latest iPhone | web
+look up the news | web
+google the capital of Peru | web
+
+[Screen help]
+what's on my screen | screen
+can you see this | screen
+read this for me | screen
+look at my second monitor | screen-2
+what am I looking at | screen
+what does this say | screen
+summarize what's on my screen | screen
+there's an error on my screen, how do I fix it | screen
+I'm getting an error | asks
+my pc is slow | asks
+
+[Messages]
+message Ana: I'm late | discord ana: i'm late
+message Ana I'm late | discord ana: i'm late
+text Ana I'm on my way | discord ana: i'm on my way
+tell Ana I'm late | discord ana: i'm late
+let Ana know I'm running late | discord ana: i'm running late
+dm Ana happy birthday | discord ana: happy birthday
+send Ana a message saying hi | discord ana: hi | asks
+tell Ana that I'll be there at 5 | discord ana: i'll be there at 5 | asks
+tell me about Ana Karenina | ai
+
+[Moon's own tools]
+open notes | tool notes
+open calculator | tool calculator
+what is 12 times 8 | tool calculator
+graph x squared | tool calculator
+let's play chess | tool chess
+play wordle | tool wordle
+set a timer for 10 minutes | tool timer
+timer 5 min | tool timer
+take a note: buy milk | tool notes
+remind me in 10 minutes to call mom | says reminder | says
+check my email | inbox
+do I have any new emails | inbox
+never mind | says

@@ -262,12 +262,33 @@ function appSequence(text,goal){
   return {kind:'workflow',steps,goal};
 }
 
+// Words that point at something on this computer, so a question can still be about the screen.
+const onScreen=/\b(?:screens?|monitors?|windows?|tabs?|pages?|browser|website|desktop|taskbar|buttons?|links?|menu|popup|results?|(?:this|that|the|my) (?:app|file|folder|video|song|playlist))\b/i;
+// A question about the world or an app ("why do people watch horror movies", "is Spotify free") is for
+// the AI, not for the agent that controls windows. "On YouTube" or "in Discord" still means look there.
+function asksTheAI(text){
+  return /^(?:what|why|who|whose|when|where|which|how|is|are|was|were|does|did|should|tell me (?:about|why|how|what|who|when|where)|explain)(?:[\u2019\x27]s|[\u2019\x27]re)?\b/i.test(text)
+    &&!onScreen.test(text)&&!/\b(?:on|in|from) (?:my |the )?(?:youtube(?: music)?|spotify|netflix|discord|roblox|minecraft|gmail|outlook|instagram|twitch|reddit|disney\+?|prime(?: video)?)\b/i.test(text)
+    &&!/\b(?:i|he|she|we) (?:was|were) (?:watching|playing|listening)\b/i.test(text);
+}
+// Whether the text itself is an order to do something in a window, rather than a sentence that
+// happens to contain a word like open, play or message.
+function ordersTheComputer(text){
+  const verb=/\b(?:open|launch|find|search|play|pause|resume|click|press|type|scroll|read|check|close|focus|send|message|join|enter|watch|look at)\b/i;
+  if(!verb.test(text))return false;
+  if(onScreen.test(text))return true;
+  const order=/^(?:(?:please|now|then|and|so|ok(?:ay)?|hey|just|go ahead and|i (?:want|need) you to|let[\u2019\x27]?s)[, ]+)*(\S+)/i.exec(text);
+  // "Check my grammar: …" and "read me a story" ask for words, not for a window.
+  return !!order&&(verb.test(order[1])||/^look$/i.test(order[1]))&&!/:\s/.test(text)&&!/^\S+ me (?:a|an|some)\b/i.test(text)&&!/^\S+ \S+ (?:is|are|was|were)\b/i.test(text);
+}
+
 function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   const local=Object.values(fields).some(Boolean)||
     /^(?:graph|plot|draw (?:the |a )?graph|show me (?:a |the )?graph|show (?:me )?(?:some |a |an )?(?:pictures?|photos?|images?))/i.test(text)||
     /^(?:(?:show|open|check|display|graph)(?: me)? (?:my |the )?)?(?:token|api|claude) (?:usage|spend|costs?)/i.test(text)||
     /^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)/i.test(text);
   if(local)return {kind:'local',goal:raw,local:fields};
+  if(asksTheAI(text))return {kind:'general',goal:raw};
   if(typeof plannedStep==='function'&&typeof websites!=='undefined'&&typeof requestedFrame==='function'){
     try{
       const sequence=appSequence(text,raw);
@@ -299,7 +320,7 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   if(book&&book.id!=='roblox'&&/\b(open|visit|search|find|play|pause|resume|next|skip|click|scroll|watch|stream)\b/i.test(text))
     return {kind:'playbook',playbook:book.id,goal:raw,target:playbookTarget(book)};
   if(book)return {kind:'playbook',playbook:book.id,goal:raw,target:playbookTarget(book)};
-  if(/\b(open|launch|find|search|play|pause|resume|click|press|type|scroll|read|check|close|focus|send|message|join|enter|watch|look at)\b/i.test(text)){
+  if(ordersTheComputer(text)){
     return {kind:'general-agent',playbook:book?.id||null,goal:raw,target:interpretation?.target_app||recentTarget()?.target||'active'};
   }
   return {kind:'general',goal:raw};
