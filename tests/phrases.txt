@@ -47,6 +47,10 @@ what's 15% of 80 | ai / tool calculator
 how many days until Christmas | ai
 who won the 2018 world cup >> and in 2014? | ai
 find me a recipe for pasta >> make it vegetarian | ai
+explain black holes >> summarize it | ai
+tell me a joke >> another one | ai
+what is the capital of Peru >> how many people live there | ai
+who won the 2018 world cup >> tell me more | ai
 
 [Apps and windows]
 open discord | agent discord / open discord
@@ -99,6 +103,7 @@ I want to hear Daft Punk | agent browser
 play my playlist on youtube music | agent browser
 find me a video about black holes | agent browser
 show me a video about black holes | agent browser
+explain black holes >> show me a video about it | agent browser
 look up black holes on youtube | agent browser | web
 search youtube for black holes | agent browser
 open youtube and play Daft Punk | site youtube.com + agent active
