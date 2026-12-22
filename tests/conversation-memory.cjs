@@ -8,14 +8,14 @@ vm.createContext(context);context.requestLead=text=>text;vm.runInContext(fs.read
 for(let i=0;i<10;i++)context.rememberMessage(i%2?'assistant':'user',i%2?`Reply ${i}`:`Remember this step ${i}`);
 let state=window.sophiaConversationMemory.snapshot();
 assert.equal(state.messages.length,6,'Only the six newest messages stay in the immediate context.');
-assert.equal(state.older.length,0,'Older snippets are compacted after the summary threshold.');
+assert.equal(state.older.length,4,'Recent older messages stay for follow-up questions.');
 assert(state.summary.length>0&&state.summary.length<=3,'The persistent summary is bounded.');
 for(let i=10;i<17;i++)context.rememberMessage(i%2?'assistant':'user',i%2?`Reply ${i}`:`Older request ${i}`);
-state=window.sophiaConversationMemory.snapshot();assert.equal(state.older.length,7);
+state=window.sophiaConversationMemory.snapshot();assert.equal(state.older.length,11);
 assert.equal(window.sophiaConversationMemory.edit('older',0,'Corrected older request'),true);
 assert.equal(JSON.parse(storage.get('sophie.dialog.v1')).older[0].content,'Corrected older request');
 assert.equal(window.sophiaConversationMemory.forget('older',0),true);
-assert.equal(JSON.parse(storage.get('sophie.dialog.v1')).older.length,6);
+assert.equal(JSON.parse(storage.get('sophie.dialog.v1')).older.length,10);
 assert.equal(window.sophiaConversationMemory.edit('summary',0,'Edited summary stays local'),true);
 let sent;
 (async()=>{
