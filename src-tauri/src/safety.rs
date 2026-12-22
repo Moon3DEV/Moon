@@ -251,6 +251,8 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
     }
     let bridge=bridge.unwrap_or(false);let cloud=cloud.unwrap_or(false)&&!bridge;let kind=if gpt{"ChatGPT"}else if groq{"Groq API"}else if bridge{"Coding assistant"}else if cloud{"Claude API"}else{"Local AI"};
     let structured_action=structured_action==Some(true);
+    // Chat shows words as they arrive. Desktop actions and item lookups still wait for the whole reply.
+    let groq_stream=groq&&!structured_action&&agent_brain!=Some(true)&&item_stage.is_none();
     if model.is_empty()||model.len()>128||messages.is_empty()||messages.len()>16{return Err("Choose an installed model and enter a message.".into())}
     if structured_action&&(!cloud||agent_brain!=Some(true)||web_search==Some(true)||report_summary==Some(true)||word_result.is_some()){
         return Err("Structured desktop actions are only available to Sophia’s Claude desktop agent.".into());
@@ -332,7 +334,8 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
                 }else if groq{
                     let key=crate::groq::read()?;
                     let limit=if structured_action{1800}else if item_stage.as_deref()==Some("inventory"){2400}else if item_stage.is_some(){500}else{1400};
-                    let body=crate::groq::body(&model,&turns,offer_tools,structured_action,limit)?;
+                    let mut body=crate::groq::body(&model,&turns,offer_tools,structured_action,limit)?;
+                    body["stream"]=json!(groq_stream);
                     // Groq limits requests per minute. curl waits for the time Groq asks for.
                     cmd.args(["--proto","=https","--retry","2","--retry-max-time","40","--config","-",crate::groq::CHAT]);
                     crate::groq::config(&key,&body)
@@ -380,7 +383,9 @@ pub async fn chat(app:AppHandle,model:String,messages:Vec<Value>,confirmed:bool,
         let mut error=None;
         let mut sources=Vec::new();
         let mut search_succeeded=false;
-        let lines:Box<dyn Iterator<Item=std::io::Result<String>>>=if groq{
+        let lines:Box<dyn Iterator<Item=std::io::Result<String>>>=if groq_stream{
+            Box::new(crate::groq::stream(std::io::BufReader::new(reader.take(2_000_000))))
+        }else if groq{
             let mut body=String::new();let _=reader.take(2_000_000).read_to_string(&mut body);
             Box::new(crate::groq::events(&body).into_iter().map(|event|Ok(event.to_string())))
         }else{Box::new(std::io::BufReader::new(reader.take(2_000_000)).lines())};

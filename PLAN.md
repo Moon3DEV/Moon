@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Understanding requests, steps 1 and 2: a phrase test set on the real page code, and questions no longer control the front window. Offline tests pass. | Khodor-Jarkas | `feat/phrase-tests` | `ui/task-router.js`, one rule in `ui/context.js`, one text in `ui/island.js`, new `tests/phrase*`, one line in `tests/run-offline.cjs` |
+| Understanding requests, step 2: real chat history, short answers, Groq replies shown as they are written. Offline tests pass, no real AI tried yet. | Khodor-Jarkas | `feat/chat-memory` | `ui/memory.js`, one line in `ui/sophia.js`, `src-tauri/src/groq.rs`, `src-tauri/src/safety.rs`, new `tests/chat-history.cjs`, small edits in `tests/conversation-memory.cjs`, `tests/phrases.txt` and `tests/run-offline.cjs` |
 
 ## Build storage on GitHub
 
@@ -93,7 +93,7 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 The safety parts are good and stay. Fixed word rules decide most requests before the AI sees them, the AI gets little history, and it never sees the results of its actions.
 
 1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 22 December: 96 of 133 right, 26 left to the AI, 11 wrong (26 wrong before).
-2. Quick wins: real chat history, short answers by default, "summarize it", ~~no guessed targets~~ (questions done, a few phrases left), Groq replies shown as they are written
+2. ~~Quick wins: real chat history, short answers by default, "summarize it", no guessed targets, Groq replies shown as they are written~~ Done. The phrases still wrong have a third column in `tests/phrases.txt`.
 3. Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay.
 4. A new chat loop, behind a switch
 5. Groq and ChatGPT support
@@ -184,3 +184,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Microphone keybind in Settings → Controls (PR 26)
 - Picture search: relevance, previews not cropped, each result scrolled into view (PR 29)
 - App groups: open, close or save a named set of apps, websites and folders (PR 30)
+- Phrase test set, and questions no longer control the front window (PR 31)
