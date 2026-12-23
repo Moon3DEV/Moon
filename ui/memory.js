@@ -244,6 +244,12 @@ async function readDiscordMessage(raw,ask){
   const people=contactsFor(person);if(people.length!==1)return null;
   working.choice={names:[],person:people[0]};storeWorking();return 'What should I say to '+people[0]+'?';
 }
+// A message the AI planned, as "name|text". The name must be one the user has said, never one from the model.
+function plannedMessage(target,request){
+  const split=target.indexOf('|'),person=dictationRecipient(target.slice(0,split)),body=target.slice(split+1).replace(/\s+/g,' ').trim();
+  const said=[request,...dialogue.messages.filter(m=>m.role==='user').map(m=>m.content)].join('\n').toLowerCase();
+  return offerDraft({matches:person&&said.includes(person.toLowerCase())?contactsFor(person):[],body});
+}
 // Keep a single recent media list in memory only. screenChoice is consumed
 // by the desktop agent and must never serve as history for another list.
 function clearRequestContext(){working.mediaLookup=null;requestQuestion=null;recentChoice=null;inspectionOffer=null;screenReview=null;}

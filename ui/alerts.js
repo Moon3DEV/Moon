@@ -1,7 +1,8 @@
 'use strict';
 const alertKey='sophia-alert-settings.v1',alertHistoryKey='sophia-alert-deliveries.v1',downloadStateKey='sophia-alert-downloads.v1';
 const alertKinds=['battery','download','task','timer','reminder','approval'];
-function alertDefaults(){return {enabled:Object.fromEntries(alertKinds.map(k=>[k,false])),threshold:10,quietStart:'',quietEnd:'',sound:false,muteUntil:0};}
+// Timers and reminders are something the user asked for, so they show unless turned off. The rest is opt-in.
+function alertDefaults(){return {enabled:Object.fromEntries(alertKinds.map(k=>[k,k==='timer'||k==='reminder'])),threshold:10,quietStart:'',quietEnd:'',sound:false,muteUntil:0};}
 function insideQuietHours(now,start,end){
   if(!start||!end||start===end)return false;const parse=s=>{const m=/^(\d\d):(\d\d)$/.exec(s);return m?Number(m[1])*60+Number(m[2]):null;};
   const a=parse(start),b=parse(end);if(a===null||b===null||a===b)return false;const d=new Date(now),at=d.getHours()*60+d.getMinutes();return a<b?at>=a&&at<b:at>=a||at<b;

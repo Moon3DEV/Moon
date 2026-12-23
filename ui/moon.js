@@ -238,15 +238,10 @@ async function syncShape() {
     // Resting in a corner the island is an L: one arm along the edge, one down the side (moon-surface.js).
     const corner=element===pillSurface?window.moonSurface?.bent?.(element):null;
     if (corner) {
-      const arm=56,radius=Math.min(22,arm/2);
-      // The inner corner is rounded too (moon-surface.js: 22px, starting 54.5px in): thin strips follow the curve,
-      // or the window would cut it square.
-      const curve=22,from=54.5,strip=curve/8;
-      const inside=Array.from({length:8},(_,i)=>{
-        const up=curve-i*strip;
-        return [0,from+i*strip-1,from+curve-Math.sqrt(curve**2-up**2)+1.5,from+(i+1)*strip,0];
-      });
-      return [[0,0,width,arm,radius],[0,0,arm,height,radius],...inside].map(([x1,y1,x2,y2,r])=>{
+      // The outline's outer edge is 56px in. Leave room past it, or its soft edge is cut off, more so when the
+      // display scale rounds it. The square holds the rounded inner corner (22px); the bit past the curve is clear.
+      const arm=58,inner=arm+22,radius=22;
+      return [[0,0,width,arm,radius],[0,0,arm,height,radius],[0,0,inner,inner,radius]].map(([x1,y1,x2,y2,r])=>{
         const [l,rr]=corner==='right'?[right-x2,right-x1]:[left+x1,left+x2];
         return islandUp()?[l,bottom-y2,rr,bottom-y1,r]:[l,top+y1,rr,top+y2,r];
       });
@@ -307,6 +302,7 @@ function mode(next, focus = false, immediate = false) {
   clearTimeout(toastTimeout);
   pill.removeAttribute('data-preview');
   pill.removeAttribute('data-music-peek');
+  pill.removeAttribute('data-standing');
   byId('midnight-preview').inert = true;
   pill.toggleAttribute('data-instant-mode', immediate);
   pill.toggleAttribute('data-collapsing', !immediate && next === 'idle' && pill.dataset.mode === 'open' &&
@@ -429,7 +425,7 @@ function timerCommand(command){
 function renderTime() {
   const now = Date.now(), seconds = Math.max(0, Math.ceil((pausedMillis||deadline-now)/1000));
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
-  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
+  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); if (typeof turn === 'function') turn('assistant','Your timer is finished.'); }
   const active=!!(deadline||pausedMillis);
   if(!active&&timerDuration){
     timerDuration=0;

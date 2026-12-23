@@ -643,7 +643,7 @@ body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[dat
 body[data-dock=right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact { padding: 14px 0 14px 9px; }
 body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   & #compact > :is(#compact-name, #clock) { writing-mode: vertical-rl; }
-  & #compact > .mini-signal { rotate: 90deg; }
+  & #compact > :is(.mini-signal, #voice-meter) { rotate: 90deg; }
 }
 /* Upright and open: the icons run down the side; the panel sits beside them, past the bridge. */
 body[data-island-side] #pill[data-mode=open]:not([data-preview],[data-music-peek]) {
@@ -664,6 +664,62 @@ body[data-dock=right] #pill[data-mode=open]:not([data-preview],[data-music-peek]
   & #expanded > header { left: auto; right: calc(12px - var(--side-page)); }
 }
 
+/* The card under the mouse, standing (data-standing, island.js): on the left or right, and in a corner when the arm
+ * down the side is pointed at. The same strip as at rest, longer, with everything running down it. In a bottom corner
+ * it runs upwards, so the face stays in the corner. (#pill#pill#pill: over the level cards in moon-visual.css.) */
+#pill#pill#pill[data-standing][data-mode=open]:is([data-preview],[data-music-peek]) {
+  --upright: 1;
+  --stand: column;
+  --side-h: round(nearest, min(var(--stand-h, 284px), 100vh - 8px), var(--device-pixel));
+  width: 62px;
+  height: var(--side-h);
+  & #expanded { inset: 0; width: auto; height: auto; max-height: none; translate: none; padding: 0; }
+}
+body[data-island-corner][data-island-up] #pill#pill#pill[data-standing] { --stand: column-reverse; }
+body[data-dock$=right] #pill#pill#pill[data-standing][data-mode=open]:is([data-preview],[data-music-peek]) { left: auto; right: 4px; }
+#pill#pill#pill[data-standing][data-preview=ready] #expanded > header {
+  position: absolute; inset: 50% auto auto 0; translate: 0 -50%; align-items: center;
+  width: 54px; height: auto; padding: 0; flex-direction: var(--stand);
+  & :is(#quick-links, .window-actions) { flex-direction: var(--stand); margin: 0; }
+  & #quick-links::before, & #quick-links::after { width: 18px; height: 1px; }
+}
+body[data-dock$=right] #pill#pill#pill[data-standing][data-preview=ready] #expanded > header { left: auto; right: 0; }
+/* Listening: the face, the word and the sound reading down. */
+#pill#pill#pill[data-standing][data-preview=voice] #midnight-preview {
+  left: 0; translate: none; width: 53px; height: 100%; padding: 12px 0; flex-direction: var(--stand);
+  & :is(#preview-main, .moon-copy) { flex-direction: var(--stand); align-items: center; width: 100%; gap: 9px; }
+  & #preview-main { flex: 1; height: auto; min-height: 0; padding: 0; }
+  & #preview-title { writing-mode: vertical-rl; border: 0; padding: 0; }
+  & .moon-copy { justify-content: center; }
+  & #preview-signal { flex: none; width: 60px; height: 26px; margin: 17px -17px; rotate: 90deg; }
+  & #preview-keyboard { margin: 0; }
+}
+body[data-dock$=right] #pill#pill#pill[data-standing][data-preview=voice] #midnight-preview { left: auto; right: 0; }
+/* Level at the bottom, the card is mirrored: its room for the wave is above it. */
+body[data-island-up] #pill[data-preview=voice]:not([data-standing]) #midnight-preview { translate: -50% -9px; }
+/* A song: the face, the cover, the title reading down, then its buttons. */
+#pill#pill#pill[data-standing][data-music-peek] {
+  --stand-h: 340px;
+  & #expanded > header {
+    inset: 12px auto auto 0; width: 53px; height: calc(100% - 24px); flex-direction: var(--stand); align-items: center; justify-content: space-between;
+  }
+  & #expanded > #p-music { position: absolute; inset: 50px auto 46px 0; width: 53px; overflow: hidden; }
+  & #expanded #p-music .track { display: flex; flex-direction: var(--stand); align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0; }
+  & #expanded #p-music .track .track-head { flex: 1; min-height: 0; width: 100%; flex-direction: var(--stand); align-items: center; gap: 8px; }
+  & #expanded #p-music .track .track-head .record { width: 38px; height: 38px; flex: none; }
+  & #expanded #p-music .track .track-head .track-info {
+    flex: 1; min-height: 0; writing-mode: vertical-rl; text-align: center; overflow: hidden;
+    & :is(h1, p) { max-width: none; max-height: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & h1 { font-size: 13px; }
+    & p { font-size: 11px; }
+  }
+  & #expanded #p-music .track .transport { flex: none; flex-direction: var(--stand); gap: 4px; }
+}
+body[data-dock$=right] #pill#pill#pill[data-standing][data-music-peek] #expanded > :is(header, #p-music) { left: auto; right: 0; }
+@supports (width: round(nearest, 1px, 1px)) {
+  #pill#pill#pill[data-standing][data-mode=open]:is([data-preview],[data-music-peek]) { width: round(nearest, 62px, var(--device-pixel)); }
+}
+
 /* Resting in a corner the island bends around it (--corner-l tells moon-surface.js to draw an L): the face sits
  * in the corner, the name runs along the edge and the clock down the side. The mirrored island (a bottom corner)
  * turns its content back upright as a whole, so here the content is laid out as seen on screen. */
@@ -672,25 +728,29 @@ body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[d
   & #compact { align-items: flex-start; justify-content: flex-start; gap: 10px; padding: 10px 12px 0; }
   /* Centred in the arm, between the face and the arm's end. */
   & #compact > #compact-name { margin-block: 7px; flex: 1; text-align: center; }
-  & #compact > :is(#clock, .mini-signal) { position: absolute; left: 0; width: 53px; margin: 0; }
+  & #compact > :is(#clock, .mini-signal, #voice-meter) { position: absolute; left: 0; width: 53px; margin: 0; }
   & #compact > #clock { top: 72px; writing-mode: vertical-rl; display: flex; justify-content: center; align-items: center; }
-  & #compact > .mini-signal { top: 128px; height: 16px; rotate: 90deg; }
+  & #compact > :is(.mini-signal, #voice-meter) { top: 128px; height: 16px; rotate: 90deg; }
 }
+/* With the mic on, its level takes the sound bars' place. #pill#pill and !important: also while a lyric shows. */
+body:is([data-island-side],[data-island-corner]) #pill#pill[data-mode=idle][data-listening] #compact#compact > .mini-signal { display: none !important; }
 @supports (width: round(nearest, 1px, 1px)) {
   body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
     height: round(nearest, min(172px, 100vh - 8px), var(--device-pixel));
-    width: round(nearest, min(var(--pill-width), 212px, 100vw - 8px), var(--device-pixel));
+    width: round(nearest, min(var(--pill-width), 340px, 100vw - 8px), var(--device-pixel));
   }
+  /* Held by the edge itself, so it stays there while its length changes. */
+  body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) { left: auto; right: 4px; }
 }
 body[data-island-corner][data-island-up] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   & #compact { align-items: flex-end; padding: 0 12px 10px; }
   & #compact > #clock { top: 62px; }
-  & #compact > .mini-signal { top: 26px; }
+  & #compact > :is(.mini-signal, #voice-meter) { top: 26px; }
 }
 body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) {
   --core-x: calc(100% - 30px);
   & #compact { flex-direction: row-reverse; }
-  & #compact > :is(#clock, .mini-signal) { left: auto; right: 0; }
+  & #compact > :is(#clock, .mini-signal, #voice-meter) { left: auto; right: 0; }
 }
 
 /* A floating island stays exactly where it was dropped: moon.js moves it inside the window the rest of
@@ -700,8 +760,7 @@ body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[da
 /* Upright or bent into a corner while music plays: the cover and the line being sung (or the title, when there is
  * none) take the name's place, along the edge in a corner and reading down the side when upright. The island is
  * longer for it but no thicker, and keeps one size for the whole song; music-view.js makes a long text smaller to
- * fit. #pill#pill and !important: these must win over the level island's music rules, also between lines.
- * --pill-width as well as the width: the island is placed by it, so a right-hand corner stays against the edge. */
+ * fit. #pill#pill and !important: these must win over the level island's music rules, also between lines. */
 body[data-island-side] #pill#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track:not(:empty)) {
   --pill-height: 62px;
   --side-h: round(nearest, min(340px, 100vh - 8px), var(--device-pixel));

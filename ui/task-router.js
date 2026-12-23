@@ -289,6 +289,8 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
     /^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)/i.test(text);
   if(local)return {kind:'local',goal:raw,local:fields};
   if(asksTheAI(text))return {kind:'general',goal:raw};
+  // "Remind me in an hour to close the window" is a reminder, not something to do now.
+  if(/^remind me\b/i.test(text))return {kind:'general',goal:raw};
   if(typeof plannedStep==='function'&&typeof websites!=='undefined'&&typeof requestedFrame==='function'){
     try{
       const sequence=appSequence(text,raw);

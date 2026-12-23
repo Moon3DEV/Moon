@@ -36,8 +36,9 @@ function fake(own={}){
   });
 }
 
-async function openPage(){
-  const elements=new Map(),listeners=[],did=[],problems=[];
+// realJobs runs the page's own step runner instead of recording the steps. policy is what Settings allows.
+async function openPage({realJobs=false,policy={}}={}){
+  const ticks=[],elements=new Map(),listeners=[],did=[],problems=[];
   const target=(id,own={})=>fake({...own,addEventListener(type,run,capture){if(type==='submit')listeners.push({id,run,capture:capture===true||capture?.capture===true});},removeEventListener(){}});
   const byId=id=>{if(!elements.has(id))elements.set(id,target(id,{id}));return elements.get(id);};
   const memory=new Map([['agent-dry','false']]);
@@ -45,7 +46,7 @@ async function openPage(){
   const document=target('document',{getElementById:byId,querySelector:q=>/^#[\w-]+$/.test(q)?byId(q.slice(1)):/^\.(?:media|game)-options$|:popover-open|:not\(#greeting\)/.test(q)?null:fake(),
     querySelectorAll:q=>/role=tab|transport button/.test(q)?Array.from({length:5},()=>fake()):[],createElement:()=>fake(),createDocumentFragment:()=>fake(),readyState:'loading',hidden:false,activeElement:null,body:fake({dataset:{}}),documentElement:fake({dataset:{},lang:'en'})});
   const invoke=async(command,args={})=>{
-    if(command==='controls')return {level:'Trusted',enabled:['ChatGPT','Local AI','Open apps','Media','Claude API','Groq API','Screen snapshot','Microphone','Manage windows','Coding assistant'],types:[],history:[]};
+    if(command==='controls')return {level:'Trusted',enabled:['ChatGPT','Local AI','Open apps','Media','Claude API','Groq API','Screen snapshot','Microphone','Manage windows','Coding assistant'],types:[],history:[],...policy};
     if(command==='skill_registry'||command==='list_playbooks')return [];
     if(command==='desktop'){did.push(['media',args.action]);return {ok:true,title:'the song',volume:50};}
     if(command==='set_browser')return ['Opera GX','opera'];
@@ -55,7 +56,7 @@ async function openPage(){
   const box={document,localStorage,sessionStorage:localStorage,console:{log(){},info(){},debug(){},warn(){},error(){}},
     URL,URLSearchParams,TextDecoder,TextEncoder,Intl,AbortController,Event,structuredClone,crypto:globalThis.crypto,performance,queueMicrotask,
     CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}},
-    setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,cancelAnimationFrame(){},
+    setTimeout:()=>0,clearTimeout(){},setInterval:run=>{ticks.push(run);return 0;},clearInterval(){},requestAnimationFrame:()=>0,cancelAnimationFrame(){},
     matchMedia:()=>fake({matches:false}),getComputedStyle:()=>fake(),addEventListener(){},removeEventListener(){},dispatchEvent(){},
     navigator:fake({language:'en-GB',onLine:true}),location:{hash:'',href:'',search:'',protocol:'tauri:'},innerWidth:720,innerHeight:560,devicePixelRatio:1,
     fetch:async url=>{const file=path.join(ui,String(url).replace(/^\.?\//,''));const text=fs.readFileSync(file,'utf8');return {ok:true,json:async()=>JSON.parse(text),text:async()=>text};},
@@ -69,6 +70,7 @@ async function openPage(){
   for(const script of scripts)try{script.runInContext(box);}catch(error){problems.push(String(error.stack).split('\n')[0]+' '+error.message);}
   // Record the ends of each path. Everything before them is the page's own code.
   const step=s=>[s.op,s.target,...(s.goal?[s.goal]:[])];
+  const {runJob}=box;
   Object.assign(box,{
     runJob:async steps=>{for(const s of steps)did.push(['step',...step(s)]);},
     openFrame:name=>did.push(['tool',name]),
@@ -84,6 +86,7 @@ async function openPage(){
     modelCall:async request=>{did.push(['ai',request.messages.at(-1).content]);return 'An answer.';},
     newReplyStream:()=>null,finishReplyStream:()=>false
   });
+  if(realJobs)box.runJob=runJob;
   const turn=box.turn;
   box.turn=(who,words)=>{if(who==='assistant')did.push(['says',String(words)]);return turn(who,words);};
   await box.loadPlaybooks?.();
@@ -108,6 +111,8 @@ async function openPage(){
     await new Promise(resolve=>setImmediate(resolve));
     return did.map(row=>row.slice());
   }
-  return {say,run,box,problems};
+  // The page's own clocks (timer, reminders), run by hand. Returns what Moon said.
+  const tick=()=>{did.length=0;for(const run of ticks)try{run();}catch{}return did.map(row=>row.slice());};
+  return {say,run,box,problems,tick};
 }
 module.exports={openPage};

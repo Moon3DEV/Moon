@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Corners with music: stays against the edge between lyric lines, one size for the whole song, inner corner not cut square. Checked in the page preview, not in the installed app. | Khodor-Jarkas | `fix/corner-with-music` | `ui/moon-island.css`, `ui/music-view.js`, `ui/moon.js` |
+| Corner outline and right-hand corners fixed. Hover cards follow the edge or the corner arm. Reminders show by default. Priority 5, step 3: timer, notes, reminders, volume, games and Discord drafts as tools for the AI. | Khodor-Jarkas | `fix/corner-outline` | `ui/moon-island.css`, `ui/moon.js`, `ui/intent.js`, `ui/jobs.js`, `ui/sophia.js`, `ui/island.js`, `ui/task-router.js`, `ui/alerts.js`, `ui/memory.js`, `ui/moon-surface.js`, `src-tauri/src/desktop_plan.rs`, `src-tauri/src/safety.rs`, small changes in `tests/*` |
 
 ## Build storage on GitHub
 
@@ -94,7 +94,7 @@ The safety parts are good and stay. Fixed word rules decide most requests before
 
 1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 22 December: 96 of 133 right, 26 left to the AI, 11 wrong (26 wrong before).
 2. ~~Quick wins: real chat history, short answers by default, "summarize it", no guessed targets, Groq replies shown as they are written~~ Done. The phrases still wrong have a third column in `tests/phrases.txt`.
-3. Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay.
+3. ~~Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay~~ Built, not tried with a real AI reply yet. The AI can use the timer, notes, reminders, volume, games and Discord drafts (never sent without a yes). Not included: looking at the screen (step 6), web search (only works with Claude), PC checks, and closing app groups. It still does not see the results of its actions (step 4).
 4. A new chat loop, behind a switch
 5. Groq and ChatGPT support
 6. Screen help: read an error and help fix it
@@ -187,3 +187,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Phrase test set, and questions no longer control the front window (PR 31)
 - Understanding requests, step 2: real chat history, short answers, Groq replies shown as they are written (PR 32)
 - Lyrics fit the island on the sides and in the corners (PR 33)
+- Corners with music: stays against the edge between lyric lines, one size for the whole song (PR 34)
