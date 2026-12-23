@@ -94,7 +94,7 @@ The safety parts are good and stay. Fixed word rules decide most requests before
 
 1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 22 December: 96 of 133 right, 26 left to the AI, 11 wrong (26 wrong before).
 2. ~~Quick wins: real chat history, short answers by default, "summarize it", no guessed targets, Groq replies shown as they are written~~ Done. The phrases still wrong have a third column in `tests/phrases.txt`.
-3. Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay.
+3. ~~Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay~~ Built, not tried with a real AI reply yet. The AI can use the timer, notes, reminders, volume, games and Discord drafts (never sent without a yes). Not included: looking at the screen (step 6), web search (only works with Claude), PC checks, and closing app groups. It still does not see the results of its actions (step 4).
 4. A new chat loop, behind a switch
 5. Groq and ChatGPT support
 6. Screen help: read an error and help fix it

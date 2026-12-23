@@ -560,8 +560,11 @@ const aliases={youtube:'https://www.youtube.com',github:'https://github.com',goo
 byId('chat-form').addEventListener('submit',async e=>{
   const raw=question.value.trim();
   if(!/^remind me\b/i.test(raw)||window.sophiaBusy||fileAttachment||screenImage)return;
+  const item=parseReminder(raw);
+  // Any other wording is for the AI, which can set reminders too.
+  if(!item&&selectedAI().request.model)return;
   e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);
-  try{const item=parseReminder(raw);if(!item){turn('assistant','Try “remind me tomorrow at 9 am to call Sam”, or use Dated reminders in the control panel.');return;}addReminder(item.at,item.text);turn('assistant','Reminder set for '+new Date(item.at).toLocaleString('en-GB')+'.');
+  try{if(!item){turn('assistant','Try “remind me tomorrow at 9 am to call Sam”, or use Dated reminders in the control panel.');return;}addReminder(item.at,item.text);turn('assistant','Reminder set for '+new Date(item.at).toLocaleString('en-GB')+'.');
   }catch(err){turn('assistant',String(err.message||err));}finally{busy(false);statusText(providerName());}
 },true);
 

@@ -155,7 +155,9 @@ play wordle | tool wordle
 set a timer for 10 minutes | tool timer
 timer 5 min | tool timer
 take a note: buy milk | tool notes
-remind me in 10 minutes to call mom | says reminder | says
+remind me in 10 minutes to call mom | ai / says reminder
+remind me in an hour to close the window | ai / says reminder
+remind me tomorrow at 9 am to call Sam | says reminder
 check my email | inbox
 do I have any new emails | inbox
 never mind | says

@@ -242,6 +242,8 @@ function askJob(steps,index,matches){
     byId('transcript').append(list);
   }
 }
+// These say or show their own result, so no "Done" follows and the reply stays on screen.
+const ownReply=new Set(['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph','timer','note','reminder','message','game']);
 async function runJob(steps,start=0,invoke=native){
   const id=++jobId,startedAt=Date.now();let completed=start,stepTraceStart=0,routedWindow='',guideStarted=false;
   const task=originalTask,controller=new AbortController();
@@ -296,6 +298,17 @@ async function runJob(steps,start=0,invoke=native){
       else if(step.op==='frame'){openFrame(step.target,false);if(step.target==='chess'&&step.puzzles)byId('chess-puzzles').click();}
       else if(step.op==='clock'){turn('assistant',localClock());}
       else if(step.op==='usage'){await wait(usageFrame());}
+      else if(step.op==='timer'){
+        const minutes=Number(step.target);
+        if(minutes){changeTimer('start',minutes*60000);openFrame('timer',false);evidence='Timer set for '+(minutes<1?Math.round(minutes*60)+' seconds':minutes+(minutes===1?' minute':' minutes'))+'.';}
+        else evidence=changeTimer(step.target);
+        turn('assistant',evidence);
+      }
+      else if(step.op==='note'){addSessionNote(step.target.trim());evidence='Note added: '+step.target.trim();turn('assistant',evidence);}
+      else if(step.op==='reminder'){const item=reminderRequest(step.target);addReminder(item.at,item.text);evidence='Reminder set for '+new Date(item.at).toLocaleString('en-GB')+'.';turn('assistant',evidence);}
+      else if(step.op==='game'){if(step.target==='wordle')await wait(openWordGame());else window.openLocalGame(step.target);}
+      // Only ever a draft. It is sent after the user says yes to it, like a typed message.
+      else if(step.op==='message'){openFrame('ask',false);turn('assistant',plannedMessage(step.target,task));}
       else if(step.op==='pictures'){openFrame('ask',false);await wait(showPictures(step.target,id));}
       else if(step.op==='move-display'){await wait(moveResult(step.target,id));}
       else if(step.op==='close-frame'){await call('close_tool_frame',{frame:step.target});forgetTool(step.target);}
@@ -382,8 +395,8 @@ async function runJob(steps,start=0,invoke=native){
     window.sophieFace?.set({mood:'happy'});
     traceDesktopTask(id,'Task complete',completed+' steps completed',{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
     if(Date.now()-startedAt>=30000)window.sophiaAlerts?.notify('task','Task finished','Completed '+completed+' steps for “'+String(task||'your task').slice(0,100)+'”.');
-    if(id===jobId && !['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');
-    if(id===jobId && steps.every(s=>!['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph'].includes(s.op)))finishClean();
+    if(id===jobId && !ownReply.has(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');
+    if(id===jobId && steps.every(s=>!ownReply.has(s.op)))finishClean();
   }catch(e){
     if(id!==jobId)return;
     if(e.code==='step-watchdog'&&steps[completed]?.op==='navigate')void native('halt').catch(()=>{});

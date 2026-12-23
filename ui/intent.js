@@ -4,6 +4,20 @@ mailProvider.value=localStorage.getItem('mail-provider')||'gmail';
 mailProvider.onchange=()=>localStorage.setItem('mail-provider',mailProvider.value);
 segmented(mailProvider);
 const websites={roblox:'https://www.roblox.com',netflix:'https://www.netflix.com',instagram:'https://www.instagram.com/',gmail:'https://mail.google.com/',outlook:'https://outlook.live.com/mail/',...aliases};
+// "+10|call mom" (minutes from now) or "2026-12-24T09:00|call mom" (local time).
+function reminderRequest(target){
+  const [,when,text]=/^\s*([^|]+?)\s*\|\s*(\S.*)$/.exec(target)||[];
+  let at=NaN;
+  if(/^\+\d+(?:\.\d+)?$/.test(when||''))at=Date.now()+Number(when)*60000;
+  else if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::00)?$/.test(when||'')){const date=new Date(when);if(date.getDate()===Number(when.slice(8,10)))at=date.getTime();}
+  if(!(at>Date.now()&&at<Date.now()+2*366*86400000))throw Error('When should I remind you, and about what?');
+  return {at,text:text.trim()};
+}
+// The whole plan is checked before any step runs. A message draft is a question, so nothing may follow it.
+function plannedSteps(rows){
+  if(rows.some((row,i)=>row.operation==='message'&&i<rows.length-1))throw Error('I can prepare one message at a time. Which one first?');
+  return rows.map(row=>plannedStep(row.operation,row.target));
+}
 function plannedStep(operation,target){
   const step=(op,kind,label,value=target)=>({op,kind,label,target:value});
   if(operation==='close-frame'){
@@ -17,7 +31,19 @@ function plannedStep(operation,target){
   }
   if(['calculate','graph','clock','usage'].includes(operation))return step(operation,null,'Show '+operation);
   if(operation==='pictures')return step('pictures','Open apps','Find pictures');
-  if(operation==='media'){if(!['next','previous','pause','resume'].includes(target))throw Error('Unknown player action.');return step('media','Media',target);}
+  if(operation==='media'){if(!/^(?:next|previous|pause|resume|volume-(?:up|down|set-(?:100|\d{1,2})))$/.test(target))throw Error('Unknown player action.');return step('media','Media',target);}
+  // Moon's own tools, checked here before any step runs. They ask for nothing the typed commands do not.
+  if(operation==='timer'){
+    if(!/^(?:stop|pause|resume)$/.test(target)&&!(/^\d+(?:\.\d+)?$/.test(target)&&Number(target)>0&&Number(target)<=1440))throw Error('Set a timer for up to 24 hours.');
+    return step('timer',null,/^\d/.test(target)?'Set a timer':target+' timer');
+  }
+  if(operation==='note')return step('note',null,'Add a note');
+  if(operation==='reminder'){reminderRequest(target);return step('reminder',null,'Set a reminder');}
+  if(operation==='message'){
+    const split=target.indexOf('|');if(split<1||!target.slice(split+1).trim())throw Error('Who should I message, and what should I say?');
+    return step('message',null,'Write a message draft');
+  }
+  if(operation==='game'){if(!['wordle','snake','minesweeper','typing'].includes(target))throw Error('I don’t have that game.');return step('game',null,'Open '+target);}
   if(['type-field','press-control'].includes(operation))return step('interact','Manage windows','Inspect requested window',target.split('|')[0]);
   // A model sometimes returns "opera | <description>" in the target field.
   // Never run the appended prose. Execution keeps the original user goal.

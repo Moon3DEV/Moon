@@ -183,12 +183,12 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   if(my!==sequence)return;
   const messages=[{role:'user',content}];
   if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');
-  const request={...ai,messages,history:true,confirmed:true,desktopTools:!fileAttachment&&!conversationPdf&&!screenImage,snapshot:screenImage||sharedSnapshot||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()},stream:newReplyStream(my)};
+  const request={...ai,messages,history:true,confirmed:true,desktopTools:!fileAttachment&&!conversationPdf&&!screenImage,snapshot:screenImage||sharedSnapshot||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()+', year '+new Date().getFullYear()},stream:newReplyStream(my)};
   let answer=model?await modelCall(request):basic(q);
   if(answer?.plan_error){
     const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
     if(recovered.value){
-      try{recovered.value.steps.map(step=>plannedStep(step.operation,step.target));
+      try{plannedSteps(recovered.value.steps);
         const raw=redactModelReply(failedReply.raw_reply||'');
         saveStep('Plan reply repaired','Recovered '+recovered.format+(recovered.repaired?' · safe repair applied':'')+' · raw: '+raw,'',null,{method:'model',format:recovered.format,repaired:recovered.repaired,rawReply:raw});
         answer=recovered.value;
@@ -214,7 +214,8 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   if(my===sequence){clearScreen();if(fileAttachment?.mime==='application/pdf'&&fileAttachment.text){conversationPdf=fileAttachment;fileAttachment=null;renderFileButton();}else setFile(null);}
   if(my!==sequence)return;
   if(answer && Array.isArray(answer.steps)){
-    const steps=answer.steps.map(step=>plannedStep(step.operation,step.target));
+    let steps;
+    try{steps=plannedSteps(answer.steps);}catch(e){turn('assistant',String(e.message||e));statusText(providerName());return;}
     await runJob(steps);
     return;
   }
