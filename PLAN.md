@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Lyrics fit the island on the sides and in the corners. Checked in the page preview, not in the installed app. | Khodor-Jarkas | `fix/lyrics-on-the-edges` | `ui/moon-island.css`, `ui/music-view.js` |
+| Corners with music: stays against the edge between lyric lines, one size for the whole song, inner corner not cut square. Checked in the page preview, not in the installed app. | Khodor-Jarkas | `fix/corner-with-music` | `ui/moon-island.css`, `ui/music-view.js`, `ui/moon.js` |
 
 ## Build storage on GitHub
 
@@ -186,3 +186,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - App groups: open, close or save a named set of apps, websites and folders (PR 30)
 - Phrase test set, and questions no longer control the front window (PR 31)
 - Understanding requests, step 2: real chat history, short answers, Groq replies shown as they are written (PR 32)
+- Lyrics fit the island on the sides and in the corners (PR 33)

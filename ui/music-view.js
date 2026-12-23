@@ -92,11 +92,11 @@ if(typeof window!=='undefined')window.lyricsMatch=lyricsMatch;
   document.querySelector('#clock')?.before(mini);
   const pill=mini.closest?.('#pill');
   let miniHasCue=false;
-  // On a side or in a corner the island keeps its size, so a long line gets smaller text instead.
+  // On a side or in a corner the island keeps its size, so a long line or title gets smaller text instead.
   const fitMini=()=>{
     if(!mini.style)return;
     mini.style.removeProperty('font-size');
-    if(!miniHasCue||pill?.dataset?.mode!=='idle'||!document.body?.matches?.('[data-island-side],[data-island-corner]'))return;
+    if(!miniText.textContent||pill?.dataset?.mode!=='idle'||!document.body?.matches?.('[data-island-side],[data-island-corner]'))return;
     for(let size=14;size>=9;size--){
       mini.style.setProperty('font-size',size+'px','important');
       if(mini.scrollWidth<=mini.clientWidth+1&&mini.scrollHeight<=mini.clientHeight+1)break;

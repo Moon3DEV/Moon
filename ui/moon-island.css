@@ -697,45 +697,38 @@ body[data-dock$=-right] #pill[data-mode=idle]:not([data-job],[data-activity],[da
    the way the window could not follow (--float-shift; 0 when docked). */
 #pill { translate: 0 var(--float-shift, 0px); }
 
-/* Upright or bent into a corner while music plays: the song title and cover give way to the name. */
-body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact {
-  & > :is(#mini-track, img) { display: none; }
-  & > #compact-name { display: block; }
-}
-/* With lyrics on, the line being sung takes the name's place there, beside the cover: along the edge in a corner,
- * reading down the side when upright. The island is longer for it but no thicker, and keeps one size from line to
- * line; music-view.js makes a long line's text smaller to fit. !important: the level lyric rules use it. */
-body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track[data-cue]) {
+/* Upright or bent into a corner while music plays: the cover and the line being sung (or the title, when there is
+ * none) take the name's place, along the edge in a corner and reading down the side when upright. The island is
+ * longer for it but no thicker, and keeps one size for the whole song; music-view.js makes a long text smaller to
+ * fit. #pill#pill and !important: these must win over the level island's music rules, also between lines.
+ * --pill-width as well as the width: the island is placed by it, so a right-hand corner stays against the edge. */
+body[data-island-side] #pill#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track:not(:empty)) {
   --pill-height: 62px;
   --side-h: round(nearest, min(340px, 100vh - 8px), var(--device-pixel));
 }
-/* --pill-width as well: the island is placed by it, so a right-hand corner stays against the edge. */
-body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track:not(:empty)) { --pill-width: min(212px, 96vw); }
-body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track[data-cue]:not(:empty)) { --pill-width: min(340px, 96vw); }
+body[data-island-corner] #pill#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track:not(:empty)) { --pill-width: min(340px, 96vw); }
 @supports (width: round(nearest, 1px, 1px)) {
-  body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track[data-cue]) {
-    width: round(nearest, min(var(--pill-width), 100vw - 8px), var(--device-pixel));
-  }
+  body[data-island-corner] #pill#pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]):has(#compact #mini-track:not(:empty)) { width: round(nearest, min(var(--pill-width), 100vw - 8px), var(--device-pixel)); }
 }
-/* The level island's music padding would put these off centre: keep the resting ones. */
-body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)) {
-  padding-inline: var(--rest-start, 12px) var(--rest-end, 12px);
-}
+/* The resting island's padding, not the level island's music padding, which would be off centre here. */
+body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)) { padding-inline: var(--rest-start, 12px) var(--rest-end, 12px); }
 body[data-dock=left] #pill { --rest-start: 0px; --rest-end: 9px; }
 body[data-dock=right] #pill { --rest-start: 9px; --rest-end: 0px; }
-body[data-dock$=-right] #pill:has(#mini-track[data-cue]) { --rest-start: 17px; }
-body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track[data-cue]) {
+body[data-dock$=-right] #pill { --rest-start: 17px; }
+body:is([data-island-side],[data-island-corner]) #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)) {
   & > #compact-name { display: none; }
   & > img:not([hidden]) { display: block !important; }
   & > #mini-track#mini-track {
     display: flex !important; flex: 1 1 0; min-width: 0; min-height: 0; max-height: none;
-    align-items: center; overflow: hidden; line-height: 1.15;
+    align-items: center; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
   }
 }
-body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact > #mini-track#mini-track {
-  writing-mode: vertical-rl; width: 42px;
+body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)) {
+  & > #mini-track#mini-track { writing-mode: vertical-rl; width: 42px; }
 }
-body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track[data-cue]) {
+/* Upright, the song needs the clock's room; a running timer keeps it. */
+body[data-island-side] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)):not(.counting) > #clock { display: none; }
+body[data-island-corner] #pill[data-mode=idle]:not([data-job],[data-activity],[data-watching]) #compact#compact:has(#mini-track:not(:empty)) {
   & > #mini-track#mini-track { height: 42px; margin-block: -4px; }
   & > img { margin-block: 3.5px; }
   /* The clock keeps its place down the side. */
