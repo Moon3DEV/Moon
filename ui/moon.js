@@ -239,7 +239,14 @@ async function syncShape() {
     const corner=element===pillSurface?window.moonSurface?.bent?.(element):null;
     if (corner) {
       const arm=56,radius=Math.min(22,arm/2);
-      return [[0,0,width,arm,radius],[0,0,arm,height,radius]].map(([x1,y1,x2,y2,r])=>{
+      // The inner corner is rounded too (moon-surface.js: 22px, starting 54.5px in): thin strips follow the curve,
+      // or the window would cut it square.
+      const curve=22,from=54.5,strip=curve/8;
+      const inside=Array.from({length:8},(_,i)=>{
+        const up=curve-i*strip;
+        return [0,from+i*strip-1,from+curve-Math.sqrt(curve**2-up**2)+1.5,from+(i+1)*strip,0];
+      });
+      return [[0,0,width,arm,radius],[0,0,arm,height,radius],...inside].map(([x1,y1,x2,y2,r])=>{
         const [l,rr]=corner==='right'?[right-x2,right-x1]:[left+x1,left+x2];
         return islandUp()?[l,bottom-y2,rr,bottom-y1,r]:[l,top+y1,rr,top+y2,r];
       });
