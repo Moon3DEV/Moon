@@ -19,6 +19,7 @@ function plannedSteps(rows){
   return rows.map(row=>plannedStep(row.operation,row.target));
 }
 function plannedStep(operation,target){
+  if(['timer','media','game'].includes(operation))target=target.trim().toLowerCase();
   const step=(op,kind,label,value=target)=>({op,kind,label,target:value});
   if(operation==='close-frame'){
     const key=toolName(target);
@@ -33,6 +34,7 @@ function plannedStep(operation,target){
   if(operation==='pictures')return step('pictures','Open apps','Find pictures');
   if(operation==='media'){if(!/^(?:next|previous|pause|resume|volume-(?:up|down|set-(?:100|\d{1,2})))$/.test(target))throw Error('Unknown player action.');return step('media','Media',target);}
   // Moon's own tools, checked here before any step runs. They ask for nothing the typed commands do not.
+  if(operation==='timer')target=target.replace(/^(\d+(?:\.\d+)?)\s*min(?:ute)?s?$/,'$1');
   if(operation==='timer'){
     if(!/^(?:stop|pause|resume)$/.test(target)&&!(/^\d+(?:\.\d+)?$/.test(target)&&Number(target)>0&&Number(target)<=1440))throw Error('Set a timer for up to 24 hours.');
     return step('timer',null,/^\d/.test(target)?'Set a timer':target+' timer');

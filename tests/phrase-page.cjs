@@ -38,7 +38,7 @@ function fake(own={}){
 
 // realJobs runs the page's own step runner instead of recording the steps. policy is what Settings allows.
 async function openPage({realJobs=false,policy={}}={}){
-  const elements=new Map(),listeners=[],did=[],problems=[];
+  const ticks=[],elements=new Map(),listeners=[],did=[],problems=[];
   const target=(id,own={})=>fake({...own,addEventListener(type,run,capture){if(type==='submit')listeners.push({id,run,capture:capture===true||capture?.capture===true});},removeEventListener(){}});
   const byId=id=>{if(!elements.has(id))elements.set(id,target(id,{id}));return elements.get(id);};
   const memory=new Map([['agent-dry','false']]);
@@ -56,7 +56,7 @@ async function openPage({realJobs=false,policy={}}={}){
   const box={document,localStorage,sessionStorage:localStorage,console:{log(){},info(){},debug(){},warn(){},error(){}},
     URL,URLSearchParams,TextDecoder,TextEncoder,Intl,AbortController,Event,structuredClone,crypto:globalThis.crypto,performance,queueMicrotask,
     CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}},
-    setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,clearInterval(){},requestAnimationFrame:()=>0,cancelAnimationFrame(){},
+    setTimeout:()=>0,clearTimeout(){},setInterval:run=>{ticks.push(run);return 0;},clearInterval(){},requestAnimationFrame:()=>0,cancelAnimationFrame(){},
     matchMedia:()=>fake({matches:false}),getComputedStyle:()=>fake(),addEventListener(){},removeEventListener(){},dispatchEvent(){},
     navigator:fake({language:'en-GB',onLine:true}),location:{hash:'',href:'',search:'',protocol:'tauri:'},innerWidth:720,innerHeight:560,devicePixelRatio:1,
     fetch:async url=>{const file=path.join(ui,String(url).replace(/^\.?\//,''));const text=fs.readFileSync(file,'utf8');return {ok:true,json:async()=>JSON.parse(text),text:async()=>text};},
@@ -111,6 +111,8 @@ async function openPage({realJobs=false,policy={}}={}){
     await new Promise(resolve=>setImmediate(resolve));
     return did.map(row=>row.slice());
   }
-  return {say,run,box,problems};
+  // The page's own clocks (timer, reminders), run by hand. Returns what Moon said.
+  const tick=()=>{did.length=0;for(const run of ticks)try{run();}catch{}return did.map(row=>row.slice());};
+  return {say,run,box,problems,tick};
 }
 module.exports={openPage};

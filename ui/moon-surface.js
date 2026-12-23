@@ -110,9 +110,9 @@
   // An upright island (docked on the left or right) is drawn as the level shape turned sideways.
   // turned() says which way: null, "left" (the handle on the left) or "right".
   function turned(el){
-    if(el.id!=="pill-surface"||!document.body.hasAttribute("data-island-side"))return null;
+    if(el.id!=="pill-surface"||!document.body.hasAttribute("data-island-side")&&!el.parentElement.hasAttribute("data-standing"))return null;
     if(getComputedStyle(el.parentElement).getPropertyValue("--upright").trim()!=="1")return null;
-    return document.body.dataset.dock==="right"?"right":"left";
+    return document.body.dataset.dock.endsWith("right")?"right":"left";
   }
   // Resting in a corner the island bends around it, an L (--corner-l, moon-island.css).
   // bent() says which way it opens: null, "left" (the corner on the left) or "right".
@@ -153,7 +153,7 @@
       // Drawn as if level: w across the handle, h away from it. The pointer is moved into the same frame.
       const w=side?el.clientHeight:el.clientWidth,h=side?el.clientWidth:el.clientHeight;
       const rect=side?{left:0,top:0,right:w,bottom:h}:box;
-      const pointer=side?{x:mouse.y-box.top,y:side==="left"?mouse.x-box.left:box.right-mouse.x}:mouse;
+      const pointer=side?{x:document.body.hasAttribute("data-island-up")?box.bottom-mouse.y:mouse.y-box.top,y:side==="left"?mouse.x-box.left:box.right-mouse.x}:mouse;
       if(w<6||h<6)continue;
       const radius=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||22,w/2,h/2)-1;
       const r=Math.max(2,radius),pad=1.5;
@@ -286,7 +286,7 @@
       if(r.target.dataset.mode!=='idle')state.start=performance.now();
     }
     if(changed)refresh();
-  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','aria-pressed','data-page','data-game','data-mode','data-preview','data-motion-level','data-music','data-lyrics','data-view','data-review','data-music-peek']});
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeOldValue:true,attributeFilter:['open','aria-expanded','aria-pressed','data-page','data-game','data-mode','data-preview','data-motion-level','data-music','data-lyrics','data-view','data-review','data-music-peek','data-standing']});
   document.addEventListener('change',event=>{
     if(!event.target.matches('#mate-depth,.game-toolbar select,.word-setup select'))return;
     const el=event.target.closest('dialog,#tool-shell')||document.getElementById('pill-surface');

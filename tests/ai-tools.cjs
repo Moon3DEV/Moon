@@ -35,11 +35,31 @@ async function ask(words,reply,options){
   run=await ask('remind me on new year at noon to call Sam',plan(['reminder',next+'-01-01T12:00|call Sam']));
   assert.equal(run.used[0][1],new Date(next,0,1,12).getTime());
 
+  // A reminder that is due shows, with the settings a new user has, and only once.
+  assert.deepEqual([...Object.entries(run.box.sophiaAlertTools.alertDefaults().enabled)].filter(e=>e[1]).map(e=>e[0]),['timer','reminder']);
+  run=await ask('remind me in a moment to stretch',plan(['reminder','+0.0005|stretch']));
+  const shown=[];run.box.toast=(...words)=>shown.push(words);
+  await new Promise(resolve=>setTimeout(resolve,60));
+  assert.deepEqual(run.page.tick().filter(r=>r[0]==='says'),[['says','Reminder: stretch']]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(shown,[['Reminder','stretch','reminder']]);
+  assert.deepEqual(run.page.tick().filter(r=>r[0]==='says'),[]);
+  // The AI has no tools while it reads a document or the screen, so it is not asked for a reminder then.
+  for(const state of ["conversationPdf={name:'a.pdf',text:'x'}",'window.sophiaScreenShare={active:()=>true}']){
+    const page=await openPage();page.run(state);
+    const rows=await page.say('remind me in 10 minutes to call mom');
+    assert.ok(!rows.some(r=>r[0]==='ai'),state);assert.match(rows.at(-1)[1],/^Try “remind me/);
+  }
+
   // Volume and games
   run=await ask('volume at half',plan(['media','volume-set-50']));
   assert.deepEqual(run.acted,[['media','volume-set-50']]);
   run=await ask('I fancy a bit of snake',plan(['game','snake']));
   assert.deepEqual(run.used,[['openLocalGame','snake']]);
+
+  // Small differences in how a model writes it. Other units are refused, never read as minutes.
+  run=await ask('timer 5 min',plan(['timer','5 Minutes'],['game','Snake'],['media','Pause ']));
+  assert.deepEqual([run.used,run.acted],[[['changeTimer','start',300000],['openLocalGame','snake']],[['media','pause']]]);
 
   // Several at once, in order
   run=await ask('timer 5 min and note it down',plan(['timer','5'],['note','pasta']));
@@ -79,7 +99,7 @@ async function ask(words,reply,options){
   assert.deepEqual([run.acted,run.said],[[],['Who should receive “I\'m late”?']]);
 
   // Bad plans are refused whole, before the first step.
-  for(const bad of [['timer','0'],['timer','1441'],['timer','soon'],['timer','1e3'],['reminder','+0|x'],['reminder','2020-01-01T09:00|x'],
+  for(const bad of [['timer','0'],['timer','1441'],['timer','soon'],['timer','1e3'],['timer','90 seconds'],['reminder','+0|x'],['reminder','2020-01-01T09:00|x'],
     ['reminder',next+'-02-31T09:00|x'],['reminder','tomorrow|x'],['reminder','+10'],['media','volume-set-101'],['media','volume-set--1'],
     ['message','Ana'],['message','Ana| '],['game','doom']]){
     run=await ask('timer 5 min',plan(['note','first'],bad));

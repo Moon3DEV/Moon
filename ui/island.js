@@ -54,7 +54,17 @@ micButton.removeAttribute('aria-disabled');micButton.title='Start hands-free con
 const question=byId('question');question.oninput=()=>byId('send').classList.toggle('ready',!!question.value.trim());
 question.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();byId('chat-form').requestSubmit();}});
 byId('chat-form').addEventListener('submit',()=>setTimeout(question.oninput,0));
-let hoverTimer,leaveTimer,peek=false;
+let hoverTimer,leaveTimer,peek=false,hoverAt=null;
+// The card shown under the mouse follows the edge: upright on the left or right, level at the top or bottom.
+// In a corner it follows the arm being pointed at, the one along the edge or the one down the side.
+function hoverStands(){
+  const dock=islandDock();
+  if(!dock.includes('-'))return islandSide();
+  if(!hoverAt)return false;
+  const box=pill.getBoundingClientRect(),[x,y]=hoverAt;
+  const across=dock.endsWith('left')?x-box.left:box.right-x,down=islandUp()?box.bottom-y:y-box.top;
+  return down>across;
+}
 function clearMusicPeek(){
   peek=false;
   clearTimeout(hoverTimer);clearTimeout(leaveTimer);
@@ -68,7 +78,9 @@ function canPreviewMusic(){
 function showMidnight(voice) {
   if (window.sophiaBusy || pill.matches('[data-activity], [data-working], [data-watching]') ||
       question.value || fileAttachment || screenImage || document.querySelector('dialog[open]')) return false;
+  const stands=hoverStands();
   openFrame('ask',false);
+  pill.toggleAttribute('data-standing',stands);
   pill.dataset.preview = voice ? 'voice' : 'ready';
   expandedFrame.inert = voice;
   byId('midnight-preview').inert = !voice;
@@ -98,7 +110,9 @@ byId('preview-close').onclick = () => {
   mode('idle',true);
 };
 // Replacing the expanded controls under a stationary pointer must not reopen on Esc.
+pill.addEventListener('pointermove',e=>{hoverAt=[e.clientX,e.clientY];});
 pill.addEventListener('pointerenter',e=>{
+  hoverAt=[e.clientX,e.clientY];
   clearTimeout(leaveTimer);
   if(e.pointerType!=='mouse'||e.buttons||pill.dataset.mode!=='idle')return;
   clearTimeout(hoverTimer);
@@ -106,7 +120,9 @@ pill.addEventListener('pointerenter',e=>{
     if(pull || pill.dataset.mode!=='idle' || !byId('compact').matches(':hover'))return;
     peek=true;
     if(canPreviewMusic()){
+      const stands=hoverStands();
       openFrame('music',false);
+      pill.toggleAttribute('data-standing',stands);
       pill.setAttribute('data-music-peek','');
       return;
     }
@@ -121,6 +137,7 @@ pill.addEventListener('pointerdown',event=>{
   if(wasCollapsed)pill.removeAttribute('data-music-peek');
 });
 pill.addEventListener('pointerleave',()=>{
+  hoverAt=null;
   if(peek)leaveTimer=setTimeout(()=>{
     if(peek&&!document.querySelector('dialog[open]')&&!question.value&&!window.sophiaBusy){clearMusicPeek();mode('idle');}
   },460);
@@ -485,6 +502,8 @@ setInterval(()=>{
   reminders=reminders.filter(r=>r.at>now);
   saveReminders();
   window.sophiaAlerts?.notify('reminder','Reminder',due.map(r=>r.text).join(' · '));
+  // Also in the chat: the alert is short, and stays away during quiet hours and full screen apps.
+  for(const item of due)turn('assistant','Reminder: '+item.text);
 },500);
 let fileAttachment=null,conversationPdf=null,fileEpoch=0,launchTarget='';
 const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove document from this chat';fileButton.onclick=()=>setFile(null);byId('chat-form').before(fileButton);
@@ -561,8 +580,8 @@ byId('chat-form').addEventListener('submit',async e=>{
   const raw=question.value.trim();
   if(!/^remind me\b/i.test(raw)||window.sophiaBusy||fileAttachment||screenImage)return;
   const item=parseReminder(raw);
-  // Any other wording is for the AI, which can set reminders too.
-  if(!item&&selectedAI().request.model)return;
+  // Any other wording is for the AI, which can set reminders too, except while it reads a document or the screen.
+  if(!item&&selectedAI().request.model&&!conversationPdf&&!window.sophiaScreenShare?.active())return;
   e.preventDefault();e.stopImmediatePropagation();question.value='';question.oninput();turn('user',raw);
   try{if(!item){turn('assistant','Try “remind me tomorrow at 9 am to call Sam”, or use Dated reminders in the control panel.');return;}addReminder(item.at,item.text);turn('assistant','Reminder set for '+new Date(item.at).toLocaleString('en-GB')+'.');
   }catch(err){turn('assistant',String(err.message||err));}finally{busy(false);statusText(providerName());}

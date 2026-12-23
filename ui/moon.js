@@ -302,6 +302,7 @@ function mode(next, focus = false, immediate = false) {
   clearTimeout(toastTimeout);
   pill.removeAttribute('data-preview');
   pill.removeAttribute('data-music-peek');
+  pill.removeAttribute('data-standing');
   byId('midnight-preview').inert = true;
   pill.toggleAttribute('data-instant-mode', immediate);
   pill.toggleAttribute('data-collapsing', !immediate && next === 'idle' && pill.dataset.mode === 'open' &&
@@ -424,7 +425,7 @@ function timerCommand(command){
 function renderTime() {
   const now = Date.now(), seconds = Math.max(0, Math.ceil((pausedMillis||deadline-now)/1000));
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
-  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); }
+  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); if (typeof turn === 'function') turn('assistant','Your timer is finished.'); }
   const active=!!(deadline||pausedMillis);
   if(!active&&timerDuration){
     timerDuration=0;

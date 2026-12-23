@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Corner outline and right-hand corners fixed. Priority 5, step 3: timer, notes, reminders, volume, games and Discord drafts as tools for the AI. | Khodor-Jarkas | `fix/corner-outline` | `ui/moon-island.css`, `ui/moon.js`, `ui/intent.js`, `ui/jobs.js`, `ui/sophia.js`, `ui/island.js`, `ui/task-router.js`, `src-tauri/src/desktop_plan.rs`, `src-tauri/src/safety.rs`, small changes in `tests/*` |
+| Corner outline and right-hand corners fixed. Hover cards follow the edge or the corner arm. Reminders show by default. Priority 5, step 3: timer, notes, reminders, volume, games and Discord drafts as tools for the AI. | Khodor-Jarkas | `fix/corner-outline` | `ui/moon-island.css`, `ui/moon.js`, `ui/intent.js`, `ui/jobs.js`, `ui/sophia.js`, `ui/island.js`, `ui/task-router.js`, `ui/alerts.js`, `ui/memory.js`, `ui/moon-surface.js`, `src-tauri/src/desktop_plan.rs`, `src-tauri/src/safety.rs`, small changes in `tests/*` |
 
 ## Build storage on GitHub
 
