@@ -1332,23 +1332,30 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
       }
     },
     follow:async(req,v)=>{
-      if(!subject)return null;
+      let player=subject;
+      if(!player){
+        // Nothing remembered, for example because the user started the video. Control only what
+        // the player in this window reports itself. Without a title "next" could be a page button.
+        const title=short(v.playback?.title||'',120).trim(),recent=typeof recentTarget==='function'?recentTarget():null;
+        if(!req.transport||!title||!recent?.site||recent.target!==binding.window)return null;
+        player={title,playingTitle:title,type:mediaAppId(scope.app,v.url)==='spotify'?'song':'video'};
+      }
       const current=cleanWords(v.playback?.title||v.title);
-      const related=[subject.title,subject.playingTitle].some(s=>current&&cleanWords(s)&&(current.includes(cleanWords(s))||cleanWords(s).includes(current)));
-      if(!related&&req.transport==='resume')return resolveScreenItem({verb:'play',phrase:subject.title},io);
-      if(req.verb==='add'){scope.goal+=' (current subject: '+subject.title+'; locate this exact item before editing its playlist)';return null;}
-      if(!related)return 'The player has changed since “'+subject.title+'”. I see “'+(v.playback?.title||v.title)+'”. Which should I use?';
+      const related=[player.title,player.playingTitle].some(s=>current&&cleanWords(s)&&(current.includes(cleanWords(s))||cleanWords(s).includes(current)));
+      if(!related&&req.transport==='resume')return resolveScreenItem({verb:'play',phrase:player.title},io);
+      if(req.verb==='add'){scope.goal+=' (current subject: '+player.title+'; locate this exact item before editing its playlist)';return null;}
+      if(!related)return 'The player has changed since “'+player.title+'”. I see “'+(v.playback?.title||v.title)+'”. Which should I use?';
       const labels={pause:/^pause(?:\s*\([^)]+\))?$/i,resume:/^play(?:\s*\([^)]+\))?$/i,next:/^(?:next|skip to next)(?: (?:track|song|video))?(?:\s*\([^)]+\))?$/i};
       const buttons=v.rows.filter(r=>r.role==='Button'&&labels[req.transport].test(r.name));
       const transportItem=buttons.length===1?v.items.find(i=>i.key===buttons[0].key):null;
       io.trace(v.items.map(itemView),{id:transportItem?.id??null,confidence:1,reason:transportItem?'Unique playback control':'App-scoped Windows media session'},[],{title:v.title,url:v.url,playback:v.playback||null});
       const action=buttons.length===1?await tool('item-activate',{key:buttons[0].key,name:buttons[0].name,method:'invoke'}):await tool('media',{action:req.transport});
-      if(action?.dry)return 'Dry run · would '+req.transport+' “'+subject.title+'”.';
+      if(action?.dry)return 'Dry run · would '+req.transport+' “'+player.title+'”.';
       for(let i=0;i<4;i++){
         await delay(300);const fresh=await tool('item-list',{stamp:''});const playing=fresh.playback?.playing??(fresh.rows.some(r=>r.role==='Button'&&/^pause\b/i.test(r.name))?true:fresh.rows.some(r=>r.role==='Button'&&/^play$/i.test(r.name))?false:null);
         const name=fresh.playback?.title||fresh.title;
         if(req.transport==='next'?playing===true&&cleanWords(name)!==current:req.transport==='pause'?playing===false:playing===true){
-          io.remember({title:req.transport==='next'?name:subject.title,type:subject.type},{label:name});
+          io.remember({title:req.transport==='next'?name:player.title,type:player.type},{label:name});
           return (req.transport==='pause'?'Paused':'Playing')+' “'+name+'”.'+(playing&&fresh.playback?.muted!==false?(fresh.playback?.muted?' Audio is muted.':' Output volume is unverified.'):'');
         }
       }

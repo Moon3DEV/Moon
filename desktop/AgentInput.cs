@@ -310,10 +310,9 @@ internal static partial class InputControl {
         // Discord may expose its empty placeholder through either UIA pattern.
         // Treat only exact known labels as empty; preserve any actual draft.
         var placeholderLabels=new[]{label,"Message @"+name,"Message "+name,"Conversar em @"+name,"Conversar em "+name,"Conversar com @"+name,"Conversar com "+name,"Mensagem para @"+name,"Mensagem para "+name,"Enviar mensagem para @"+name,"Enviar mensagem para "+name};
-        if(ComposerTextKey(draft).Length==0||placeholderLabels.Any(s=>ComposerTextKey(s)==ComposerTextKey(draft)))return "";
+        if(ComposerText.IsEmpty(draft,placeholderLabels))return "";
         return draft;
     }
-    static string ComposerTextKey(string value){return new string((value??"").Normalize().Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
     static void VerifyDraft(string recipient,string text){
         if(ComposerDraft(recipient)!=text)throw new Exception("The draft differs from the approved text.");
     }

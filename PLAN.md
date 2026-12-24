@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Corner outline and right-hand corners fixed. Hover cards follow the edge or the corner arm. Reminders show by default. Priority 5, step 3: timer, notes, reminders, volume, games and Discord drafts as tools for the AI. | Khodor-Jarkas | `fix/corner-outline` | `ui/moon-island.css`, `ui/moon.js`, `ui/intent.js`, `ui/jobs.js`, `ui/sophia.js`, `ui/island.js`, `ui/task-router.js`, `ui/alerts.js`, `ui/memory.js`, `ui/moon-surface.js`, `src-tauri/src/desktop_plan.rs`, `src-tauri/src/safety.rs`, small changes in `tests/*` |
+| "Pause it" and "next" without AI requests, and Discord messages with only emoji or punctuation. Ready for review when the build passes. | Khodor-Jarkas | `fix/playback-requests-and-emoji` | `ui/screen-items.js`, `desktop/AgentInput.cs`, `desktop/ComposerText.cs`, `desktop/build.ps1`, `.github/workflows/build-windows.yml`, small changes in `tests/*` |
 
 ## Build storage on GitHub
 
@@ -117,13 +117,12 @@ Needs a phone app or web page, and a service between phone and PC. Decide cost, 
 - Sophie's face and the Midnight Flow V2 design with real music and a real microphone.
 - The new lyrics inside Moon with real playback. The matching was tried with 20 real titles.
 - The newest Discord fixes in real Discord: finding someone who is not in the direct message list, and the send button in other languages.
+- Discord messages with only emoji or punctuation in real Discord. If Discord reports an emoji as something other than what was typed, Moon still refuses to send it.
 - Faster app launch: try one fast and one slow app.
 
 ### Known problems
 
-- Since the browser playback change, "pause it" and "play the next one" use 4 AI requests instead of 1 in `tests/memory-webview.cjs` (line 28). That test only warns for now. Decide whether the extra requests are wanted, because Groq limits them, then fix the code or the test and make it block again.
-
-- Discord messages with only emoji or punctuation, such as "👍" or "???", cannot be sent since `fe88f65`. `ComposerTextKey` in `desktop/AgentInput.cs` keeps only letters and digits, so Moon thinks the message box is empty and stops. Nothing wrong is sent. Found by reading the code, not tried in Discord. Fix: treat the box as empty only when it has no visible characters or shows a known placeholder.
+None open from the last list. Phrases that still go wrong are in `tests/phrases.txt`.
 
 ### Paused, on hold or later
 
