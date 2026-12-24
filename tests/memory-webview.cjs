@@ -19,13 +19,14 @@ async function main(){
     await c(1);
     await send('open YouTube');assert.equal(await js('fx.title'),'Home · YouTube',await report());
     await send('play the first one');assert.equal(await js('fx.title'),'Playing First · YouTube',await report());
+    assert.equal(await js('working.screenSubject?.window'),'window:70:80','Confirmed playback must be remembered for "pause it". '+await report());
     await send('pause it');assert.equal(await js('fx.title'),'Paused First · YouTube',await report());
     await send('play the next one');assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
     assert.equal(await js("fx.events.includes('navigate')"),false,'An already-open YouTube page should not be navigated again.');
     assert.equal(await js('fx.title'),'Playing Second · YouTube',await report());
     assert.deepEqual(await js('fx.bindings'),['window:70:80','window:70:80','window:70:80'],'Playback follow-ups must send the remembered native window handle to the lease.');
     assert.deepEqual(await js('fx.boundWindows'),['window:70:80','window:70:80','window:70:80']);
-    assert.equal(await js('fx.records[0].requests.length'),1);
+    assert.equal(await js('fx.records[0].requests.length'),0,'Playing a visible video, pausing and skipping need no AI.');
     await c(2);await send("message Maya I'll be late");await send('actually say 10 minutes');
     assert.deepEqual(await js('working.draft'),{person:'Maya',text:'10 minutes'});assert.equal(await js('fx.records[1].requests.length'),0);
     await c(4);await send('remember that Maya is my sister');await js('working.at=Date.now()-900000');await send("text my sister I'm home");
@@ -55,14 +56,14 @@ async function main(){
     assert.equal(records[2].requests.length,0,'Continuing the saved Notepad focus step is a native launch and should not call the model again.');
     // The idle "play it" uses one action and one verification reply because
     // there is no remembered media target. The resumed focus step is case 3.
-    assert.deepEqual(records.map(r=>r.requests.length),[1,0,0,0,0,2]);
+    assert.deepEqual(records.map(r=>r.requests.length),[0,0,0,0,0,2]);
     fs.writeFileSync(process.argv[3],JSON.stringify(records));
     console.log('Restarted the Windows app and resumed the interrupted focus step without replaying navigation.');
   }
   ws.close();
 }
 function installFixture(){
-  window.fx={case:1,title:'Home · YouTube',bindings:[],boundWindows:[],events:[],
+  window.fx={case:1,position:0,title:'Home · YouTube',bindings:[],boundWindows:[],events:[],
     records:JSON.parse(localStorage.getItem('fx-memory-records')||'null')||Array.from({length:6},(_,i)=>({test:i+1,turns:[],launches:[],requests:[]})),
     persist(){localStorage.setItem('fx-memory-records',JSON.stringify(this.records));},
     reset(){clearWorking();dialogue={messages:[],summary:[],older:[],count:0};this.records.forEach(r=>{r.turns=[];r.requests=[];r.launches=[];});},
@@ -92,7 +93,7 @@ function installFixture(){
       if(p.tool==='bind'){fx.boundWindows.push(view.window);return view;}
       if(p.tool==='resume')return;
       if(p.tool==='observe')return {...view,controls:fx.controls(),image:fx.screenshot()};
-      if(p.tool==='item-list')return {...view,stamp:fx.title,cached:false,rows:fx.controls().map((c,i)=>({...c,key:c.name,box:[i*80,15,70,30],automation:fx.title.startsWith('Home')?'video':'transport',help:''})),playback:{title:fx.title.includes('First')?'First':fx.title.includes('Second')?'Second':'',playing:fx.title.startsWith('Playing'),muted:false}};
+      if(p.tool==='item-list')return {...view,stamp:fx.title,cached:false,rows:fx.controls().map((c,i)=>({...c,key:c.name,box:[i*80,15,70,30],automation:fx.title.startsWith('Home')?'video':'transport',help:''})),playback:{title:fx.title.includes('First')?'First':fx.title.includes('Second')?'Second':'',position:fx.title.startsWith('Playing')?++fx.position:fx.position,playing:fx.title.startsWith('Playing'),muted:false}};
       if(p.tool==='control'||p.tool==='item-activate'){
         const name=p.args.name;if(!fx.controls().some(c=>c.name===name))throw Error('Invisible fixture control');
         fx.lastTool=name;fx.title=({'Play First':'Playing First · YouTube',Pause:'Paused First · YouTube',Next:'Playing Second · YouTube',Play:'Playing · Local player'})[name];return {ok:true};

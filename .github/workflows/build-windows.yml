@@ -286,24 +286,17 @@ jobs:
             Start-Sleep -Seconds 2
           }
 
-          # Known to fail: "pause" and "next" use more AI requests than this test expects. See PLAN.md.
-          try {
-            $state = Join-Path $env:RUNNER_TEMP 'memory-webview.json'
-            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2MemoryProfile'
-            foreach ($stage in 'before', 'after') {
-              $app = Start-Moon
-              try {
-                node tests/memory-webview.cjs $stage $state $debugPort 2>&1 | Tee-Object -FilePath $testLog -Append
-                if ($LASTEXITCODE -ne 0) { throw "Memory WebView test failed $stage restarting Moon." }
-              } finally {
-                Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Seconds 2
-              }
+          $state = Join-Path $env:RUNNER_TEMP 'memory-webview.json'
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'MoonWebView2MemoryProfile'
+          foreach ($stage in 'before', 'after') {
+            $app = Start-Moon
+            try {
+              node tests/memory-webview.cjs $stage $state $debugPort 2>&1 | Tee-Object -FilePath $testLog -Append
+              if ($LASTEXITCODE -ne 0) { throw "Memory WebView test failed $stage restarting Moon." }
+            } finally {
+              Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 2
             }
-          } catch {
-            if ('${{ inputs.webview_test_only }}' -eq 'true') { throw }
-            Write-Host "::warning::$($_.Exception.Message) This known failure does not stop a release."
-            $global:LASTEXITCODE = 0
           }
           if ($edgeFailure) { throw $edgeFailure }
           } catch {

@@ -419,6 +419,27 @@ function fixture(app,rows,options={}){
  const fail=fixture('YouTube',[media('Fairy Lofi Playlist','playlist',0)],{noChange:true,ocr:{1:'FAIRY'}});
  assert.match(await fail.say('play the fairy playlist'),/couldn’t verify/);assert.deepEqual(fail.record.actions.map(a=>a[0]),['invoke','click']);
 
+ // A video the user started: nothing is remembered, but the page's own player is enough to pause or skip without the AI.
+ const watching=track=>{
+   const page=fixture('YouTube',['Pause','Next'].map((name,n)=>({key:name,name,role:'Button',help:'',automation:'transport',box:[20+n*80,420,65,30]})),{browser:true,title:'Coastal Light - YouTube',url:'https://www.youtube.com/watch?v=coast'});
+   Object.assign(page.state,{track,playing:true});
+   context.recentTarget=()=>({target:'window:22:'+page.record.id,label:'youtube',site:true});return page;
+ };
+ const asked=page=>page.record.selections.length+page.record.vision.length+page.record.searches.length+page.state.imageCalls;
+ const own=watching('Coastal Light');
+ assert.match(await own.say('pause it'),/^Paused “Coastal Light”/);
+ assert.equal(own.working.screenSubject.title,'Coastal Light');
+ assert.match(await own.say('play the next one'),/^Playing “Next track/);
+ assert.deepEqual(own.record.actions,[['invoke','Pause'],['invoke','Next']]);assert.equal(asked(own),0);
+ // Without a player title, or in a window Moon did not open, nothing is pressed.
+ const quiet=watching('');
+ assert.equal(await quiet.say('play the next one'),null);assert.equal(quiet.record.actions.length,0);
+ const other=watching('Coastal Light');context.recentTarget=()=>({target:'window:1:1',label:'youtube',site:true});
+ assert.equal(await other.say('pause it'),null);
+ context.recentTarget=()=>({target:'window:22:'+other.record.id,label:'Notepad',site:false});
+ assert.equal(await other.say('pause it'),null);assert.equal(other.record.actions.length,0);
+ delete context.recentTarget;
+
  if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(report,null,2));
  console.log('Verified on-screen music inventory and five-choice selection, cursor-bound activation, thumbnail OCR, ad/Shorts exclusion, optional yt-dlp fallback, query cache, long-item approval, playlist filtering, localized labels, saved aliases, and playback verification.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

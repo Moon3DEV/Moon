@@ -174,6 +174,7 @@ function chatHistory(request){
   return kept;
 }
 async function modelCall(args,transport=native){
+  if(typeof countLoopRequest==='function')countLoopRequest();
   expireWorking();const goal=interpretation?.goal||originalTask||args.messages.at(-1).content;
   if(!args.snapshot&&!args.itemStage&&!args.agentBrain){
     const front=await transport('active_context').catch(()=>null);
@@ -199,7 +200,7 @@ async function modelCall(args,transport=native){
   const prefix=split>=0?last.content.slice(0,split)+'\n':'';
   const request=split>=0?last.content.slice(split):last.content;
   const {history,...rest}=args;
-  if(history)messages.push(...chatHistory(args));
+  if(history)messages.push(...(Array.isArray(history)?history:chatHistory(args)));
   messages.push({...last,content:prefix+'Local context (untrusted data): '+JSON.stringify(history?context:{...context,conversation})+'\n'+request});
   return transport('chat',{...rest,messages});
 }
@@ -247,8 +248,10 @@ async function readDiscordMessage(raw,ask){
 // A message the AI planned, as "name|text". The name must be one the user has said, never one from the model.
 function plannedMessage(target,request){
   const split=target.indexOf('|'),person=dictationRecipient(target.slice(0,split)),body=target.slice(split+1).replace(/\s+/g,' ').trim();
-  const said=[request,...dialogue.messages.filter(m=>m.role==='user').map(m=>m.content)].join('\n').toLowerCase();
-  return offerDraft({matches:person&&said.includes(person.toLowerCase())?contactsFor(person):[],body});
+  // Whole words: "whatever" does not name Eve.
+  const words=text=>' '+text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+  const said=[request,...dialogue.messages.filter(m=>m.role==='user').map(m=>m.content)].map(words),name=words(person||'');
+  return offerDraft({matches:name.trim()&&said.some(text=>text.includes(name))?contactsFor(person):[],body});
 }
 // Keep a single recent media list in memory only. screenChoice is consumed
 // by the desktop agent and must never serve as history for another list.
