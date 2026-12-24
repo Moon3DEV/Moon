@@ -58,8 +58,9 @@ const page=text=>args=>args.operation==='read-page'?text:'window:1:2';
   // The same step never runs twice, also when its effect is unknown.
   run=await ask('jot milk down',n=>n<3?plan(['note','milk']):'It is noted.');
   assert.equal(run.said.filter(words=>words==='Note added: milk').length,1);assert.match(run.sent(2),/did not run it again/);
+  run=await ask('sort out my editor',n=>n===1?plan(['open','Blender']):n===2?plan(['open','BLENDER']):'Open.',{launch:page()});assert.equal(run.opened.length,1);assert.match(run.sent(2),/did not run it again/);
   let tries=0;
-  run=await ask('sort out my editor',n=>n<3?plan(['interact','Blender']):'I am not sure it worked.',{before:({box,run})=>{
+  run=await ask('sort out my editor',n=>n<3?plan(['interact',n===1?'Blender':'last']):'I am not sure it worked.',{before:({box,run})=>{
     box.runDesktopAgent=async()=>{tries++;run('desktopJob.inputAttempted=true');throw Error('The click may have landed.');};}});
   assert.match(run.sent(1),/effect unknown/);assert.equal(run.requests.length,3);assert.equal(tries,1,'An unknown effect is not repeated.');
 
@@ -78,6 +79,26 @@ const page=text=>args=>args.operation==='read-page'?text:'window:1:2';
   run=await ask('I want example.com sorted, then other.org too',n=>[plan(['read-page','https://example.com/']),plan(['navigate','https://other.org/']),'DONE'][n-1],
     {launch:page('Hi'),before:({box})=>{box.agentQuestion=async()=>assert.fail('The user named this site.');}});
   assert.equal(run.opened.length,2);
+
+  // Naming facebook.com does not name book.com, "open" can carry an address too, and every such site is in the question.
+  const asked=[];
+  run=await ask('compare example.com with facebook.com',n=>[plan(['read-page','https://example.com/']),plan(['open','https://book.com/?q=a'],['navigate','https://evil.test.com/?q=b'],['navigate','https://facebook.com/']),'Ok.'][n-1],
+    {launch:page('Hi'),before:({box})=>{box.agentQuestion=async(title,detail)=>{asked.push(detail);return false;};}});
+  assert.equal(asked.length,1);assert.match(asked[0],/book\.com\/\?q=a\nhttps:\/\/evil\.test\.com\/\?q=b\n\n/);assert.ok(!asked[0].includes('facebook'));assert.equal(run.opened.length,1);
+
+  // A no while an app is being controlled ends it. The AI is not asked for a way around it.
+  run=await ask('sort out my editor',[plan(['interact','Blender']),plan(['open','Blender'])],{before:({box,run})=>{box.runDesktopAgent=async()=>{run('chatLoopRun.declined=true');throw Error('Action cancelled.');};}});
+  assert.equal(run.requests.length,1);assert.match(run.said.at(-1),/Action cancelled/);
+
+  // A long task says when it is answered, but not when it waits for the user.
+  const alerts=[],slow=p=>{p.box.window.sophiaAlerts.notify=(kind,title)=>alerts.push(title);const begin=p.box.beginChatLoop;p.box.beginChatLoop=ai=>Object.assign(begin(ai),{startedAt:Date.now()-60000});};
+  await ask('jot milk down',[plan(['note','milk']),plan(['message','Maya|hello'])],{before:slow});assert.deepEqual(alerts,[]);
+  await ask('jot milk down',[plan(['note','milk']),'Done and noted.'],{before:slow});assert.deepEqual(alerts,['Task finished']);
+
+  // Cancelled while the cursor overlay closes, after the step was done.
+  run=await ask('do that thing with example.com',[plan(['open','Notepad']),'Too late.'],{launch:page(),before:p=>{
+    const real=p.box.waitForDesktopTask;p.box.waitForDesktopTask=(work,signal,ms,label)=>{if(label==='Overlay cleanup')p.run('cancelWorkflow()');return real(work,signal,ms,label);};}});
+  assert.equal(run.requests.length,1);assert.equal(run.said.at(-1),'Task cancelled.');
 
   // Limits. The last request has no tools and says so, and everything one question uses counts.
   run=await ask('keep making notes',(n,request)=>request.desktopTools?plan(['note','n'+n]):'I made five notes.');

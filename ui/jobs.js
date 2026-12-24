@@ -451,7 +451,8 @@ async function runJob(steps,start=0,invoke=native,loop=false){
       }
     }
   }
-  return outcome;
+  // Cancelling can still happen while the cursor overlay closes.
+  return id===jobId?outcome:undefined;
 }
 async function answerPendingJob(raw){
   const pending=pendingJob;if(!pending)return false;
