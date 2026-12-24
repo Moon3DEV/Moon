@@ -145,6 +145,7 @@ async function consent(kind,detail,prompt){
   if(kind==='Coding assistant'){byId('prompt').textContent='Use the connected coding assistant?';byId('detail').textContent=provider.value==='code'?'The installed Claude Code CLI will receive this request using your account.':byId('coding-folder').value;}
   if(kind==='Manage windows'){byId('prompt').textContent='Change this window?';byId('detail').textContent=launchTarget;}
   if(kind==='Media'){byId('prompt').textContent='Allow this player request?';byId('detail').textContent=''+ASSISTANT_NAME+' will '+mediaIntent+' using the current Windows media session.';}
+  if(['ChatGPT','Claude API','Groq API','Local AI','Coding assistant'].includes(kind)&&chatLoopOn())byId('detail').textContent+=' It also receives the results of the steps it runs for this message.';
   if(detail)byId('detail').textContent=detail;
   if(prompt)byId('prompt').textContent=prompt;
 
@@ -167,7 +168,23 @@ function busy(on){window.sophiaBusy=on;pill.toggleAttribute('data-working',on);c
 function stopped(){sequence++;busy(false);if(confirmBox.open)confirmBox.close();statusText('Stopped');}
 window.addEventListener('sophia-stop',stopped);
 window.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const activityStopped=window.stopCurrentActivity?.()===true;window.sophiaAway?.stop('Esc');if(activityStopped){e.preventDefault();e.stopImmediatePropagation();}else if(window.sophiaBusy){e.preventDefault();void native('halt');window.dispatchEvent(new Event('sophia-stop'));e.stopImmediatePropagation();}if(dialog.open){e.preventDefault();e.stopImmediatePropagation();dialog.close()}},true);
-byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('question'),q=field.value.trim();if(!q||window.sophiaBusy)return;const my=++sequence;busy(true);try{
+// One AI request that may return a plan. A broken plan is repaired, or asked for once more.
+async function askForPlan(request,words,stream){
+  let answer=await modelCall(request);
+  if(!answer?.plan_error)return answer;
+  const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
+  if(recovered.value){
+    try{plannedSteps(recovered.value.steps);
+      const raw=redactModelReply(failedReply.raw_reply||'');
+      saveStep('Plan reply repaired','Recovered '+recovered.format+(recovered.repaired?' · safe repair applied':'')+' · raw: '+raw,'',null,{method:'model',format:recovered.format,repaired:recovered.repaired,rawReply:raw});
+      return recovered.value;
+    }catch{answer={...failedReply,plan_error:'Recovered JSON did not map to supported desktop steps.'};}
+  }
+  const raw=redactModelReply(answer.raw_reply||'');
+  saveStep('Plan reply diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+raw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:raw});
+  return modelCall({...request,messages:[{role:'user',content:words+'\n\nThe previous plan was incomplete or invalid. Return the same task as one complete plan using only the required structured desktop_job tool.'}],stream:stream()});
+}
+byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('question'),q=field.value.trim();if(!q||window.sophiaBusy)return;const my=++sequence;let run=null;busy(true);try{
   await providerReady;if(my!==sequence)return;
   const {permission,request:ai}=selectedAI();
   const {cloud,bridge,model}=ai;
@@ -184,44 +201,33 @@ byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('questi
   const messages=[{role:'user',content}];
   if(screenImage&&!cloud)throw Error('Choose Claude or remove the screen attachment first.');
   const request={...ai,messages,history:true,confirmed:true,desktopTools:!fileAttachment&&!conversationPdf&&!screenImage,snapshot:screenImage||sharedSnapshot||null,attachment:fileAttachment?.data?{mime:fileAttachment.mime,data:fileAttachment.data}:null,profile:{name:assistantName(),clock:localClock()+', year '+new Date().getFullYear()},stream:newReplyStream(my)};
-  let answer=model?await modelCall(request):basic(q);
+  // The conversation before this question. The steps that follow add their own replies to it.
+  const earlier=model&&request.desktopTools&&!request.snapshot&&chatLoopOn()?chatHistory(request):null;
+  if(earlier)run=beginChatLoop(ai);
+  const answer=model?await askForPlan(request,q,()=>newReplyStream(my)):basic(q);
   if(answer?.plan_error){
-    const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
-    if(recovered.value){
-      try{plannedSteps(recovered.value.steps);
-        const raw=redactModelReply(failedReply.raw_reply||'');
-        saveStep('Plan reply repaired','Recovered '+recovered.format+(recovered.repaired?' · safe repair applied':'')+' · raw: '+raw,'',null,{method:'model',format:recovered.format,repaired:recovered.repaired,rawReply:raw});
-        answer=recovered.value;
-      }catch{answer={...failedReply,plan_error:'Recovered JSON did not map to supported desktop steps.'};}
-    }
-    if(answer?.plan_error){
-      const raw=redactModelReply(answer.raw_reply||'');
-      saveStep('Plan reply diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+raw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:raw});
-      const retry={...request,messages:[{role:'user',content:q+'\n\nThe previous plan was incomplete or invalid. Return the same task as one complete plan using only the required structured desktop_job tool.'}],stream:newReplyStream(my)};
-      answer=await modelCall(retry);
-    }
-    if(answer?.plan_error){
-      const retryRaw=redactModelReply(answer.raw_reply||'');
-      saveStep('Plan retry diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+retryRaw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:retryRaw});
-      const book=typeof matchedPlaybook==='function'?matchedPlaybook(q):null;
-      const target=book?playbookTarget(book):interpretation?.target_app||recentTarget()?.target||'active';
-      saveStep('Router fallback','Structured plan failed twice · continuing with the general step-by-step agent.','',null,{method:'router',fallback:'general-agent',playbook:book?.id||null});
-      turn('assistant','The plan reply was incomplete. I’m continuing with the step-by-step agent.');
-      await dispatchTaskRoute({kind:'general-agent',goal:q,target,playbook:book?.id||null,fallbackReason:'Structured plan failed twice'});
-      return;
-    }
+    if(my!==sequence)return;
+    const retryRaw=redactModelReply(answer.raw_reply||'');
+    saveStep('Plan retry diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+retryRaw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:retryRaw});
+    const book=typeof matchedPlaybook==='function'?matchedPlaybook(q):null;
+    const target=book?playbookTarget(book):interpretation?.target_app||recentTarget()?.target||'active';
+    saveStep('Router fallback','Structured plan failed twice · continuing with the general step-by-step agent.','',null,{method:'router',fallback:'general-agent',playbook:book?.id||null});
+    turn('assistant','The plan reply was incomplete. I’m continuing with the step-by-step agent.');
+    await dispatchTaskRoute({kind:'general-agent',goal:q,target,playbook:book?.id||null,fallbackReason:'Structured plan failed twice'});
+    return;
   }
   if(my===sequence){clearScreen();if(fileAttachment?.mime==='application/pdf'&&fileAttachment.text){conversationPdf=fileAttachment;fileAttachment=null;renderFileButton();}else setFile(null);}
   if(my!==sequence)return;
   if(answer && Array.isArray(answer.steps)){
     let steps;
     try{steps=plannedSteps(answer.steps);}catch(e){turn('assistant',String(e.message||e));statusText(providerName());return;}
-    await runJob(steps);
+    if(run)await continueChat({request:q,steps,my,run,ask:(content,tools)=>askForPlan({...request,messages:[{role:'user',content}],history:earlier,desktopTools:tools,stream:loopStream(my)},content,()=>loopStream(my))});
+    else await runJob(steps);
     return;
   }
   if(!finishReplyStream(my,answer))turn('assistant',answer);statusText(providerName());
 
-}catch(e){if(my===sequence){statusText(String(e));field.value=q;window.flashSophiaCoreError?.('Request needs attention');}}finally{if(my===sequence)busy(false)}};
+}catch(e){if(my===sequence){statusText(String(e));field.value=q;window.flashSophiaCoreError?.('Request needs attention');}}finally{endChatLoop(run);if(my===sequence)busy(false)}};
 async function checkCode(login){
   const label=byId('code-status');
   try{

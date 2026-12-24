@@ -244,7 +244,10 @@ function askJob(steps,index,matches){
 }
 // These say or show their own result, so no "Done" follows and the reply stays on screen.
 const ownReply=new Set(['interact','inbox','read-page','pictures','clock','usage','frame','calculate','graph','timer','note','reminder','message','game']);
-async function runJob(steps,start=0,invoke=native){
+// With loop on, the AI reads the outcome and replies, so the usual "Done" or "Stopped at step" is returned instead
+// of shown. Nothing is returned when the job was stopped or Moon asked the user something.
+async function runJob(steps,start=0,invoke=native,loop=false){
+  let outcome;const results=[];
   const id=++jobId,startedAt=Date.now();let completed=start,stepTraceStart=0,routedWindow='',guideStarted=false;
   const task=originalTask,controller=new AbortController();
   const resuming=!!working.task&&working.task.goal===task&&working.task.phase!=='complete'&&(start>0||['failed','paused'].includes(working.task.phase)&&working.plan?.goal===task&&working.plan.next===start);
@@ -293,10 +296,10 @@ async function runJob(steps,start=0,invoke=native){
       stepTraceStart=historyRows().filter(row=>row.task===String(id)).length;
       session.inputAttempted=false;
       working.plan.inFlight=true;storeWorking();showWork(completed,steps.length,step.label);
-      let evidence=step.label;
+      let evidence=step.label,said='';
       if(step.op==='calculate'||step.op==='graph'){openFrame('calculator',false);byId('expression').value=(step.op==='graph'?'y=':'')+step.target.replace(/^y\s*=\s*/i,'');renderCalculation();}
       else if(step.op==='frame'){openFrame(step.target,false);if(step.target==='chess'&&step.puzzles)byId('chess-puzzles').click();}
-      else if(step.op==='clock'){turn('assistant',localClock());}
+      else if(step.op==='clock'){said=localClock();turn('assistant',said);}
       else if(step.op==='usage'){await wait(usageFrame());}
       else if(step.op==='timer'){
         const minutes=Number(step.target);
@@ -347,7 +350,7 @@ async function runJob(steps,start=0,invoke=native){
       }else if(step.op==='inbox'||step.op==='read-page'){
         const report=await call('launch',{operation:step.op,target:step.target,confirmed:true});
         if(id!==jobId)return;
-        turn('assistant',report);
+        turn('assistant',report);said=report;
       }else if(step.op==='media'){
         const result=await call('desktop',{action:step.target,confirmed:true});
         if(!result.ok)throw Error(result.error||'The player declined this step.');
@@ -386,6 +389,7 @@ async function runJob(steps,start=0,invoke=native){
       if(working.task){working.task.phase='step '+completed+' complete';working.task.lastResults=[...(working.task.lastResults||[]),{step:step.label,result:evidence}].slice(-10);}
       if(working.counters&&step.op!=='interact')working.counters.steps=(working.counters.steps||0)+1;
       recordAction(step.label,step.op==='join'?'join requested':evidence);
+      results.push({step:step.label,status:'done',result:step.op==='join'?'Join requested, not confirmed.':said||evidence});
       if(completed<steps.length&&pauseDesktopJobAtBoundary(session,step.label))return;
     }
     working.plan=null;if(working.task){working.task.phase='complete';delete working.task.error;}
@@ -394,9 +398,14 @@ async function runJob(steps,start=0,invoke=native){
     storeWorking();updateTaskProgress(completed,steps.length,'All steps finished');
     window.sophieFace?.set({mood:'happy'});
     traceDesktopTask(id,'Task complete',completed+' steps completed',{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
-    if(Date.now()-startedAt>=30000)window.sophiaAlerts?.notify('task','Task finished','Completed '+completed+' steps for “'+String(task||'your task').slice(0,100)+'”.');
-    if(id===jobId && !ownReply.has(steps.at(-1).op))turn('assistant',steps.at(-1).op==='join'?'Sent the join request for '+steps.at(-1).target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.');
-    if(id===jobId && steps.every(s=>!ownReply.has(s.op)))finishClean();
+    if(!loop&&Date.now()-startedAt>=30000)window.sophiaAlerts?.notify('task','Task finished','Completed '+completed+' steps for “'+String(task||'your task').slice(0,100)+'”.');
+    if(id===jobId){
+      const last=steps.at(-1),message=ownReply.has(last.op)?'':last.op==='join'?'Sent the join request for '+last.target+'.':steps.length>1?'Done, boss. '+completed+' steps finished.':'Done, boss.';
+      const quiet=steps.every(s=>!ownReply.has(s.op));
+      // A message draft waits for the user's yes.
+      if(loop){if(last.op!=='message')outcome={status:'done',results,message,quiet};}
+      else{if(message)turn('assistant',message);if(quiet)finishClean();}
+    }
   }catch(e){
     if(id!==jobId)return;
     if(e.code==='step-watchdog'&&steps[completed]?.op==='navigate')void native('halt').catch(()=>{});
@@ -409,14 +418,16 @@ async function runJob(steps,start=0,invoke=native){
     if(working.task){working.task.phase='failed';working.task.error=String(e.message||e);storeWorking();}
     updateTaskProgress(completed,steps.length,interrupted?.label||'Current step');
     traceDesktopTask(id,'Task failed',String(e.message||e),{method:'watchdog',elapsedMs:Date.now()-startedAt,...session.current});
-    window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);
     const unsent=e.unsentMessage||(working.draft&&task===draftGoal(working.draft)?working.draft:null);
+    const forUser=unsent||awaitingTarget?.task===task;
+    if(!loop||forUser){window.flashSophiaCoreError?.('Task paused · needs attention');window.sophiaAlerts?.notify('task','Task blocked','Step '+(completed+1)+' paused: '+String(e.message||e),true);}
     if(unsent){working.plan=null;turn('assistant',keepDraft(unsent,String(e.message||e)));}
     else if(awaitingTarget?.task===task){awaitingTarget.remaining=steps.slice(completed+1);turn('assistant','Which app should I use for this task?');}
     else{
       const recovery=safeToResume?(safeRepeat?' I couldn’t verify the result.':'')+' Say “try again” and I’ll pick up from here.':
         working.plan?.inFlight?' I could not verify whether this step took effect, so I did not repeat it. Please check the app, then tell me what to do next.':'';
-      turn('assistant','Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery);
+      const message='Stopped at step '+(completed+1)+'. '+String(e.message||e)+recovery;
+      if(loop)outcome={status:'failed',results,error:String(e.message||e),unknown:!safeToResume,message,quiet:false};else turn('assistant',message);
     }
   }
   finally{
@@ -435,11 +446,12 @@ async function runJob(steps,start=0,invoke=native){
     }finally{
       if(desktopJob===session){
         desktopJob=null;
-        busy(false);
+        busy(!!outcome);
         if(!pendingJob){clearWork();statusText(providerName());}
       }
     }
   }
+  return outcome;
 }
 async function answerPendingJob(raw){
   const pending=pendingJob;if(!pending)return false;

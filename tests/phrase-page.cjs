@@ -37,7 +37,8 @@ function fake(own={}){
 }
 
 // realJobs runs the page's own step runner instead of recording the steps. policy is what Settings allows.
-async function openPage({realJobs=false,policy={}}={}){
+// native answers a command itself, or returns undefined to leave it. With it, AI requests are the page's own and arrive as "chat".
+async function openPage({realJobs=false,policy={},native=null}={}){
   const ticks=[],elements=new Map(),listeners=[],did=[],problems=[];
   const target=(id,own={})=>fake({...own,addEventListener(type,run,capture){if(type==='submit')listeners.push({id,run,capture:capture===true||capture?.capture===true});},removeEventListener(){}});
   const byId=id=>{if(!elements.has(id))elements.set(id,target(id,{id}));return elements.get(id);};
@@ -46,6 +47,7 @@ async function openPage({realJobs=false,policy={}}={}){
   const document=target('document',{getElementById:byId,querySelector:q=>/^#[\w-]+$/.test(q)?byId(q.slice(1)):/^\.(?:media|game)-options$|:popover-open|:not\(#greeting\)/.test(q)?null:fake(),
     querySelectorAll:q=>/role=tab|transport button/.test(q)?Array.from({length:5},()=>fake()):[],createElement:()=>fake(),createDocumentFragment:()=>fake(),readyState:'loading',hidden:false,activeElement:null,body:fake({dataset:{}}),documentElement:fake({dataset:{},lang:'en'})});
   const invoke=async(command,args={})=>{
+    const own=await native?.(command,args);if(own!==undefined)return own;
     if(command==='controls')return {level:'Trusted',enabled:['ChatGPT','Local AI','Open apps','Media','Claude API','Groq API','Screen snapshot','Microphone','Manage windows','Coding assistant'],types:[],history:[],...policy};
     if(command==='skill_registry'||command==='list_playbooks')return [];
     if(command==='desktop'){did.push(['media',args.action]);return {ok:true,title:'the song',volume:50};}
@@ -70,7 +72,7 @@ async function openPage({realJobs=false,policy={}}={}){
   for(const script of scripts)try{script.runInContext(box);}catch(error){problems.push(String(error.stack).split('\n')[0]+' '+error.message);}
   // Record the ends of each path. Everything before them is the page's own code.
   const step=s=>[s.op,s.target,...(s.goal?[s.goal]:[])];
-  const {runJob}=box;
+  const {runJob,modelCall,newReplyStream,finishReplyStream}=box;
   Object.assign(box,{
     runJob:async steps=>{for(const s of steps)did.push(['step',...step(s)]);},
     openFrame:name=>did.push(['tool',name]),
@@ -87,6 +89,7 @@ async function openPage({realJobs=false,policy={}}={}){
     newReplyStream:()=>null,finishReplyStream:()=>false
   });
   if(realJobs)box.runJob=runJob;
+  if(native)Object.assign(box,{modelCall,newReplyStream,finishReplyStream});
   const turn=box.turn;
   box.turn=(who,words)=>{if(who==='assistant')did.push(['says',String(words)]);return turn(who,words);};
   await box.loadPlaybooks?.();
