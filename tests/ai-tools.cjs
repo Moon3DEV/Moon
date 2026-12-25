@@ -17,14 +17,14 @@ async function ask(words,reply,options){
 
 (async()=>{
   // Timer
-  let run=await ask('timer 5 min',plan(['timer','5']));
+  let run=await ask('my tea needs about five minutes',plan(['timer','5']));
   assert.deepEqual(run.used,[['changeTimer','start',300000]]);
   assert.deepEqual(run.said,['Timer set for 5 minutes.']);
   run=await ask('could you give me ninety seconds on the clock',plan(['timer','1.5']));
   assert.deepEqual(run.used,[['changeTimer','start',90000]]);
 
   // Notes and reminders
-  run=await ask('take a note: buy milk',plan(['note','buy milk']));
+  run=await ask('jot down that I need milk',plan(['note','buy milk']));
   assert.deepEqual(run.used,[['addSessionNote','buy milk']]);
   assert.deepEqual(run.said,['Note added: buy milk']);
   const before=Date.now();
@@ -52,13 +52,13 @@ async function ask(words,reply,options){
   }
 
   // Volume and games
-  run=await ask('volume at half',plan(['media','volume-set-50']));
+  run=await ask('I would like the volume somewhere around half',plan(['media','volume-set-50']));
   assert.deepEqual(run.acted,[['media','volume-set-50']]);
   run=await ask('I fancy a bit of snake',plan(['game','snake']));
   assert.deepEqual(run.used,[['openLocalGame','snake']]);
 
   // Small differences in how a model writes it. Other units are refused, never read as minutes.
-  run=await ask('timer 5 min',plan(['timer','5 Minutes'],['game','Snake'],['media','Pause ']));
+  run=await ask('my tea needs about five minutes',plan(['timer','5 Minutes'],['game','Snake'],['media','Pause ']));
   assert.deepEqual([run.used,run.acted],[[['changeTimer','start',300000],['openLocalGame','snake']],[['media','pause']]]);
 
   // Several at once, in order
@@ -69,10 +69,10 @@ async function ask(words,reply,options){
   // Settings are read again at the step, so a change after the AI replied counts too.
   for(const change of [{level:'Lockdown'},{enabled:['Groq API']}]){
     const policy={};
-    run=await ask('volume at half',()=>{Object.assign(policy,change);return plan(['media','volume-set-50']);},{policy});
+    run=await ask('I would like the volume somewhere around half',()=>{Object.assign(policy,change);return plan(['media','volume-set-50']);},{policy});
     assert.deepEqual(run.acted,[],JSON.stringify(change));assert.match(run.said.at(-1),/enable Media/);
   }
-  run=await ask('volume at half',plan(['note','a'],['media','volume-set-50']),{policy:{enabled:['Groq API']}});
+  run=await ask('I would like the volume somewhere around half',plan(['note','a'],['media','volume-set-50']),{policy:{enabled:['Groq API']}});
   assert.deepEqual([run.acted,run.used],[[],[]],'nothing runs when one step is not allowed');
   assert.match(run.said.at(-1),/enable Media/);
   // Guarded asks first. Saying no stops everything.
@@ -80,8 +80,12 @@ async function ask(words,reply,options){
   const guarded=await openPage({realJobs:true});
   guarded.box.modelCall=async()=>plan(['media','volume-set-50']);
   guarded.box.consent=async kind=>{asked.push(kind);return kind!=='Media';};
-  assert.ok(!(await guarded.say('volume at half')).some(r=>r[0]==='media'));
+  assert.ok(!(await guarded.say('I would like the volume somewhere around half')).some(r=>r[0]==='media'));
   assert.deepEqual(asked,['Groq API','Media']);
+  // The instant wordings ask the same, without the AI.
+  for(const words of ['volume at half','mute','stop the music']){
+    asked=[];assert.ok(!(await guarded.say(words)).some(r=>r[0]==='media'),words);assert.deepEqual(asked,['Media'],words);
+  }
 
   // A message is only ever a draft. Nothing is opened or sent until the user says yes.
   run=await ask("tell Ana I'm late",plan(['message',"Ana|I'm late"]));
@@ -102,7 +106,7 @@ async function ask(words,reply,options){
   for(const bad of [['timer','0'],['timer','1441'],['timer','soon'],['timer','1e3'],['timer','90 seconds'],['reminder','+0|x'],['reminder','2020-01-01T09:00|x'],
     ['reminder',next+'-02-31T09:00|x'],['reminder','tomorrow|x'],['reminder','+10'],['media','volume-set-101'],['media','volume-set--1'],
     ['message','Ana'],['message','Ana| '],['game','doom']]){
-    run=await ask('timer 5 min',plan(['note','first'],bad));
+    run=await ask('my tea needs about five minutes',plan(['note','first'],bad));
     assert.deepEqual([run.used,run.acted,run.said.length],[[],[],1],bad.join(' '));
   }
   run=await ask("tell Ana I'm late",plan(['message','Ana|hi'],['message','Ana|bye']));

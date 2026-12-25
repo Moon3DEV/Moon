@@ -5,7 +5,7 @@
 # ai            the AI answers, or plans the steps itself
 # agent X       the step-by-step agent works in X ("browser" is the one chosen in Settings, "active" the front window)
 # open X, site X, focus X, minimize X, inbox    done directly, without the AI
-# media X, tool X, web, pictures X, screen, screen-2
+# media X, tool X, note X, web, pictures X, screen, screen-2
 # discord X: Y  a Discord draft to approve.  asks: Moon asks a question back.  says: Moon answers by itself
 
 [Questions and chat]
@@ -38,11 +38,17 @@ my friend sent me a message and I don't know what to reply | ai
 what should I send to Ana for her birthday | ai
 I need to close my bank account | ai
 the window in my room is broken | ai
-play devil's advocate on this idea | ai | agent browser
-can you find the error in this sentence: she go home | ai | web
-open question: is free will real | ai | open question: is free will real
-press release for my new app | ai | agent active
-watch out for typos in this: teh cat | ai | agent browser
+play devil's advocate on this idea | ai
+can you find the error in this sentence: she go home | ai
+open question: is free will real | ai
+press release for my new app | ai
+watch out for typos in this: teh cat | ai
+I want to hear your opinion | ai
+take me to the moon | ai
+get rid of hiccups | ai
+this movie is too loud | ai
+show me what you look like | ai
+there's an error in my code, how do I fix it | ai
 what's 15% of 80 | ai / tool calculator
 how many days until Christmas | ai
 who won the 2018 world cup >> and in 2014? | ai
@@ -86,13 +92,16 @@ pause | media pause
 pause the video | media pause
 stop the music | media pause
 skip this one | media next
-next one please | media next | agent active
+next one please | media next
 go back to the last song | media previous
 turn it up | media volume-up
 it's too loud | media volume-down
 set the volume to 40 | media volume-set-40
 volume at half | media volume-set-50
 mute | media volume-set-0 / media mute
+mute my mic | ai
+too quiet | media volume-up
+I'd like to listen to my playlist | agent browser
 what song is this | ai / says
 play lofi | agent browser
 play some jazz | agent browser
@@ -104,7 +113,7 @@ play my playlist on youtube music | agent browser
 find me a video about black holes | agent browser
 show me a video about black holes | agent browser
 explain black holes >> show me a video about it | agent browser
-look up black holes on youtube | agent browser | web
+look up black holes on youtube | agent browser
 search youtube for black holes | agent browser
 open youtube and play Daft Punk | site youtube.com + agent active
 open spotify and play Daft Punk | open spotify + agent spotify
@@ -146,8 +155,12 @@ text Ana I'm on my way | discord ana: i'm on my way
 tell Ana I'm late | discord ana: i'm late
 let Ana know I'm running late | discord ana: i'm running late
 dm Ana happy birthday | discord ana: happy birthday
-send Ana a message saying hi | discord ana: hi | asks
-tell Ana that I'll be there at 5 | discord ana: i'll be there at 5 | asks
+send a message to Ana saying hi | discord ana: hi
+text Ana I saw you on instagram | discord ana: i saw you on instagram
+dm Ana on instagram happy birthday | ai
+send me a message saying hi | ai
+send Ana a message saying hi | discord ana: hi
+tell Ana that I'll be there at 5 | discord ana: i'll be there at 5
 tell me about Ana Karenina | ai
 
 [Moon's own tools]
@@ -159,7 +172,9 @@ let's play chess | tool chess
 play wordle | tool wordle
 set a timer for 10 minutes | tool timer
 timer 5 min | tool timer
-take a note: buy milk | tool notes
+take a note: buy milk | note buy milk
+take a note of this page | ai
+30 sec timer | tool timer
 remind me in 10 minutes to call mom | ai / says reminder
 remind me in an hour to close the window | ai / says reminder
 remind me tomorrow at 9 am to call Sam | says reminder

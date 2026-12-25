@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Priority 5: "check example.com and say when they open" reaches the chat loop, or the browser when the loop is off. | Khodor-Jarkas | `fix/site-questions-reach-the-loop` | `ui/task-router.js`, `ui/jobs.js`, small changes in `tests/*` |
+| Priority 5: everyday wordings such as "skip this one", "fire up Spotify" and "send Ana a message saying hi" work without the AI. | Khodor-Jarkas | `fix/everyday-phrases` | `ui/task-router.js`, `ui/memory.js`, `ui/requests.js`, one to four lines in `ui/jobs.js`, `ui/context.js`, `ui/intent.js` and `ui/conversation.js`, `tests/*` |
 
 ## Build storage on GitHub
 
@@ -92,7 +92,7 @@ Limit: Moon's instant commands are English word rules. French talk can go to the
 
 The safety parts are good and stay. Fixed word rules decide most requests before the AI sees them, the AI gets little history, and it never sees the results of its actions.
 
-1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 22 December: 96 of 133 right, 26 left to the AI, 11 wrong (26 wrong before).
+1. ~~A phrase test set, to measure before and after~~ Done: `tests/phrases.txt`. Add a line for every phrase that goes wrong, and run `node tests/phrases.cjs --all`. On 25 December: 155 of 160 right, 4 left to the AI, 1 wrong. On 22 December it was 96 of 133 right, 26 left to the AI, 11 wrong.
 2. ~~Quick wins: real chat history, short answers by default, "summarize it", no guessed targets, Groq replies shown as they are written~~ Done. The phrases still wrong have a third column in `tests/phrases.txt`.
 3. ~~Moon's features as tools, with every permission and send check kept at the tool. Instant commands stay~~ Built, not tried with a real AI reply yet. The AI can use the timer, notes, reminders, volume, games and Discord drafts (never sent without a yes). Not included: looking at the screen (step 6), web search (only works with Claude), PC checks, and closing app groups. It still does not see the results of its actions (step 4).
 4. ~~A new chat loop, behind a switch~~ Built, off by default, not tried with a real AI yet. Settings → AI & usage → "Check results and keep going". The AI sees what each step did, goes on, tries another way or answers. At most 24 AI requests for one question, 10 with Groq. It only helps requests that reach the AI. Questions about a named website address do, the fixed word rules still take many others first (step 7).
@@ -191,3 +191,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Corner outline, hover cards that follow the edge, and Moon's timer, notes, reminders and volume as tools for the AI (PR 35)
 - Pause and skip without the AI, and Discord messages with only emoji or punctuation (PR 36)
 - Chat loop: the AI sees what its steps did and goes on, behind a switch (PR 37)
+- Questions about a named website reach the chat loop, or the browser when it is off (PR 38)

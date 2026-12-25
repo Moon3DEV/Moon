@@ -3,7 +3,7 @@ const mailProvider=byId('mail-provider');
 mailProvider.value=localStorage.getItem('mail-provider')||'gmail';
 mailProvider.onchange=()=>localStorage.setItem('mail-provider',mailProvider.value);
 segmented(mailProvider);
-const websites={roblox:'https://www.roblox.com',netflix:'https://www.netflix.com',instagram:'https://www.instagram.com/',gmail:'https://mail.google.com/',outlook:'https://outlook.live.com/mail/',...aliases};
+const websites={roblox:'https://www.roblox.com',netflix:'https://www.netflix.com',instagram:'https://www.instagram.com/',reddit:'https://www.reddit.com/',gmail:'https://mail.google.com/',outlook:'https://outlook.live.com/mail/',...aliases};
 // "+10|call mom" (minutes from now) or "2026-12-24T09:00|call mom" (local time).
 function reminderRequest(target){
   const [,when,text]=/^\s*([^|]+?)\s*\|\s*(\S.*)$/.exec(target)||[];
