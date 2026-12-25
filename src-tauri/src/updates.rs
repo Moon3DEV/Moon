@@ -30,7 +30,7 @@ const MAX_SIZE: u64 = 400_000_000;
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const SIGN_IN: &str = "Connect GitHub again to get updates.";
 const APPLY: &str = "--apply-update";
-const CHECK_EVERY: u64 = 4 * 60 * 60;
+const CHECK_EVERY: u64 = 60 * 60;
 
 type R<T> = Result<T, String>;
 

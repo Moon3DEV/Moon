@@ -27,7 +27,7 @@ function showUpdate(info){
   const working=['signin','checking','downloading','installing'].includes(phase);
   updateButton.disabled=working;
   updateButton.textContent=!automatic?'Check for updates':phase==='ready'?'Restart now':info.connected?'Check for updates':'Connect GitHub';
-  updateNote.textContent=!automatic?'New versions are private downloads on GitHub.':info.connected?'Moon checks every few hours and asks before it restarts.':'Connect GitHub once to get new versions automatically.';
+  updateNote.textContent=!automatic?'New versions are private downloads on GitHub.':info.connected?'Moon checks every hour and asks before it restarts.':'Connect GitHub once to get new versions automatically.';
   updateCopy.hidden=updateCancel.hidden=!(automatic&&signingIn&&info.code);
   updateCopy.textContent='Copy '+info.code;
   updateDisconnect.hidden=!automatic||!info.connected||working;
