@@ -16,7 +16,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 |---|---|---|---|
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
-| Priority 5: everyday wordings such as "skip this one", "fire up Spotify" and "send Ana a message saying hi" work without the AI. | Khodor-Jarkas | `fix/everyday-phrases` | `ui/task-router.js`, `ui/memory.js`, `ui/requests.js`, one to four lines in `ui/jobs.js`, `ui/context.js`, `ui/intent.js` and `ui/conversation.js`, `tests/*` |
+| Moon checks for updates every hour instead of every four. | Khodor-Jarkas | `improve/hourly-update-check` | one line each in `src-tauri/src/updates.rs` and `ui/updates.js` |
 
 ## Build storage on GitHub
 
@@ -55,7 +55,7 @@ The code is in `src-tauri/src/updates.rs` and `ui/updates.js`. Everyone installs
 The sign-in uses the GitHub app [Moon3DEV-Moon-updates](https://github.com/apps/moon3dev-moon-updates). Khodor-Jarkas owns it and can transfer it to Moon3DEV. It must be installed on the Moon repo by Moon3DEV, with read-only access. "Any account" has to stay selected, or collaborators cannot sign in. Device Flow has to stay on. Moon needs no client secret or private key, so do not create one.
 
 How it works:
-- Checks 45 seconds after start, every four hours and from the button. Drafts are never offered.
+- Checks 45 seconds after start, every hour and from the button. Drafts are never offered.
 - Downloads in the background and compares the size and SHA-256 with what GitHub reports. The file is checked again right before setup runs.
 - Asks "Restart now / Later" once per version. Blocked during a task, a skill or a timer. No message over full screen apps.
 - Setup does not reopen Moon after a silent install. A copy of Moon (`MoonUpdater.exe`) waits for Moon to close, runs setup, and opens Moon again even if setup failed.
@@ -192,3 +192,4 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Pause and skip without the AI, and Discord messages with only emoji or punctuation (PR 36)
 - Chat loop: the AI sees what its steps did and goes on, behind a switch (PR 37)
 - Questions about a named website reach the chat loop, or the browser when it is off (PR 38)
+- Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
