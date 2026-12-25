@@ -121,6 +121,11 @@ show me what Paris looks like | pictures paris
 search the web for the latest iPhone | web
 look up the news | web
 google the capital of Peru | web
+check example.com and say when they open | agent browser
+open example.com and tell me the opening hours | agent browser
+can you go to example.com and tell me their phone number | agent browser
+check if example.com is down | agent browser
+open example.com | site example.com
 
 [Screen help]
 what's on my screen | screen

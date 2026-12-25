@@ -282,6 +282,27 @@ function ordersTheComputer(text){
   return !!order&&(verb.test(order[1])||/^look$/i.test(order[1]))&&!/:\s/.test(text)&&!/^\S+ me (?:a|an|some)\b/i.test(text)&&!/^\S+ \S+ (?:is|are|was|were)\b/i.test(text);
 }
 
+// A website address, but not a file name such as notes.txt or node.js.
+const siteAddress='(?<![\\w@./-])((?:https?:\\/\\/[^\\s,]+|(?![\\w.-]+\\.(?:txt|pdf|docx?|xlsx?|pptx?|csv|json|xml|md|log|js|ts|py|cs|rs|css|html?|exe|zip|png|jpe?g|gif|mp[34]|wav)(?![\\w./-]))(?:[\\w-]+\\.)+[a-z]{2,}(?:\\/[^\\s,]*)?))(?![\\w@-])';
+const siteQuestions=[
+  // "Check example.com and say when they open", "go to example.com to see if they deliver".
+  new RegExp('^(?:check|open|visit|read|see|go (?:on|to)|look (?:at|on)|have a look at) (?:(?:the|their|my|this) )?(?:(?:website|site|page|shop|store) )?(?:(?:at|on) )?'+siteAddress+'(?: (?:website|site|page))?(?:,? (?:and then|and|then|to)|,) (?:please )?(?:tell me|say|let me know|see|check|find|look for|get(?: me)?|give me|read|summari[sz]e|explain|work out)\\b','i'),
+  // "Check if example.com is down".
+  new RegExp('^(?:check|see|find out|look up) (?:if|whether|when|what|who|where|how|which|why)\\b.*'+siteAddress,'i'),
+];
+// Looking something up on a site the user named. A request that also does something there, or tells
+// someone else, is not only a question, so it keeps its own route.
+function asksAboutSite(text){
+  const site=siteQuestions.map(question=>question.exec(text)?.[1]).find(Boolean);
+  // YouTube, Netflix and the like have their own steps.
+  const book=site&&typeof matchedPlaybook==='function'?matchedPlaybook('open '+site):null;
+  return !!site&&(!book||book.id==='browser')&&!/(?:\b(?:and|then)|[,;]) (?:then |please )?(?:click|press|tap|type|write|enter|fill|scroll|play|pause|watch|log ?in|sign (?:in|up)|buy|order|book|add|send|message|text|dm|email|post|share|reply|download|save|open|launch|close|go to|visit|switch|(?:tell|let|give) (?!me\b))/i.test(text);
+}
+// The chat loop reads the page and answers from it. It is off by default, and needs an AI that may use Moon's tools.
+function loopAnswersSite(text){
+  return asksAboutSite(text)&&typeof chatLoopOn==='function'&&chatLoopOn()&&!conversationPdf&&!window.sophiaScreenShare?.active()&&!!selectedAI().request.model;
+}
+
 function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   const local=Object.values(fields).some(Boolean)||
     /^(?:graph|plot|draw (?:the |a )?graph|show me (?:a |the )?graph|show (?:me )?(?:some |a |an )?(?:pictures?|photos?|images?))/i.test(text)||
@@ -291,6 +312,9 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   if(asksTheAI(text))return {kind:'general',goal:raw};
   // "Remind me in an hour to close the window" is a reminder, not something to do now.
   if(/^remind me\b/i.test(text))return {kind:'general',goal:raw};
+  if(loopAnswersSite(text))return {kind:'general',goal:raw};
+  // Without the loop, look in the browser, not in whichever window is in front. "Open example.com and read it" stays a direct step.
+  if(asksAboutSite(text)&&!conversationalIntent(text))return {kind:'general-agent',goal:raw,target:globalThis.moonBrowser?.name||'Opera GX'};
   if(typeof plannedStep==='function'&&typeof websites!=='undefined'&&typeof requestedFrame==='function'){
     try{
       const sequence=appSequence(text,raw);
