@@ -36,9 +36,9 @@ function fake(own={}){
   });
 }
 
-// realJobs runs the page's own step runner instead of recording the steps. policy is what Settings allows.
+// realJobs runs the page's own step runner instead of recording the steps. realScreen does the same for screen checks. policy is what Settings allows.
 // native answers a command itself, or returns undefined to leave it. With it, AI requests are the page's own and arrive as "chat".
-async function openPage({realJobs=false,policy={},native=null}={}){
+async function openPage({realJobs=false,realScreen=false,policy={},native=null}={}){
   const ticks=[],elements=new Map(),listeners=[],did=[],problems=[];
   const target=(id,own={})=>fake({...own,addEventListener(type,run,capture){if(type==='submit')listeners.push({id,run,capture:capture===true||capture?.capture===true});},removeEventListener(){}});
   const byId=id=>{if(!elements.has(id))elements.set(id,target(id,{id}));return elements.get(id);};
@@ -72,7 +72,7 @@ async function openPage({realJobs=false,policy={},native=null}={}){
   for(const script of scripts)try{script.runInContext(box);}catch(error){problems.push(String(error.stack).split('\n')[0]+' '+error.message);}
   // Record the ends of each path. Everything before them is the page's own code.
   const step=s=>[s.op,s.target,...(s.goal?[s.goal]:[])];
-  const {runJob,modelCall,newReplyStream,finishReplyStream}=box;
+  const {runJob,answerScreen,modelCall,newReplyStream,finishReplyStream}=box;
   Object.assign(box,{
     runJob:async steps=>{for(const s of steps)did.push(['step',...step(s)]);},
     openFrame:name=>did.push(['tool',name]),
@@ -89,6 +89,7 @@ async function openPage({realJobs=false,policy={},native=null}={}){
     newReplyStream:()=>null,finishReplyStream:()=>false
   });
   if(realJobs)box.runJob=runJob;
+  if(realScreen)box.answerScreen=answerScreen;
   if(native)Object.assign(box,{modelCall,newReplyStream,finishReplyStream});
   const turn=box.turn;
   box.turn=(who,words)=>{if(who==='assistant')did.push(['says',String(words)]);return turn(who,words);};

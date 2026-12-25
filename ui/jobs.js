@@ -195,6 +195,7 @@ function resetSophia(){
   lastWindow=newestSite='';
   awaitingTarget=null;
   clarifiedTarget=null;
+  if(typeof endScreenGuide==='function')endScreenGuide();
   if(typeof screenCache!=='undefined')screenCache.clear();
   if(!hadJob){if(working.task&&working.task.phase!=='complete')working.task.phase='cancelled';turn('assistant','Sophie reset. Ready for your next request.');}
   storeWorking();
