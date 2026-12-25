@@ -647,6 +647,8 @@ function stopCurrentActivity(){
 window.stopCurrentActivity=stopCurrentActivity;
 byId('p-ask').addEventListener('submit',async e=>{
   if(e.target!==byId('chat-form')||fileAttachment||screenImage)return;
+  // The AI reads the site and answers. As a job, "go to example.com and tell me…" is one long address.
+  if(loopAnswersSite(normalizeTaskText(requestBody(question.value))))return;
   const raw=question.value.trim(),stop=/^(stop watching(?: my screen)?|stop (?:the )?job)$/i.test(raw);
   const watch=/^(?:watch (?:my |the )?screen (?:and (?:tell|notify) me when|until|for)|tell me when)\s+(.+)$/i.exec(raw);
   const bareWatch=/^watch (?:my |the )?screen[.!]?$/i.test(raw);

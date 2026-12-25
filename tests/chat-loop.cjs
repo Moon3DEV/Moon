@@ -43,6 +43,20 @@ const page=text=>args=>args.operation==='read-page'?text:'window:1:2';
   assert.deepEqual([...run.users],['when does the shop at example.com open']);
   assert.ok(!JSON.stringify(run.requests[1].messages.slice(0,-1)).includes('Open from nine'),'The result is sent once.');
 
+  // Looking something up on a named site reaches the loop, however it is worded, and its page is read once.
+  const hours=[plan(['read-page','https://example.com/']),'They open at nine.'];
+  for(const words of ['check example.com and say when they open','open example.com and tell me the opening hours','can you go to example.com and tell me when they open',
+    'visit the website example.com to see if they deliver','read example.com and summarize it','check if example.com is open today','open https://example.com/hours.html and tell me when they open']){
+    run=await ask(words,hours,{launch:page('Open from nine.')});
+    assert.equal(run.requests.length,2,words);assert.deepEqual(run.opened,[['read-page','https://example.com/']],words);assert.equal(run.page.run("dialogue.messages.at(-1).content"),'They open at nine.',words);
+  }
+  // Doing something there, telling someone else, files, mail addresses and sites with their own steps keep their route, as does everything with the loop off.
+  const forLoop=(words,on=true)=>{run.box.localStorage.setItem('chat-loop',String(on));return run.box.loopAnswersSite(words);};
+  assert.equal(forLoop('check example.com and say when they open'),true);assert.equal(forLoop('check example.com and say when they open',false),false);
+  for(const words of ['go to example.com and click login','check example.com and find red shoes and add them to my cart','check example.com and tell Ana when they open','open example.com',
+    'read notes.txt and summarize it','check node.js and tell me what it is','check bob@example.com and tell me if he wrote','open youtube.com and tell me what is trending','open example.com and tell me if it works, then open notepad'])
+    assert.equal(forLoop(words),false,words);
+
   // A step fails: the AI is told, and tries another way. "Stopped" is not shown.
   run=await ask('I need the example page on screen',n=>[plan(['navigate','example.com']),plan(['read-page','https://example.com/']),'The first way failed, so I read it here.'][n-1],
     {launch:args=>args.operation==='read-page'?'Hello':'nothing'});
