@@ -120,8 +120,10 @@ function contactsFor(label){
 const draftCorrection=/^(?:(?:(?:actually|no|wait|instead)[, ]+)+(?:say|write)|change (?:it|that|the message) to|make it say|say instead)\s+(.+)$/i;
 function draftIntent(text){
   const m=dictatedMessage(text);
-  // Without “on Discord”, only “text” and “message” clearly mean a message.
-  if(!m||!m.discord&&!/^(?:text|message)\s/i.test(text))return null;
+  // Without “on Discord”, only “text”, “message”, “dm” and “send … a message saying” clearly mean a message.
+  if(!m||!m.discord&&!/^(?:text|message|dm)\s|^send\s+(?:\S+\s+){1,3}an?\s+(?:message|dm|text)(?:\s+saying\b|\s*:)|^send\s+an?\s+(?:message|dm|text)\s+to\s+.+?(?:\s+saying\b|\s*:)/i.test(text))return null;
+  // Moon only writes on Discord, so “dm Ana on Instagram …” is not a Discord draft.
+  if(!m.discord&&/^(?:on|via|through|in)\s+(?:whatsapp|instagram|insta|telegram|messenger|facebook|slack|teams|snapchat|signal|twitter)\b/i.test(m.text))return null;
   return {matches:contactsFor(m.recipient),label:m.recipient,body:m.text};
 }
 function understand(goal){
@@ -377,6 +379,11 @@ function memoryIntent(raw,text,skipObservation=false){
   }
   const handle=/^(focus|minimi[sz]e|maximi[sz]e|restore) (?:it|that|that window|the same one)$/i.exec(text);
   if(handle&&targetContext)return {windowStep:desktopStep(handle[1],targetContext.target)};
+  // Only the app the last request opened. Never a website or browser: that window can hold the user's other tabs.
+  if(/^(?:close|quit|exit) (?:it|that|that app|that window)$/i.test(text)&&targetContext&&!targetContext.site&&subject==='window'&&
+    /^window:\d+:\d+$/.test(targetContext.target)&&Date.now()-targetContext.at<300000&&!/\b(?:chrome|edge|brave|opera|firefox|browser)\b/i.test(targetContext.label)&&
+    working.task?.phase==='complete'&&/^(?:open|launch|start|bring up) (?!.*(?:\b(?:and|then)\b|[,;]))/i.test(requestBody(working.task.goal)))
+    return {windowStep:{...desktopStep('close',targetContext.target),label:'Close '+targetContext.label}};
   const durable=/^(?:actually[, ]+)?(?:from now on|always)[, ]+(.+)$/i.exec(text);
   if(durable&&/^(?:use|call me|spell|prefer)\b/i.test(durable[1])){
     return {reply:memoryReply('remember that '+durable[1])};

@@ -4,7 +4,7 @@ const openTools=new Set();
 let subject='',toolBatch={id:null,frames:[]};
 function rememberTarget(target,label,site=false,opened=false){
   if(!target||!label)return;
-  targetContext={target,label,site};
+  targetContext={target,label,site,at:Date.now()};
   if(opened)lastOpenedTarget=targetContext;
   subject='window';
 }
@@ -218,7 +218,7 @@ function routeDesktopRequest(text,raw){
   if(site)return {step:plannedStep('navigate',site[1])};
   const app=agentIntent(text);
   if(app)return {step:plannedStep('interact',app.app)};
-  if(messageContract(raw)&&/^(?:send|tell|message)\b/i.test(text))return {ask:'Which app should I use for this message?'};
+  if(messageContract(raw)&&/^(?:send|message)\b/i.test(text))return {ask:'Which app should I use for this message?'};
   return null;
 }
 

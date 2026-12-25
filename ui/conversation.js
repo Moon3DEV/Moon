@@ -131,7 +131,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&listening){void stopL
 const numbers={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,sixty:60};
 byId('chat-form').addEventListener('submit',e=>{
   const words=question.value.trim();
-  const match=/^(?:set |start )?(?:a |the )?(?:timer (?:for )?)?(\d+|[a-z]+)[ -](seconds?|minutes?|hours?)(?: timer)?[.!]?$/i.exec(words);
+  const match=/^(?:set |start )?(?:a |the )?(?:timer (?:for )?)?(\d+|[a-z]+)[ -](seconds?|secs?|minutes?|mins?|hours?|hrs?)(?: timer)?[.!]?$/i.exec(words);
   const count=match&&(Number(match[1])||numbers[match[1].toLowerCase()]);
   const attach=/^(attach screen|capture screen|look at my screen)$/i.test(words);
   if(!attach&&!(count>0&&count<=9999))return;

@@ -100,7 +100,10 @@ function screenRequest(text){
     'check '+target+' for (?:a|an) '+issue,
     'look at '+target+' and tell me what went wrong',
     '(?:im (?:having|getting|seeing)|i (?:have|see|keep getting|got|just got)|ive got|there is|theres) (?:a|an|this) '+issue+'(?: '+place+')?[,.!?]? (?:can|could|do) you (?:see|read|check|explain) (?:it|this|that)',
-    'my app crashed[,.!?]? (?:can|could) you read the dialog'
+    'my app crashed[,.!?]? (?:can|could) you read the dialog',
+    'what am i looking at|what does (?:this|that) say',
+    '(?:summari[sz]e|explain|tell me) what is on '+target,
+    '(?:there is|theres|i have|ive got|i got) (?:a|an|this) '+issue+' '+place+'[,.!?]? (?:how (?:do|can|should) i fix (?:it|this|that)|what (?:do|should) i do|what does (?:it|this|that) mean)'
   ];
   return new RegExp('^(?:'+forms.join('|')+')$').test(value);
 }

@@ -14,7 +14,47 @@ function normalizeTaskText(text){
   if(/^(?:(?:pause|resume|skip|unpause) (?:it|this|that|the music)|(?:turn |raise |lower )?(?:the )?volume(?: up| down)?|(?:open|show) (?:the |my )?(?:calculator|calc|notes|timer)|(?:read|check|describe|see) (?:my |the )?(?:screen|popup|error message))$/i.test(simple))return simple;
   if(/^(?:put (?:some |the )?music on|put on (?:some |the )?music|i (?:want|would like) to listen to (?:some )?music)$/i.test(words))return 'play some music';
   const correction=/^(?:no|actually|wait|i mean)[, ]+(?:i meant )?((?:pause|resume|skip) (?:it|this|that)|(?:open|show) (?:my |the )?(?:notes|timer|calculator)|(?:next|previous) (?:song|track))$/i.exec(words);
-  return correction?.[1]||text;
+  return correction?.[1]||usualWording(text);
+}
+// Everyday wordings of requests Moon already has a rule for. Only a whole request is reworded, into words the
+// rules below know, so its permissions and questions stay the same. Anything else is left as it was said.
+const knownApps='discord|spotify|(?:google )?chrome|(?:microsoft )?edge|brave|opera(?: gx)?|firefox|notepad|file explorer|steam|roblox|minecraft';
+const knownPlaces='(?:'+knownApps+'|youtube|github|google|gmail|outlook|netflix|instagram|reddit|(?:https?:\\/\\/)?(?:[\\w-]+\\.)+[a-z]{2,}(?:\\/\\S*)?)';
+const usualWordings=[
+  // Apps and sites
+  [new RegExp('^(?:get|bring) ('+knownPlaces+') up$|^(?:fire up|pull up|take me to) (?:the )?('+knownPlaces+')$','i'),(all,a,b)=>'open '+(a||b)],
+  [new RegExp('^get rid of ('+knownApps+')$','i'),'close $1'],
+  // Music and sound
+  [/^(?:stop|turn off) (?:the |this |my )?(?:music|song)$|^stop playing(?: (?:the )?music)?$/i,'pause the music'],
+  [/^(?:skip this one|(?:the )?next one)$/i,'skip it'],
+  [/^go back to the (?:last|previous) (?:song|track)$/i,'previous song'],
+  [/^(?:(?:it|that|this|the (?:music|song|sound|volume))(?:['\u2019]?s| is) )?(?:way |a bit |a little )?too loud$/i,'volume down'],
+  [/^(?:(?:it|that|this|the (?:music|song|sound|volume))(?:['\u2019]?s| is) )?(?:way |a bit |a little )?too quiet$/i,'volume up'],
+  [/^(?:(?:set|put|turn) )?(?:the )?volume (?:at|to) half$|^half volume$/i,'set the volume to 50'],
+  [/^mute(?: (?:it|(?:the )?(?:sound|volume|audio|music|pc|computer)))?$/i,'set the volume to 0'],
+  [/^put on some (.+)$/i,'play some $1'],
+  [/^i(?: want|['\u2019]d like| would like| wanna)(?: to)? hear (?!(?:about|from|what|why|how|when|where|who|if|whether|your?|a|an|the|more|it|that|this|some|something|everything|anything|my|his|her|their)\b)(.+)$/i,'play $1'],
+  [/^i(?: want|['\u2019]d like| would like| wanna)(?: to)? listen to (?!(?:it|that|this|you|me|him|her|them|what|how|music|some music)\b)(.+)$/i,'play $1'],
+  [/^show me (?:a |some )?videos? (?:about|of|on) (?!(?:it|this|that|these|those|them)$)(.+)$/i,'find me a video about $1'],
+  [/^look up (.+) on youtube$/i,'search youtube for $1'],
+  // Pictures and mail
+  [/^i(?: want|['\u2019]d like| would like| wanna)(?: to)? see (?:a |an |some )?(?:pictures?|photos?|images?) of (?:an? )?(.+)$/i,'show me pictures of $1'],
+  [/^show me what (?!(?:it|this|that|these|those|they|he|she|you|i|we|my|your|his|her|their|our|the)\b)(.+?) looks? like$/i,'show me pictures of $1'],
+  [/^(?:do i have|have i got|are there|is there|did i get) (?:any )?(?:new |unread )?(?:e-?mails?|mail)$/i,'check my email'],
+];
+function usualWording(text){
+  for(const [wording,usual] of usualWordings)if(wording.test(text))return text.replace(wording,usual);
+  return text;
+}
+// These start like an order (play, open, press, find) but ask the AI for words.
+function asksForWords(text){
+  return /^play (?:devil['\u2019]?s advocate|along)\b|^open question\s*[:,\u2014-]|^press release (?:for|about|on|announcing)\b/i.test(text)||
+    /^(?:watch out for|look for|find|spot|fix|correct|check(?: for)?)\b[^:]*\b(?:typos?|errors?|mistakes?|grammar|spelling|punctuation)\b[^:]*:\s*\S/i.test(text);
+}
+// "Take a note: buy milk". With another request behind it, the AI plans both.
+function noteRequest(text){
+  const note=/^(?:(?:take|make|add|write) (?:me )?a (?:quick )?note(?: to (?:my)?self)?(?:\s*[:,]| (?:that|to|saying)\b)|note(?: down)?\s*:)\s*(\S.*)$/i.exec(text)?.[1];
+  return note&&!/\b(?:and|then|also)\s+(?:then\s+)?(?:open|play|set|start|remind|message|send|close|search)\b/i.test(note)?note:null;
 }
 function localTaskFields(text){
   return {
@@ -173,6 +213,9 @@ function decideRequest(text,raw,command){
   if(/^(?:make (?:it|this|that) (?:smaller|bigger)|do (?:it|that) for me)$/i.test(text))
     return {kind:'memory',goal,remembered:{reply:/^make/i.test(text)?'Do you mean the window, the text size, or the page zoom?':'Which action would you like me to take?'}};
   if(Object.values(local).some(Boolean))return {kind:'local',goal,local};
+  if(asksForWords(text))return {kind:'general',goal};
+  const note=noteRequest(text);
+  if(note)return {kind:'intent',steps:[plannedStep('note',note)],goal};
   const pictureTopic=pictureSearchTopic(text);
   if(pictureTopic)return {kind:'intent',steps:[plannedStep('pictures',pictureTopic)],goal};
   if(webResearchRequest(text))return {kind:'research',goal};
