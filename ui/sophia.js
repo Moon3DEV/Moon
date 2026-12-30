@@ -169,8 +169,12 @@ function stopped(){sequence++;busy(false);if(confirmBox.open)confirmBox.close();
 window.addEventListener('sophia-stop',stopped);
 window.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const activityStopped=window.stopCurrentActivity?.()===true;window.sophiaAway?.stop('Esc');if(activityStopped){e.preventDefault();e.stopImmediatePropagation();}else if(window.sophiaBusy){e.preventDefault();void native('halt');window.dispatchEvent(new Event('sophia-stop'));e.stopImmediatePropagation();}if(dialog.open){e.preventDefault();e.stopImmediatePropagation();dialog.close()}},true);
 // One AI request that may return a plan. A broken plan is repaired, or asked for once more.
+function hasCompoundOpenStep(answer){
+  return Array.isArray(answer?.steps)&&answer.steps.some(row=>row?.operation==='open'&&typeof row.target==='string'&&openTargetHasFollowupAction(row.target));
+}
 async function askForPlan(request,words,stream){
   let answer=await modelCall(request);
+  if(!answer?.plan_error&&hasCompoundOpenStep(answer))answer={...answer,plan_error:'An open step included a follow-up action instead of only the app name or address.'};
   if(!answer?.plan_error)return answer;
   const failedReply=answer,recovered=parseDesktopPlanReply(answer.raw_reply||'',answer.stop_reason||'');
   if(recovered.value){
@@ -178,11 +182,14 @@ async function askForPlan(request,words,stream){
       const raw=redactModelReply(failedReply.raw_reply||'');
       saveStep('Plan reply repaired','Recovered '+recovered.format+(recovered.repaired?' · safe repair applied':'')+' · raw: '+raw,'',null,{method:'model',format:recovered.format,repaired:recovered.repaired,rawReply:raw});
       return recovered.value;
-    }catch{answer={...failedReply,plan_error:'Recovered JSON did not map to supported desktop steps.'};}
+    }catch(error){answer={...failedReply,plan_error:String(error.message||'Recovered JSON did not map to supported desktop steps.')};}
   }
   const raw=redactModelReply(answer.raw_reply||'');
   saveStep('Plan reply diagnostics','stop_reason '+(answer.stop_reason||'unknown')+' · '+answer.plan_error+' · raw: '+raw,'',null,{method:'model',stopReason:answer.stop_reason||'unknown',rawReply:raw});
-  return modelCall({...request,messages:[{role:'user',content:words+'\n\nThe previous plan was incomplete or invalid. Return the same task as one complete plan using only the required structured desktop_job tool.'}],stream:stream()});
+  const correction=words+'\n\nMoon rejected the previous plan before running any action: '+String(answer.plan_error||'the plan was incomplete or invalid')+'. Return the same request as one complete desktop_job plan. Use one action per step, in the exact requested order. For an open step, target only the app name or website address. Never append a later command or its text to the open target. For example, “open Notepad and write hello” needs open with target “Notepad”, then a separate interact step for Notepad to type exactly “hello”. Include the other requested actions as their own steps.';
+  const retry=await modelCall({...request,messages:[{role:'user',content:correction}],stream:stream()});
+  if(!retry?.plan_error&&hasCompoundOpenStep(retry))return {...retry,plan_error:'The corrected plan still combined an app name with another action.'};
+  return retry;
 }
 byId('chat-form').onsubmit=async e=>{e.preventDefault();const field=byId('question'),q=field.value.trim();if(!q||window.sophiaBusy)return;const my=++sequence;let run=null;busy(true);try{
   await providerReady;if(my!==sequence)return;
