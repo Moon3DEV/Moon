@@ -18,8 +18,12 @@ function plannedSteps(rows){
   if(rows.some((row,i)=>row.operation==='message'&&i<rows.length-1))throw Error('I can prepare one message at a time. Which one first?');
   return rows.map(row=>plannedStep(row.operation,row.target));
 }
+function openTargetHasFollowupAction(target){
+  return /(?:\s+|[,;]\s+)(?:(?:and\s+)?(?:then\s+)?)?(?:write|type|enter|click|press|send|play|pause|set|add|create|read|search|navigate|visit|run|import|export|close|focus|open|launch|go|download|save|copy|delete|move|select|start|stop|check|look|find|use|make)\b/i.test(target);
+}
 function plannedStep(operation,target){
   if(['timer','media','game'].includes(operation))target=target.trim().toLowerCase();
+  if(operation==='open'&&openTargetHasFollowupAction(target))throw Error('The open step includes another action. Keep only the app name or address there, then put the typing or other action in a separate step.');
   const step=(op,kind,label,value=target)=>({op,kind,label,target:value});
   if(operation==='close-frame'){
     const key=toolName(target);
