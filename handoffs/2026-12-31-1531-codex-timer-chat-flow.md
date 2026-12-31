@@ -11,10 +11,11 @@
 
 ## Tested, and how
 - `git diff --check` passed.
+- GitHub Actions `Run offline tests` passed on the final code commit `6969b9f`.
 
 ## Not tested, or broken
-- Did not run offline tests, a local app session, or an installer build.
 - No real timer interaction was tested in Sophie.
+- No local app session or installer build was run.
 
 ## Still in progress (files to leave alone)
 - KJ's Discord work: `ui/agent.js`, `ui/dictation.js`, `ui/moon.css`.
@@ -27,5 +28,5 @@
 - Timers started from the Timer panel keep that panel open.
 
 ## Next step
-- Review PR #43 and merge when ready.
+- Review PR #43 and merge when ready; it is ready for review.
 - After merge, check a direct timer request and a timer inside a compound task.
