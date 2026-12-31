@@ -15,7 +15,37 @@ internal static partial class InputControl {
     [StructLayout(LayoutKind.Explicit)] struct Payload {[FieldOffset(0)] public Mouse mouse;[FieldOffset(0)] public Keyboard key;}
     [StructLayout(LayoutKind.Sequential)] struct Input {public uint type;public Payload data;}
     [DllImport("user32",SetLastError=true)] static extern uint SendInput(uint count,Input[] inputs,int size);
+    [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo {public uint size,flags;public IntPtr active,focus,capture,menuOwner,moveSize,caret;public System.Drawing.Rectangle caretRect;}
+    [DllImport("user32",SetLastError=true)] static extern bool GetGUIThreadInfo(uint thread,ref GuiThreadInfo info);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window,IntPtr process);
+    [DllImport("user32",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window,uint message,UIntPtr wParam,IntPtr lParam);
     static void Send(Input[] events){if(SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(Input)))!=events.Length)throw new Exception("Windows declined input to this window.");}
+    static IntPtr FocusedControl(IntPtr window){
+        var thread=GetWindowThreadProcessId(window,IntPtr.Zero);var info=new GuiThreadInfo{size=(uint)Marshal.SizeOf(typeof(GuiThreadInfo))};
+        if(thread==0||!GetGUIThreadInfo(thread,ref info)||info.focus==IntPtr.Zero||GetAncestor(info.focus,2)!=window)return IntPtr.Zero;
+        return info.focus;
+    }
+    static bool SendUnicodeToFocusedControl(IntPtr window,string text){
+        const uint WM_UNICHAR=0x0109,UNICODE_NOCHAR=0xffff;
+        var focus=FocusedControl(window);
+        if(focus==IntPtr.Zero||GetForegroundWindow()!=window)return false;
+        // WM_UNICHAR accepts Unicode code points directly, avoiding a keyboard-layout
+        // round trip for Notepad text. Use SendInput if the focused control declines it.
+        if(SendMessage(focus,WM_UNICHAR,new UIntPtr(UNICODE_NOCHAR),IntPtr.Zero).ToInt64()!=1)return false;
+        for(int i=0;i<text.Length;){
+            if(GetForegroundWindow()!=window)throw new Exception("The target window changed while I typed.");
+            int codepoint;
+            if(Char.IsSurrogate(text[i])){
+                if(!Char.IsHighSurrogate(text[i])||i+1>=text.Length||!Char.IsLowSurrogate(text[i+1]))return false;
+                codepoint=Char.ConvertToUtf32(text[i],text[i+1]);
+            }else codepoint=text[i];
+            // A processed WM_UNICHAR commonly returns zero; the support probe above is
+            // the only result that indicates whether this path can be used.
+            SendMessage(focus,WM_UNICHAR,new UIntPtr((uint)codepoint),IntPtr.Zero);
+            i+=codepoint>0xffff?2:1;
+        }
+        return true;
+    }
     public static bool Click(IntPtr window,AutomationElement el){
         try{return ClickAtPoint(window,el);}
         catch(UnauthorizedAccessException){return false;}
@@ -116,6 +146,7 @@ internal static partial class InputControl {
         ClickScreenPoint(window,(int)(bounds.X+bounds.Width/2),(int)(bounds.Y+bounds.Height/2));
         Thread.Sleep(80);
         if(GetForegroundWindow()!=window||!field.Current.HasKeyboardFocus)throw new Exception("Windows did not give that field keyboard focus. Click it and retry.");
+        if(notepad&&SendUnicodeToFocusedControl(window,text))return;
         var keys=text.SelectMany(c=>new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}}).ToArray();
         Send(keys);
     }
