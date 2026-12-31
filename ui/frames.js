@@ -1,7 +1,25 @@
 'use strict';
 const frameNames=['Calculator','Music','Timer','Notes','Chess'];
 const musicSetting=byId('music-mode'),help=byId('music-help');
+let timerReturnToChat=false,timerReturnTicket=0;
+function timerLengthLabel(milliseconds){
+  let seconds=Math.max(1,Math.round(milliseconds/1000));
+  const parts=[];
+  for(const [size,label] of [[3600,'hour'],[60,'minute'],[1,'second']]){
+    const count=Math.floor(seconds/size);seconds%=size;
+    if(count)parts.push(count+' '+label+(count===1?'':'s'));
+  }
+  return parts.join(' and ');
+}
+window.sophieTimerStarted=duration=>{
+  timerReturnToChat=selected==='ask';
+  if(!timerReturnToChat)return;
+  const ticket=++timerReturnTicket;
+  queueMicrotask(()=>{if(ticket===timerReturnTicket)timerReturnToChat=false;});
+  if(!window.sophiaBusy)turn('assistant','Timer set for '+timerLengthLabel(Number(duration)||0)+'.');
+};
 function openFrame(name,focus=true){
+  if(name==='timer'&&!focus&&timerReturnToChat){timerReturnToChat=false;return;}
   for(const d of document.querySelectorAll('dialog[open]'))d.close('cancel');
   delete pill.dataset.autoMusic;mode('open');selectTab(name,false,true);if(name==='music'&&focus)approveManualMusic();
   if(focus){const field={ask:'question',calculator:'expression',notes:'note',music:'back-frame'}[name];if(field)byId(field).focus();}

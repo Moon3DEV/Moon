@@ -409,6 +409,9 @@ function changeTimer(action,duration=0){
   if(pausedMillis)localStorage.setItem('session-timer-paused',String(pausedMillis));
   else localStorage.removeItem('session-timer-paused');
   renderTime();
+  if(action==='start'&&Number.isFinite(duration)&&duration>0){
+    window.sophieTimerStarted?.(duration);
+  }
   const message=action==='stop'?'Timer stopped.':pausedMillis?'Timer paused.':deadline?'Timer running.':'There’s no active timer.';
   byId('announce').textContent=message;
   return message;

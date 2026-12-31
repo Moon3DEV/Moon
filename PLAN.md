@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Compound-task follow-up: bare website domains such as youtube.com can be routed to Windows app launch rather than browser navigation. Route them through verified navigation. Focused tests pass; not tried live. | Codex | `fix/bare-domain-workflow-navigation` | `ui/intent.js`, `ui/sophia.js`, `src-tauri/src/desktop_plan.rs` |
+| Timer UX: keep chat visible after a timer starts, confirm it in chat, and retain the countdown shortcut to the dedicated Timer panel. | Codex | `fix/timer-keeps-chat-visible` | `ui/frames.js`, `ui/moon.js` |
 
 ## Build storage on GitHub
 
@@ -193,6 +193,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Pause and skip without the AI, and Discord messages with only emoji or punctuation (PR 36)
 - Chat loop: the AI sees what its steps did and goes on, behind a switch (PR 37)
 - Questions about a named website reach the chat loop, or the browser when it is off (PR 38)
+- Bare website addresses use verified browser navigation (PR 42)
 - Compound app requests reach the planner and stop safely after repeated invalid targets (PR 40)
 - Per-app task goals and truthful action completion guard (PR 41)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
