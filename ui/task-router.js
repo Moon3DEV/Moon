@@ -350,7 +350,7 @@ function loopAnswersSite(text){
 // Otherwise a timer-first request falls through to the active-window agent,
 // which can mistake the duration for something to search for in the browser.
 function timerFirstCompound(text,raw){
-  const match=/^(?:set|start|create|make|put) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:,\s*|\s+(?:and then|then|and)\s+)(.+)$/i.exec(text);
+  const match=/^(?:set|start|create|make|put|add) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:,\s*|\s+(?:and then|then|and)\s+)(.+)$/i.exec(text);
   if(!match)return null;
   const amount=Number(match[1]);
   const unit=match[2].toLowerCase();
