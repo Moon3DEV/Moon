@@ -129,18 +129,6 @@ internal static partial class InputControl {
         return root.FindAll(TreeScope.Descendants,types).Cast<AutomationElement>()
             .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword).ToArray();
     }
-    static bool TryReadText(AutomationElement field,out string text){
-        text="";object pattern;
-        try{
-            if(field.TryGetCurrentPattern(TextPattern.Pattern,out pattern)){
-                text=((TextPattern)pattern).DocumentRange.GetText(100000);return true;
-            }
-            if(field.TryGetCurrentPattern(ValuePattern.Pattern,out pattern)){
-                text=((ValuePattern)pattern).Current.Value??"";return true;
-            }
-        }catch(InvalidOperationException){}catch(ElementNotAvailableException){}catch(System.Runtime.InteropServices.COMException){}
-        return false;
-    }
     static bool ContainsText(AutomationElement field,string text){
         object pattern;
         try{
@@ -152,32 +140,17 @@ internal static partial class InputControl {
         return false;
     }
     public static void EnsureNotepadNewPage(IntPtr window){
+        if(GetForegroundWindow()!=window&&!DisplayControl.Front(window))throw new Exception("Could not bring Notepad forward to open a new page.");
         if(GetForegroundWindow()!=window)throw new Exception("Notepad changed before I opened a new page.");
-        AutomationElement[] fields=null;AutomationElement active=null;string value="";bool readable=false;
-        for(int attempt=0;attempt<5;attempt++){
-            fields=NotepadSurfaces(window);
-            active=fields.FirstOrDefault(e=>e.Current.HasKeyboardFocus);
-            if(active==null)active=fields.FirstOrDefault();
-            if(active!=null&&(readable=TryReadText(active,out value)))break;
-            Thread.Sleep(60);
-        }
-        if(readable&&String.IsNullOrWhiteSpace(value))return;
-        if(GetForegroundWindow()!=window)throw new Exception("Notepad changed before I opened a new page.");
+        // A fresh tab is safe even if this launch already created an empty one.
         Send(new[]{
             new Input{type=1,data=new Payload{key=new Keyboard{vk=0x11}}},
             new Input{type=1,data=new Payload{key=new Keyboard{vk=0x4e}}},
             new Input{type=1,data=new Payload{key=new Keyboard{vk=0x4e,flags=2}}},
             new Input{type=1,data=new Payload{key=new Keyboard{vk=0x11,flags=2}}}
         });
-        for(int attempt=0;attempt<8;attempt++){
-            if(GetForegroundWindow()!=window)throw new Exception("Notepad changed while I opened a new page.");
-            fields=NotepadSurfaces(window);
-            active=fields.FirstOrDefault(e=>e.Current.HasKeyboardFocus);
-            if(active==null)active=fields.FirstOrDefault();
-            if(active!=null&&TryReadText(active,out value)&&String.IsNullOrWhiteSpace(value))return;
-            Thread.Sleep(60);
-        }
-        throw new Exception("I could not confirm a blank Notepad page.");
+        Thread.Sleep(120);
+        if(GetForegroundWindow()!=window)throw new Exception("Notepad changed while I opened a new page.");
     }
     public static void Type(string windowName,string label,string text){
         if(text.Length==0||text.Length>1500||text.Any(char.IsControl))throw new Exception("Use a single line of text under 1,501 characters.");
@@ -210,7 +183,7 @@ internal static partial class InputControl {
         if(notepad&&ContainsText(field,text))return;
         Destination.Highlight(window,12);
         var bounds=field.Current.BoundingRectangle;if(bounds.IsEmpty)throw new Exception("The text field has no visible click target.");
-        if(GetForegroundWindow()!=window&&!SetForegroundWindow(window))throw new Exception("Could not focus the requested window.");
+        if(GetForegroundWindow()!=window&&!DisplayControl.Front(window))throw new Exception("Could not focus the requested window.");
         ClickScreenPoint(window,(int)(bounds.X+bounds.Width/2),(int)(bounds.Y+bounds.Height/2));
         Thread.Sleep(80);
         if(GetForegroundWindow()!=window||!field.Current.HasKeyboardFocus)throw new Exception("Windows did not give that field keyboard focus. Click it and retry.");
