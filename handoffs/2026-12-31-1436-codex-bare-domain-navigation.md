@@ -21,7 +21,7 @@
 - No Windows Rust compilation or installer build was run. `cargo` is not available in this shell, and installer packaging remains skipped.
 
 ## Still in progress (files to leave alone)
-- Keep PR #42 as a draft; do not merge.
+- PR #42 can be marked ready for review; do not merge it.
 - Leave KJ's Discord files and Khodor-Jarkas's screen-guide files alone.
 
 ## Decisions
@@ -29,4 +29,4 @@
 - Preserve existing app launches, permissions, confirmations and stop controls.
 
 ## Next step
-- Push the source changes, review GitHub Actions, and keep PR #42 in draft for review. Do not build an installer or merge.
+- Review GitHub Actions and leave the merge decision to the user. Do not build an installer or merge.
