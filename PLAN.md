@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Type exact user-requested Notepad text through Moon's native text-field helper in timer + Notepad + YouTube tasks. | Codex | `fix/exact-notepad-text-entry` | `ui/task-router.js` |
+| Let the native text helper select Notepad's document editor when it is exposed as a UIA Document instead of a unique Edit. | Codex | `fix/notepad-document-control` | `desktop/InputControl.cs` |
 
 ## Build storage on GitHub
 
@@ -198,6 +198,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Compound app requests reach the planner and stop safely after repeated invalid targets (PR 40)
 - Per-app task goals and truthful action completion guard (PR 41)
 - Timer-first compound tasks use Moon's timer and direct Notepad/YouTube steps (PR 45)
+- Timer-first Notepad text is passed literally to the native text helper (PR 46)
 - Retry a transient title change during the same foreground window's screen read (PR 44)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
 - Moon checks for updates every hour instead of every four (branch `improve/hourly-update-check`)
