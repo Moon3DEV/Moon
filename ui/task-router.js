@@ -346,6 +346,44 @@ function loopAnswersSite(text){
   return asksAboutSite(text)&&typeof chatLoopOn==='function'&&chatLoopOn()&&!conversationPdf&&!window.sophiaScreenShare?.active()&&!!selectedAI().request.model;
 }
 
+// Run a leading timer through Moon before routing the rest of a compound task.
+// Otherwise a timer-first request falls through to the active-window agent,
+// which can mistake the duration for something to search for in the browser.
+function timerFirstCompound(text,raw){
+  const match=/^(?:set|start|create|make|put|add) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:,\s*|\s+(?:and then|then|and)\s+)(.+)$/i.exec(text);
+  if(!match)return null;
+  const amount=Number(match[1]);
+  const unit=match[2].toLowerCase();
+  const minutes=amount*(unit.startsWith('h')?60:unit.startsWith('s')?1/60:1);
+  if(!(minutes>0&&minutes<=1440))return {kind:'invalid',goal:raw,error:new Error('Set a timer for up to 24 hours.')};
+  const remainder=match[3].trim();
+  if(!remainder)return null;
+  const notepadYoutube=/^(?:open|launch|bring up) (?:the )?notepad(?:,\s*|\s+(?:and then|then|and)\s+)(?:write|type|enter)\s+(?:"([^"]+)"|“([^”]+)”|'([^']+)'|‘([^’]+)’|(.+?))(?:,?\s*(?:and then|then|and)\s+|,\s*)(?:open|visit|go to)\s+(youtube(?:\.com)?)[.!?]?$/i.exec(remainder);
+  if(notepadYoutube){
+    const literal=notepadYoutube.slice(1,6).find(Boolean)?.trim();
+    if(literal&&literal.length<=480){
+      const open=plannedStep('open','Notepad');
+      const write=plannedStep('interact','Notepad');
+      write.goal='write “'+literal+'”';write.useOpenedWindow=true;write.label='Notepad · '+write.goal;
+      return {kind:'workflow',goal:raw,steps:[plannedStep('timer',String(minutes)),open,write,plannedStep('navigate','https://www.youtube.com/')]};
+    }
+  }
+  const next=routeTaskRequest(remainder,remainder,localTaskFields(remainder));
+  let restSteps=[];
+  if(next.kind==='workflow')restSteps=next.steps;
+  else if(next.kind==='intent')restSteps=next.steps;
+  else if(next.kind==='desktop'){
+    if(next.route?.steps)restSteps=next.route.steps;
+    else if(next.route?.step)restSteps=[next.route.step];
+  }else if(next.kind==='general-agent'||next.kind==='playbook'){
+    const step=plannedStep('interact',next.target||globalThis.moonBrowser?.name||'Opera GX');
+    step.goal=remainder;
+    restSteps=[step];
+  }
+  if(!restSteps.length)return null;
+  return {kind:'workflow',goal:raw,playbook:next.playbook||null,steps:[plannedStep('timer',String(minutes)),...restSteps]};
+}
+
 function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   const local=Object.values(fields).some(Boolean)||
     /^(?:graph|plot|draw (?:the |a )?graph|show me (?:a |the )?graph|show (?:me )?(?:some |a |an )?(?:pictures?|photos?|images?))/i.test(text)||
@@ -353,6 +391,8 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
     /^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)/i.test(text);
   if(local)return {kind:'local',goal:raw,local:fields};
   if(asksTheAI(text))return {kind:'general',goal:raw};
+  const timed=timerFirstCompound(text,raw);
+  if(timed)return timed;
   // "Remind me in an hour to close the window" is a reminder, not something to do now.
   if(/^remind me\b/i.test(text))return {kind:'general',goal:raw};
   if(loopAnswersSite(text))return {kind:'general',goal:raw};
