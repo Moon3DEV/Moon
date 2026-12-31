@@ -34,6 +34,11 @@ function plannedSteps(rows,request=''){
 function openTargetHasFollowupAction(target){
   return /(?:\s+|[,;]\s+)(?:(?:and\s+)?(?:then\s+)?)?(?:write|type|enter|click|press|send|play|pause|set|add|create|read|search|navigate|visit|run|import|export|close|focus|open|launch|go|download|save|copy|delete|move|select|start|stop|check|look|find|use|make)\b/i.test(target);
 }
+function websiteAddressTarget(target){
+  const value=String(target||'').trim();
+  if(/^(?:https?:\/\/|www\.)/i.test(value))return true;
+  return /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,63}(?::\d+)?(?:[/?#][^\s]*)?$/i.test(value)&&!/\.(?:exe|lnk|bat|cmd|ps1)$/i.test(value);
+}
 function plannedStep(operation,target){
   if(['timer','media','game'].includes(operation))target=target.trim().toLowerCase();
   if((operation==='open'||operation==='interact'&&!String(target||'').includes('|'))&&openTargetHasFollowupAction(target))throw Error('The app target includes another action. Keep only the app or window name there, then put the requested action in a separate step.');
@@ -80,7 +85,7 @@ function plannedStep(operation,target){
     return step('inbox','Open apps','Check '+(provider==='gmail'?'Gmail':'Outlook')+' for unread mail',provider);
   }
   if(operation==='type-field'||operation==='press-control')return step(operation,'Manage windows',operation==='type-field'?'Type in '+target.split('|')[0]:'Click '+target.split('|').slice(1).join('|'));
-  if(operation==='navigate'||(operation==='open'&&Object.hasOwn(websites,target.toLowerCase())&&target.toLowerCase()!=='roblox')){
+  if(operation==='navigate'||(operation==='open'&&target.toLowerCase()!=='roblox'&&(Object.hasOwn(websites,target.toLowerCase())||websiteAddressTarget(target)))){
     const url=new URL(websites[target.toLowerCase()]||(/^https?:\/\//i.test(target)?target:'https://'+target));
     if(!['https:','http:'].includes(url.protocol)||!url.host.includes('.')||url.username||url.password)throw Error('Give me a website address.');
     return step('navigate','Open apps','Visit '+url.hostname,url.href);
