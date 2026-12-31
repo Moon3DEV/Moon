@@ -380,7 +380,12 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   // one app's agent. A playbook match on the first app must not swallow later
   // actions such as opening YouTube and then focusing Notepad.
   if(typeof workflowSteps==='function'){
-    try{const steps=workflowSteps(text);if(steps)return {kind:'workflow',steps,goal:raw,playbook:book?.id||null};}
+    try{
+      const steps=workflowSteps(text);
+      if(steps?.some(step=>step.op==='open'&&typeof openTargetHasFollowupAction==='function'&&openTargetHasFollowupAction(step.target)))
+        return {kind:'general',goal:raw};
+      if(steps)return {kind:'workflow',steps,goal:raw,playbook:book?.id||null};
+    }
     catch(error){
       const opened=/^(?:open|launch|start|focus|switch to)\s+(.+?)(?:\s+(?:and|then)\b|[,;]|$)/i.exec(text);
       return {kind:'general-agent',playbook:book?.id||null,goal:raw,target:book?playbookTarget(book):opened?.[1]?.trim()||interpretation?.target_app||recentTarget()?.target||'active',fallbackReason:String(error.message||error)};

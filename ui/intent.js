@@ -23,7 +23,7 @@ function openTargetHasFollowupAction(target){
 }
 function plannedStep(operation,target){
   if(['timer','media','game'].includes(operation))target=target.trim().toLowerCase();
-  if(operation==='open'&&openTargetHasFollowupAction(target))throw Error('The open step includes another action. Keep only the app name or address there, then put the typing or other action in a separate step.');
+  if((operation==='open'||operation==='interact'&&!String(target||'').includes('|'))&&openTargetHasFollowupAction(target))throw Error('The app target includes another action. Keep only the app or window name there, then put the requested action in a separate step.');
   const step=(op,kind,label,value=target)=>({op,kind,label,target:value});
   if(operation==='close-frame'){
     const key=toolName(target);
