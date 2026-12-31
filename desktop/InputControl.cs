@@ -88,10 +88,26 @@ internal static partial class InputControl {
         if(text.Length==0||text.Length>1500||text.Any(char.IsControl))throw new Exception("Use a single line of text under 1,501 characters.");
         var window=Destination.FindWindowForCommand(windowName);
         var root=AutomationElement.FromHandle(window);
-        var fields=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit))
-            .Cast<AutomationElement>().Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword &&
+        bool notepad=String.Equals(windowName,"Notepad",StringComparison.OrdinalIgnoreCase);
+        Condition requestedType=notepad?new OrCondition(new[]{
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)
+        }):new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
+        var candidates=root.FindAll(TreeScope.Descendants,requestedType).Cast<AutomationElement>()
+            .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword&&
             (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase))).ToArray();
-        if(fields.Length!=1)throw new Exception("Name one visible text field in the window.");
+        AutomationElement[] fields;
+        if(notepad){
+            // Windows Notepad can expose its writing surface as a Document,
+            // while other versions expose it as an Edit. Prefer the actual
+            // document surface so tabs or auxiliary edits cannot win.
+            var documents=candidates.Where(e=>e.Current.ControlType==ControlType.Document).ToArray();
+            fields=documents.Length>0?documents:candidates.Where(e=>e.Current.ControlType==ControlType.Edit).ToArray();
+        }else fields=candidates.Where(e=>e.Current.ControlType==ControlType.Edit).ToArray();
+        if(fields.Length!=1){
+            var surface=notepad?"Notepad document editor":"visible text field";
+            throw new Exception(fields.Length==0?"Could not find a "+surface+" in the window.":"More than one "+surface+" matched in the window.");
+        }
         Destination.Highlight(window,12);var field=fields[0];
         var bounds=field.Current.BoundingRectangle;if(bounds.IsEmpty)throw new Exception("The text field has no visible click target.");
         if(GetForegroundWindow()!=window&&!SetForegroundWindow(window))throw new Exception("Could not focus the requested window.");
