@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Let Sophie inspect Notepad's Document editor as a typeable field so she can continue after opening Notepad. Offline tests and Windows workflow #303 passed; live task verification pending. | Codex | `fix/notepad-inspect-document` | `desktop/InputControl.cs` |
+| Find and focus Notepad's visible window after Windows launches it; report a clear failure if no window appears. Live task verification pending. | Codex | `fix/notepad-open-window-verify` | `desktop/Destination.cs` |
 
 ## Build storage on GitHub
 
@@ -200,6 +200,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Timer-first compound tasks use Moon's timer and direct Notepad/YouTube steps (PR 45)
 - Timer-first Notepad text is passed literally to the native text helper (PR 46)
 - Notepad opens a blank page, skips exact text already present, and calculates `30x30` as 900 (PR 50; live Notepad interaction pending)
+- Notepad's Document editor is visible to the task inspector and exposed as a typeable field (PR 51; live task interaction pending)
 - Notepad helper C# condition-selection compile error fixed and validated by Windows workflow (PR 48)
 - Retry a transient title change during the same foreground window's screen read (PR 44)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
