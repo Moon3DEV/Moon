@@ -11,13 +11,13 @@ function timerLengthLabel(milliseconds){
   }
   return parts.join(' and ');
 }
-window.addEventListener('sophie-timer-started',event=>{
+window.sophieTimerStarted=duration=>{
   timerReturnToChat=selected==='ask';
   if(!timerReturnToChat)return;
   const ticket=++timerReturnTicket;
   queueMicrotask(()=>{if(ticket===timerReturnTicket)timerReturnToChat=false;});
-  if(!window.sophiaBusy)turn('assistant','Timer set for '+timerLengthLabel(Number(event.detail?.duration)||0)+'.');
-});
+  if(!window.sophiaBusy)turn('assistant','Timer set for '+timerLengthLabel(Number(duration)||0)+'.');
+};
 function openFrame(name,focus=true){
   if(name==='timer'&&!focus&&timerReturnToChat){timerReturnToChat=false;return;}
   for(const d of document.querySelectorAll('dialog[open]'))d.close('cancel');

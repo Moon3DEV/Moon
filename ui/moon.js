@@ -410,7 +410,7 @@ function changeTimer(action,duration=0){
   else localStorage.removeItem('session-timer-paused');
   renderTime();
   if(action==='start'&&Number.isFinite(duration)&&duration>0){
-    window.dispatchEvent(new CustomEvent('sophie-timer-started',{detail:{duration}}));
+    window.sophieTimerStarted?.(duration);
   }
   const message=action==='stop'?'Timer stopped.':pausedMillis?'Timer paused.':deadline?'Timer running.':'There’s no active timer.';
   byId('announce').textContent=message;
