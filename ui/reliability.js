@@ -36,7 +36,35 @@ function teachEventLabel(event) {
   return 'Recording started';
 }
 
-if (typeof window !== 'undefined') window.sophiaReliability = { formatWhyFromRows, teachDraftFromEvents };
+function reliabilityTaskRequestsAction(goal) {
+  let text = String(goal || '').trim();
+  if (!text) return false;
+  text = text.replace(/^(?:hey|hi)[, ]+/i, '').replace(/^(?:can|could|would|will) you(?: please)?[, ]+/i, '')
+    .replace(/^(?:please|kindly)[, ]+/i, '').replace(/^(?:i would like|i want|i need|i'd like) you to[, ]+/i, '')
+    .replace(/^help me(?: to)?[, ]+/i, '').replace(/^(?:would you mind|could you help me)\s+/i, '').trim();
+  if (/^(?:what|why|who|whose|when|where|which|how|should I|can I|could I|would I|tell me|explain|describe|summari[sz]e|is|are|does|did)\b/i.test(text)) return false;
+  return /^(?:open|launch|type|write|enter|click|press|send|message|play|pause|resume|set|add|create|search|navigate|visit|run|close|focus|download|save|copy|delete|move|select|start|stop|switch to|go to|go on|find|locate|upload|attach|install|connect|join|edit|rename|scroll|refresh|reload|toggle|turn on|turn off|save as|fill|submit|post|buy|order|make|opening|typing|writing|sending|playing|searching|downloading|saving|uploading)\b/i.test(text);
+}
+
+// agent.js is loaded immediately before this file. Keep its Discord and screen
+// logic owned by that file; this wrapper only prevents prose from completing an
+// action goal when the agent should return done or report a blocked outcome.
+if (typeof globalThis.agentLoop === 'function' && !globalThis.agentLoop.actionReportGuard) {
+  const originalAgentLoop = globalThis.agentLoop;
+  const guardedAgentLoop = function (scope, io) {
+    if (!reliabilityTaskRequestsAction(scope?.goal)) return originalAgentLoop.call(this, scope, io);
+    const guardedIo = { ...io, decide: async (...args) => {
+      const action = await io.decide(...args);
+      if (action?.tool !== 'describe') return action;
+      throw Error('A description does not verify the requested app action. Continue with a permitted action, or report the exact obstacle.');
+    } };
+    return originalAgentLoop.call(this, { ...scope, actionRequested: true }, guardedIo);
+  };
+  guardedAgentLoop.actionReportGuard = true;
+  globalThis.agentLoop = guardedAgentLoop;
+}
+
+if (typeof window !== 'undefined') window.sophiaReliability = { formatWhyFromRows, teachDraftFromEvents, taskRequestsAction: reliabilityTaskRequestsAction };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
