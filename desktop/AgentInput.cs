@@ -230,26 +230,36 @@ internal static partial class InputControl {
     }
     static void Snapshot(Dictionary<string,object> args){
         Check();
-        var client=TaskClient(bound);
         var process=ProcessName();
         bool browser=IsItemBrowser(process),page=browser&&Flag(args,"page"),narrow=page||Flag(args,"narrow");
-        var viewport=new Rectangle(0,0,client.Width,client.Height);
-        var content=browser?TaskPageCrop(viewport,args):viewport;
-        var region=page?content:viewport;
-        var title=Destination.WindowCaption(bound);
-        string capture;
-        using(var raw=TaskClientCapture(client,browser,out capture,content)){
-            var engine=page&&!Flag(args,"skipOcr")?ThumbnailOcrEngine(ItemLanguage(args)):null;
-            var pageLines=engine!=null?ReadPageLines(raw,region,engine):null;
-            var image=EncodeCapture(raw,region,page?1600:1280,82);
-            var tree=narrow?new object[0]:Tree();
-            var playback=narrow?null:PlaybackInfo();
-            var address=narrow?"":BrowserAddress();
-            Check(false);
-            if(GetForegroundWindow()!=bound||TaskClient(bound)!=client||Destination.WindowCaption(bound)!=title)
-                throw new Exception("The target window changed while I read it.");
-            Output(new{title,window=WindowToken(),process,foreground=true,url=address,controls=tree,playback,image,
-                width=client.Width,height=client.Height,capture,pageBox=page?CaptureBox(region):null,pageLines,localOcr=engine!=null});
+        for(int attempt=0;attempt<2;attempt++){
+            Check();
+            var client=TaskClient(bound);
+            var viewport=new Rectangle(0,0,client.Width,client.Height);
+            var content=browser?TaskPageCrop(viewport,args):viewport;
+            var region=page?content:viewport;
+            var title=Destination.WindowCaption(bound);
+            string capture;
+            using(var raw=TaskClientCapture(client,browser,out capture,content)){
+                var engine=page&&!Flag(args,"skipOcr")?ThumbnailOcrEngine(ItemLanguage(args)):null;
+                var pageLines=engine!=null?ReadPageLines(raw,region,engine):null;
+                var image=EncodeCapture(raw,region,page?1600:1280,82);
+                var tree=narrow?new object[0]:Tree();
+                var playback=narrow?null:PlaybackInfo();
+                var address=narrow?"":BrowserAddress();
+                Check(false);
+                if(GetForegroundWindow()!=bound)
+                    throw new Exception("The target window changed while I read it.");
+                var currentClient=TaskClient(bound);
+                var currentTitle=Destination.WindowCaption(bound);
+                if(currentClient!=client||currentTitle!=title){
+                    if(attempt==0){Thread.Sleep(150);continue;}
+                    throw new Exception("The target window changed while I read it.");
+                }
+                Output(new{title,window=WindowToken(),process,foreground=true,url=address,controls=tree,playback,image,
+                    width=client.Width,height=client.Height,capture,pageBox=page?CaptureBox(region):null,pageLines,localOcr=engine!=null});
+                return;
+            }
         }
     }
     static Point Position(int x,int y,int width,int height){
