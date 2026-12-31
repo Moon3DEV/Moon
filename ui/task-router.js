@@ -363,8 +363,7 @@ function timerFirstCompound(text,raw){
     const literal=notepadYoutube.slice(1,6).find(Boolean)?.trim();
     if(literal&&literal.length<=480){
       const open=plannedStep('open','Notepad');
-      const write=plannedStep('interact','Notepad');
-      write.goal='write “'+literal+'”';write.useOpenedWindow=true;write.label='Notepad · '+write.goal;
+      const write={op:'type-field',kind:'Manage windows',label:'Write the requested text in Notepad',target:'Notepad||'+literal};
       return {kind:'workflow',goal:raw,steps:[plannedStep('timer',String(minutes)),open,write,plannedStep('navigate','https://www.youtube.com/')]};
     }
   }
