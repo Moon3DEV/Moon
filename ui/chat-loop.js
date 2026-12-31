@@ -112,7 +112,7 @@ async function keepGoing({request,steps,my,run,ask}){
       return;
     }
     if(run.final){loopSay((message||'The steps above are finished.')+' I stopped there because this question reached its limit.');return;}
-    try{steps=plannedSteps(answer.steps);}
+    try{steps=plannedSteps(answer.steps,request);}
     catch(error){steps=[];results.push({step:'Plan the next step',status:'failed',result:String(error.message||error)});}
   }
 }

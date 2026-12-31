@@ -14,9 +14,22 @@ function reminderRequest(target){
   return {at,text:text.trim()};
 }
 // The whole plan is checked before any step runs. A message draft is a question, so nothing may follow it.
-function plannedSteps(rows){
+function userGoalExcerpt(goal,request){
+  if(typeof goal!=='string'||!goal.trim()||goal.length>512||/[\u0000-\u001f]/.test(goal))return false;
+  if(!/^(?:open|launch|type|write|enter|click|press|send|message|play|pause|resume|set|add|create|search|navigate|visit|run|close|focus|download|save|copy|delete|move|select|choose|pick|start|stop|switch to|go to|go on|find|locate|upload|attach|install|connect|join|edit|rename|scroll|refresh|reload|toggle|turn on|turn off|save as|fill|submit|post|buy|order|make|opening|typing|writing|sending|playing|searching|downloading|saving|uploading|read|check|inspect|look|describe|tell me|what|why|who|whose|when|where|which|how)\b/i.test(goal.trim()))return false;
+  const words=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+  const source=words(request),excerpt=words(goal);let next=0;
+  if(!source.length||!excerpt.length)return false;
+  for(const word of excerpt){const found=source.indexOf(word,next);if(found<0)return false;next=found+1;}
+  return true;
+}
+function plannedSteps(rows,request=''){
   if(rows.some((row,i)=>row.operation==='message'&&i<rows.length-1))throw Error('I can prepare one message at a time. Which one first?');
-  return rows.map(row=>plannedStep(row.operation,row.target));
+  return rows.map(row=>{
+    const step=plannedStep(row.operation,row.target);
+    if(step.op==='interact'&&userGoalExcerpt(row.goal,request))step.goal=row.goal.trim();
+    return step;
+  });
 }
 function openTargetHasFollowupAction(target){
   return /(?:\s+|[,;]\s+)(?:(?:and\s+)?(?:then\s+)?)?(?:write|type|enter|click|press|send|play|pause|set|add|create|read|search|navigate|visit|run|import|export|close|focus|open|launch|go|download|save|copy|delete|move|select|start|stop|check|look|find|use|make)\b/i.test(target);

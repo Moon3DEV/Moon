@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Priority 5, step 5 follow-up: a desktop agent report can count as a completed app action even when the requested result was not verified. Reproduced in 0.45.256; fix and regression validation in progress. | Codex | `fix/task-action-verification` | `ui/agent.js` |
+| Priority 5, step 5 follow-up: a desktop agent report can count as a completed app action even when the requested result was not verified. Per-app goals and a completion guard are implemented; offline tests pass. Not tried live. | Codex | `fix/task-action-verification` | `ui/reliability.js`, `ui/intent.js`, `ui/sophia.js`, `ui/chat-loop.js`, `src-tauri/src/desktop_plan.rs` |
 
 ## Build storage on GitHub
 
