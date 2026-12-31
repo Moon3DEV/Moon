@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Fix the Notepad text helper's Windows C# compile error; offline/update tests and the full Windows branch build now pass. | Codex | `fix/notepad-helper-compile` | `desktop/InputControl.cs` |
+| Fix exact Unicode text entry in Notepad; the direct Unicode-message path and Windows build pass, but exact text in live Notepad still needs user verification. | Codex | `fix/notepad-unicode-entry` | `desktop/InputControl.cs` |
 
 ## Build storage on GitHub
 
@@ -199,6 +199,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Per-app task goals and truthful action completion guard (PR 41)
 - Timer-first compound tasks use Moon's timer and direct Notepad/YouTube steps (PR 45)
 - Timer-first Notepad text is passed literally to the native text helper (PR 46)
+- Notepad helper C# condition-selection compile error fixed and validated by Windows workflow (PR 48)
 - Retry a transient title change during the same foreground window's screen read (PR 44)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
 - Moon checks for updates every hour instead of every four (branch `improve/hourly-update-check`)
