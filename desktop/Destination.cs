@@ -644,11 +644,22 @@ internal static class Destination {
             }
             if(path==null)throw new Exception("No Start menu app matches that name.");
         }
+        bool opened=false;
+        var launchWait=Stopwatch.StartNew();
         using(var process=Process.Start(new ProcessStartInfo(path,arguments){UseShellExecute=true})){
-            for(int i=0;i<24;i++){
+            for(int i=0;i<(notepad?80:24)&&(!notepad||launchWait.ElapsedMilliseconds<8000);i++){
                 System.Threading.Thread.Sleep(100);
                 var hwnd=GetForegroundWindow();uint pid;GetWindowThreadProcessId(hwnd,out pid);
-                if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success&&!notepad))continue;
+                if(notepad){
+                    var window=EnumerateProcessWindows("Notepad")
+                        .Where(w=>w.Visible&&!w.Cloaked&&!w.Owned&&!w.ToolWindow&&!w.Popup)
+                        .OrderBy(w=>w.Handle==hwnd?0:1).ThenBy(w=>w.ZOrder).FirstOrDefault();
+                    if(window==null)continue;
+                    hwnd=window.Handle;
+                    if(IsIconic(hwnd))ShowWindowAsync(hwnd,9);
+                    if(!DisplayControl.Front(hwnd))continue;
+                    GetWindowThreadProcessId(hwnd,out pid);
+                }else if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success))continue;
                 string name,title;
                 try{using(var fg=Process.GetProcessById((int)pid)){name=fg.ProcessName;title=fg.MainWindowTitle;}}catch{continue;}
                 bool match=process!=null && process.Id==(int)pid;
@@ -659,10 +670,11 @@ internal static class Destination {
                 else match |= name.Equals(target,StringComparison.OrdinalIgnoreCase)||title.IndexOf(target,StringComparison.OrdinalIgnoreCase)>=0;
                 if(!match)continue;
                 if(notepad)InputControl.EnsureNotepadNewPage(hwnd);
-                Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));
+                Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));opened=true;
                 break;
             }
         }
+        if(notepad&&!opened)throw new Exception("Windows received the request, but I couldn't verify a visible Notepad window within 8 seconds.");
     }
 }
 
