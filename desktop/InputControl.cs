@@ -108,10 +108,16 @@ internal static partial class InputControl {
     }
     public static void Inspect(string name){
         var root=AutomationElement.FromHandle(Destination.FindWindowForCommand(name));
-        var supported=new OrCondition(new[]{ControlType.Edit,ControlType.Button,ControlType.Hyperlink,ControlType.Text}.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray());
+        bool notepad=String.Equals(name,"Notepad",StringComparison.OrdinalIgnoreCase);
+        var supportedTypes=new[]{ControlType.Edit,ControlType.Button,ControlType.Hyperlink,ControlType.Text};
+        if(notepad)supportedTypes=supportedTypes.Concat(new[]{ControlType.Document}).ToArray();
+        var supported=new OrCondition(supportedTypes.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray());
         var rows=root.FindAll(TreeScope.Descendants,supported).Cast<AutomationElement>()
-            .Where(e=>!e.Current.IsOffscreen && e.Current.IsEnabled && !e.Current.IsPassword && e.Current.Name.Length>0 && e.Current.Name.Length<=120)
-            .Take(70).Select(e=>new{name=e.Current.Name,action=e.Current.ControlType==ControlType.Edit?"type":e.Current.ControlType==ControlType.Text?"observe":"click"}).ToArray();
+            .Where(e=>!e.Current.IsOffscreen && e.Current.IsEnabled && !e.Current.IsPassword &&
+                (!String.IsNullOrEmpty(e.Current.Name)||notepad&&e.Current.ControlType==ControlType.Document) &&
+                (String.IsNullOrEmpty(e.Current.Name)||e.Current.Name.Length<=120))
+            .Take(70).Select(e=>new{name=String.IsNullOrEmpty(e.Current.Name)&&notepad&&e.Current.ControlType==ControlType.Document?"Notepad document":e.Current.Name,
+                action=e.Current.ControlType==ControlType.Edit||e.Current.ControlType==ControlType.Document?"type":e.Current.ControlType==ControlType.Text?"observe":"click"}).ToArray();
         Console.WriteLine(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(rows));
     }
     static AutomationElement[] NotepadSurfaces(IntPtr window){
@@ -186,7 +192,8 @@ internal static partial class InputControl {
         else requestedType=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
         var candidates=root.FindAll(TreeScope.Descendants,requestedType).Cast<AutomationElement>()
             .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword&&
-            (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase))).ToArray();
+            (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase)||
+            notepad&&e.Current.ControlType==ControlType.Document&&String.IsNullOrEmpty(e.Current.Name)&&String.Equals(label,"Notepad document",StringComparison.OrdinalIgnoreCase))).ToArray();
         AutomationElement[] fields;
         if(notepad){
             // Windows Notepad can expose its writing surface as a Document,
