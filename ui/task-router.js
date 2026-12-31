@@ -56,10 +56,16 @@ function noteRequest(text){
   const note=/^(?:(?:take|make|add|write) (?:me )?a (?:quick )?note(?: to (?:my)?self)?(?:\s*[:,]| (?:that|to|saying)\b)|note(?: down)?\s*:)\s*(\S.*)$/i.exec(text)?.[1];
   return note&&!/\b(?:and|then|also)\s+(?:then\s+)?(?:open|play|set|start|remind|message|send|close|search)\b/i.test(note)?note:null;
 }
+function compactTimesExpression(text){
+  const match=/^(?:(?:calculate|compute|what is|what['’]s|how much is)\s+)?([\d\s.()+*/×÷−x-]+)$/i.exec(String(text||'').trim());
+  if(!match)return null;
+  const expression=match[1].replace(/([\d)])\s*x\s*(?=[\d(])/gi,'$1*');
+  return /[\d]/.test(expression)&&/[+*/×÷−-]/.test(expression)&&/^[\d\s.()+*/×÷−-]+$/.test(expression)?expression:null;
+}
 function localTaskFields(text){
   return {
     frame:typeof requestedFrame==='function'&&requestedFrame(text),
-    exp:typeof arithmeticRequest==='function'&&arithmeticRequest(text),
+    exp:(typeof arithmeticRequest==='function'&&arithmeticRequest(text))||compactTimesExpression(text),
     playback:typeof playbackRequest==='function'&&playbackRequest(text),
     screen:typeof screenRequest==='function'&&screenRequest(text)
   };
