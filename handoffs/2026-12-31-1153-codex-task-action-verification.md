@@ -16,11 +16,12 @@
 - Focused Node harness verified user-grounded goal preservation, rejected an invented goal, checked action vs read-only intent, and confirmed a plain-language failure report cannot finish an action.
 - `node tests/agent.cjs` and `node tests/chat-loop.cjs` passed.
 - `node tests/run-offline.cjs` passed all offline tests.
+- After push, GitHub Actions passed `Run offline tests`; installer packaging was skipped.
 - `git diff --check` passed.
 
 ## Not tested, or broken
 - No live Notepad or YouTube task was run.
-- No Windows Rust build was run because `cargo` is not available in this shell. GitHub Actions should compile the Rust schema change after the push.
+- No Windows Rust build was run because `cargo` is not available in this shell. GitHub's installer packaging job was skipped, so the Rust schema change still needs CI compilation.
 - No installer was built.
 
 ## Still in progress (files to leave alone)
