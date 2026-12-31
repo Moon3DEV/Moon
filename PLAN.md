@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Priority 5, step 5 follow-up: route locally parsed compound app targets to the planner, validate open/interact targets, and stop safely if the provider repeats an invalid plan instead of falling back to the general agent. Exact-request harness and offline suite pass; live provider retest pending. | Codex | `fix/compound-plan-fallback` | `ui/task-router.js`, `ui/intent.js`, `ui/sophia.js`, `src-tauri/src/desktop_plan.rs` |
+| Priority 5, step 5 follow-up: a desktop agent report can count as a completed app action even when the requested result was not verified. Reproduced in 0.45.256; fix and regression validation in progress. | Codex | `fix/task-action-verification` | `ui/agent.js` |
 
 ## Build storage on GitHub
 
@@ -193,5 +193,6 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Pause and skip without the AI, and Discord messages with only emoji or punctuation (PR 36)
 - Chat loop: the AI sees what its steps did and goes on, behind a switch (PR 37)
 - Questions about a named website reach the chat loop, or the browser when it is off (PR 38)
+- Compound app requests reach the planner and stop safely after repeated invalid targets (PR 40)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
 - Moon checks for updates every hour instead of every four (branch `improve/hourly-update-check`)
