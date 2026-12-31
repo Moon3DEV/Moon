@@ -1,6 +1,10 @@
 'use strict';
+function normalizedMathSource(raw){
+  return raw.toLowerCase().replace(/([\d)])\s*x\s*(?=[\d(])/g,'$1*').replace(/^y\s*=/,'').replace(/π/g,'pi').replace(/[×÷−]/g,c=>({'×':'*','÷':'/','−':'-'})[c]).replace(/\s/g,'');
+}
+function isGraphExpression(raw){return /x/i.test(normalizedMathSource(raw))||/^y\s*=/i.test(raw);}
 function mathExpression(raw){
-  const src=raw.toLowerCase().replace(/^y\s*=/,'').replace(/π/g,'pi').replace(/[×÷−]/g,c=>({'×':'*','÷':'/','−':'-'})[c]).replace(/\s/g,'');
+  const src=normalizedMathSource(raw);
   if(!src || src.length>180)throw Error('Enter an expression up to 180 characters.');
   const tokens=src.match(/\d+(?:\.\d*)?(?:e[+-]?\d+)?|\.\d+|sqrt|sin|cos|tan|abs|ln|log|pi|[ex()+*/^%\-]/g)||[];
   if(tokens.join('')!==src)throw Error('Use numbers, x, arithmetic, or functions such as sin(x).');
@@ -56,7 +60,7 @@ function plotExpression(raw){
 }
 function renderCalculation(){
   const raw=byId('expression').value.trim(),graph=byId('math-graph');graph.style.display='none';
-  try{byId('calc-result').textContent=/x|^y\s*=/i.test(raw)?plotExpression(raw):calculate(raw);}
+  try{byId('calc-result').textContent=isGraphExpression(raw)?plotExpression(raw):calculate(raw);}
   catch(e){byId('calc-result').textContent=e.message;}
 }
 byId('calc-form').onsubmit=e=>{e.preventDefault();renderCalculation();};

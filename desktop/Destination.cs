@@ -592,6 +592,7 @@ internal static class Destination {
     public static void Open(string target,string preferred=null) {
         string path=null;Uri uri=null;var previous=GetForegroundWindow();
         bool browser=String.Equals(target,"default browser",StringComparison.OrdinalIgnoreCase);
+        bool notepad=String.Equals(target,"Notepad",StringComparison.OrdinalIgnoreCase);
         string arguments="";
         var place=System.Text.RegularExpressions.Regex.Match(target,@"^Roblox place ([0-9]{1,20})$");
         if(place.Success){
@@ -647,7 +648,7 @@ internal static class Destination {
             for(int i=0;i<24;i++){
                 System.Threading.Thread.Sleep(100);
                 var hwnd=GetForegroundWindow();uint pid;GetWindowThreadProcessId(hwnd,out pid);
-                if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success))continue;
+                if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success&&!notepad))continue;
                 string name,title;
                 try{using(var fg=Process.GetProcessById((int)pid)){name=fg.ProcessName;title=fg.MainWindowTitle;}}catch{continue;}
                 bool match=process!=null && process.Id==(int)pid;
@@ -657,6 +658,7 @@ internal static class Destination {
                 else if(uri!=null)match |= new[]{"msedge","chrome","firefox","brave","opera","vivaldi"}.Contains(name,StringComparer.OrdinalIgnoreCase);
                 else match |= name.Equals(target,StringComparison.OrdinalIgnoreCase)||title.IndexOf(target,StringComparison.OrdinalIgnoreCase)>=0;
                 if(!match)continue;
+                if(notepad)InputControl.EnsureNotepadNewPage(hwnd);
                 Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));
                 break;
             }
