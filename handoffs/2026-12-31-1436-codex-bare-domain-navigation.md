@@ -13,11 +13,12 @@
 - `node --check ui/intent.js` and `node --check ui/sophia.js` passed.
 - A focused Node harness verified `youtube.com`, `www.youtube.com` and a full YouTube URL become `navigate`, and `notepad.exe` stays `open`.
 - `node tests/task-router.cjs` and `node tests/request-flow.cjs` passed.
+- GitHub Actions `Run offline tests` passed; installer packaging was skipped.
 - `git diff --check` passed.
 
 ## Not tested, or broken
 - No live browser, YouTube or Notepad session was run.
-- The full offline suite was not rerun for this routing-only change; GitHub Actions will check it.
+- The full offline suite was not run locally for this routing-only change; GitHub Actions passed the suite.
 - No Windows Rust compilation or installer build was run. `cargo` is not available in this shell, and installer packaging remains skipped.
 
 ## Still in progress (files to leave alone)
@@ -29,4 +30,4 @@
 - Preserve existing app launches, permissions, confirmations and stop controls.
 
 ## Next step
-- Review GitHub Actions and leave the merge decision to the user. Do not build an installer or merge.
+- User reviews PR #42 and decides whether to merge. Do not build an installer or merge.
