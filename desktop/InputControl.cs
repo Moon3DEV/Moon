@@ -89,10 +89,12 @@ internal static partial class InputControl {
         var window=Destination.FindWindowForCommand(windowName);
         var root=AutomationElement.FromHandle(window);
         bool notepad=String.Equals(windowName,"Notepad",StringComparison.OrdinalIgnoreCase);
-        Condition requestedType=notepad?new OrCondition(new[]{
+        Condition requestedType;
+        if(notepad)requestedType=new OrCondition(new[]{
             new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
             new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)
-        }):new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
+        });
+        else requestedType=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
         var candidates=root.FindAll(TreeScope.Descendants,requestedType).Cast<AutomationElement>()
             .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword&&
             (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase))).ToArray();
