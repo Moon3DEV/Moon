@@ -18,6 +18,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
 | Retry a transient title change during the same foreground window's screen read; stop if focus or the target window changes. | Codex | `fix/retry-window-read-race` | `desktop/AgentInput.cs` |
+| Route a timer at the start of a compound request through Moon's local timer, then continue with the remaining requested actions. | Codex | `fix/timer-first-compound-routing` | `ui/task-router.js` |
 
 ## Build storage on GitHub
 
