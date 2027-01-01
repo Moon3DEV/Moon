@@ -41,7 +41,7 @@ function rankFacts(query){
   const keys=new Set(tokens(query).filter(k=>!stop.has(k)));
   const facts=(localStorage.getItem('assistant-memory')||'').split('\n').filter(Boolean);
   facts.push('My browser is '+(globalThis.moonBrowser?.name||'Opera GX')+'.');
-  return facts.map(f=>({f,score:tokens(f).filter(k=>keys.has(k)).length})).filter(x=>x.score)
+  return facts.map(f=>({f,score:tokens(f).filter(k=>keys.has(k)).length+Number(/^my (?:name|preferred language|response style|preferred response style) is /i.test(f))})).filter(x=>x.score)
     .sort((a,b)=>b.score-a.score).slice(0,5).map(x=>{window.sophiaMemory?.markFactUsed(x.f);return short(x.f,110);});
 }
 function rememberMessage(role,content){
@@ -108,6 +108,8 @@ function contactsFor(label){
     }
     return [];
   }
+  const aliases=globalThis.sophiaMemory?.discordNames?.(label);
+  if(aliases?.length)return aliases;
   if(!/^my /i.test(label))return [label];
   const matches=facts.flatMap(f=>{
     const m=/^([\p{L}\d _@.-]+?) is (my [\p{L} -]+)[.!]?$/iu.exec(f.trim());
