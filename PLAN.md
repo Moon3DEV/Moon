@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| PR 57 fixes standalone YouTube address scans and restores immediate stop checks. Local scan passed, live retry pending. | Codex | fix/youtube-address-lease | desktop/AgentInput.cs, desktop/ScreenItems.cs, desktop/DisplayControl.cs, src-tauri/src/safety.rs |
+| Timer completion alert: show it during fullscreen apps and keep it visible longer, while honoring alert mute and quiet hours. | Codex | fix/timer-finish-attention | ui/alerts.js, ui/moon.js |
 
 ## Build storage on GitHub
 
