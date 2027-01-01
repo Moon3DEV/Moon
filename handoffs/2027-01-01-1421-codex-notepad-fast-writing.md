@@ -14,6 +14,7 @@
 - Tested refusal for existing different text, a stale window token, lost focus, missing verification and denied permission. The five-step job used simulated navigation and notes, with the real calculator returning 900.
 - Additional form checks covered both timer word orders, an explicit app or calculator after a write, quoted action words, an emoji and trailing arithmetic punctuation. A complete local Notepad plan mentioning Discord no longer starts message drafting. Verified that explicit message requests still take the draft route.
 - [Windows run 314](https://github.com/Moon3DEV/Moon/actions/runs/53145245994) passed for 88ece53, including offline, Rust, helper compilation, WebView, packaging, installation and startup. GitHub checked the uploaded installer digest. The test build is a draft, version 0.45.314.
+- PR 54 is open and marked ready for review. Its description explains that the draft build is excluded from in-app update checks.
 
 ## Not tested, or broken
 - No live browser, installed end-to-end Sophie conversation or classic Notepad test. Timings cover just the local Notepad operations.
@@ -25,4 +26,4 @@
 - Keep model-generated actions on their existing route. Keep permission checks, Stop/Esc, real mouse feedback and logging. Never overwrite another draft or retry an uncertain edit.
 
 ## Next step
-- Review the implementation separately from PR 53. Try the draft on an existing document, confirm a new tab receives exactly one line of accented text, and verify that the next step runs.
+- Review and merge PR 54 when satisfied. After main publishes a release, Sophie can discover it through Check for updates. The current public latest version remains 0.45.308.
