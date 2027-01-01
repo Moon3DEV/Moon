@@ -178,7 +178,7 @@ function decideRequest(text,raw,command){
       return {kind:'local',goal:inspect,local:{screen:true}};
     }
   }
-  if(/^(?:what(?: is|['’]s) (?:this (?:button|icon) )?under my (?:cursor|mouse|pointer)|what am i hovering (?:over|on)|what am i pointing at|(?:look at|check|read) what(?: is|['’]s) under my (?:cursor|mouse|pointer))[?.!]*$/i.test(text))
+  if(/^(?:what(?: is|['’]s) this,? and what does it do|what(?: is|['’]s) (?:this (?:button|icon) )?under my (?:cursor|mouse|pointer)|what am i hovering (?:over|on)|what am i pointing at|(?:look at|check|read) what(?: is|['’]s) under my (?:cursor|mouse|pointer))[?.!]*$/i.test(text))
     return {kind:'local',goal:'Check what I am pointing at',local:{screen:true}};
   // A short title can correct a failed YouTube search, but only in the same window.
   const lookup=working.mediaLookup;
