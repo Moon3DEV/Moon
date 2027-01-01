@@ -423,6 +423,9 @@ function explicitEditorPlan(goal){
       {...plannedStep('interact',app),useOpenedWindow:true,
        goal:'In Notepad++ create a new blank document, type exactly '+JSON.stringify(line)+' once and leave it open.'}]};
   }
+  // Plain "type ... in Notepad" targets the existing document.
+  if(suffix&&!/^(?:type|write|enter)\s+exactly\s*:?\s+/i.test(source))
+    return {kind:'workflow',goal,steps:[{...plannedStep('interact','Notepad'),goal}]};
   return {kind:'workflow',goal,steps:[plannedStep('open','Notepad'),
     {op:'type-field',kind:'Manage windows',label:'Write and verify text in Notepad',target:'Notepad||'+line}]};
 }
