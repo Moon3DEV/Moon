@@ -39,13 +39,23 @@ function rankPicturePages(pages,plan){
   return (pages||[]).map(page=>({page,score:pictureRelevance(page,plan)})).filter(item=>item.score!==null)
     .sort((a,b)=>b.score-a.score||(a.page.index||0)-(b.page.index||0)).slice(0,12).map(item=>item.page);
 }
+// Short-lived results only. Consent is checked before either lookup.
+const pictureCache=new Map();
 async function searchPicturePages(query){
+  const cached=pictureCache.get(query);
+  if(cached&&Date.now()-cached.at<120000)return cached.pages;
   const params=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',generator:'search',gsrsearch:query,gsrnamespace:'6',gsrlimit:'20',prop:'imageinfo|categories',iiprop:'url|size|mime|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|UsageTerms|ImageDescription',iiextmetadatalanguage:'en',iiurlwidth:'1600',cllimit:'10',clshow:'!hidden'});
   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw Error('Image search is unavailable.');
   let data;try{data=await response.json();}catch{throw Error('Wikimedia image search returned an invalid response. Try again shortly.');}
   if(data.error){if(data.error.code==='cirrussearch-too-busy-error')throw Error('Wikimedia image search is busy right now. Try again in a moment.');throw Error('Wikimedia image search could not complete.');}
-  return data.query?.pages||[];
+  const pages=data.query?.pages||[];
+  if(pages.length){
+    pictureCache.delete(query);
+    if(pictureCache.size>=4)pictureCache.delete(pictureCache.keys().next().value);
+    pictureCache.set(query,{pages,at:Date.now()});
+  }
+  return pages;
 }
 async function showPictures(topic,job=null){
   const id=++sequence;const current=()=>id===sequence&&(job===null||job===jobId);
@@ -68,11 +78,18 @@ async function showPictures(topic,job=null){
     const choices=matches.map(page=>{const info=page.imageinfo[0],name=page.title.replace(/^File:/,'').replace(/\.[^.]+$/,''),original=/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(info.url)?info.url:info.thumburl;return {...pictureChoice(page,info,name,topic),thumbnail:info.thumburl,original};});
     pictureChoices=choices;pictureUrls=choices.map(choice=>choice.original);activePhoto=null;activePictureGallery=gallery;
     let index=0;
+    pictureView={gallery,topic,at:Date.now(),select(n){
+      if(next.disabled)return {reply:'The picture is changing. Try again in a moment.'};
+      if(n<0||n>=choices.length)return {reply:'There are only '+choices.length+' pictures here.'};
+      index=n;renderChoice();
+      requestAnimationFrame(()=>gallery.scrollIntoView({block:'nearest'}));
+      return {reply:'Showing picture '+(index+1)+' of '+choices.length+'.'};
+    },current:()=>index};
     function renderChoice(){
       const choice=choices[index];img.hidden=false;placeholder.hidden=true;img.src=choice.thumbnail;img.alt=choice.name;title.textContent=choice.name;count.textContent=(index+1)+' of '+choices.length;preview.title=choice.name+' · Open full resolution';preview.setAttribute('aria-label','Open '+choice.name+' at full resolution');
       preview.onclick=()=>{if(activePictureGallery===gallery)activePhoto=choice.original;runJob([plannedStep('navigate',choice.original)]);};
       save.onclick=()=>savePicture(choice);credit.onclick=()=>runJob([plannedStep('navigate',choice.page)]);
-      if(activePictureGallery===gallery)activePhoto=choice.original;
+      if(activePictureGallery===gallery){activePhoto=choice.original;pictureView.at=Date.now();}
     }
     img.onerror=()=>{img.hidden=true;placeholder.hidden=false;};img.onload=()=>{img.hidden=false;placeholder.hidden=true;};
     next.hidden=choices.length<2;
@@ -87,6 +104,24 @@ async function showPictures(topic,job=null){
 }
 
 
+let pictureView=null;
+function pictureFollowup(text){
+  const view=pictureView;
+  if((typeof pendingJob!=='undefined'&&pendingJob)||!view||view.gallery!==activePictureGallery||view.gallery.isConnected===false||
+     !pill.hasAttribute('data-gallery')||Date.now()-view.at>300000)return null;
+  const words=text.toLowerCase().trim().replace(/[.!?]+$/,'');
+  const pick=/^(?:(?:i (?:like|love|prefer)|show(?: me)?|choose) )?(?:the )?(first|second|third|last|next|another|previous) (?:one|image|photo|picture)$/.exec(words);
+  if(pick){
+    const count=pictureChoices.length,i=view.current();
+    const positions={first:0,second:1,third:2,last:count-1,next:(i+1)%count,another:(i+1)%count,previous:(i+count-1)%count};
+    return view.select(positions[pick[1]]);
+  }
+  const more=/^(?:(?:show|find)(?: me)? )?more (?:(?:pictures|photos|images) )?like (?:this|that|it)(?: one)?(?:,? but (darker|lighter|brighter|red|blue|green|black|white|realistic|cartoon|vintage))?$/.exec(words);
+  if(!more)return null;
+  if(!more[1])return pictureChoices.length>1?view.select((view.current()+1)%pictureChoices.length):{reply:'I only found one match. What color or style should I try?'};
+  const style=({darker:'dark',lighter:'light',brighter:'bright'})[more[1]]||more[1];
+  return {windowStep:plannedStep('pictures',style+' '+view.topic)};
+}
 let pictureChoices=[];
 let activePictureGallery=null;
 const pictureSaveTypes=['image/jpeg','image/png','image/gif','image/webp'];

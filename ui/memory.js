@@ -178,7 +178,7 @@ function chatHistory(request){
 async function modelCall(args,transport=native){
   if(typeof countLoopRequest==='function')countLoopRequest();
   expireWorking();const goal=interpretation?.goal||originalTask||args.messages.at(-1).content;
-  if(!args.snapshot&&!args.itemStage&&!args.agentBrain){
+  if(!args.snapshot&&!args.itemStage&&!args.agentBrain&&!(args.desktopTools===false&&Array.isArray(args.history))){
     const front=await transport('active_context').catch(()=>null);
     if(front?.window)observeMemory(front);
   }
@@ -187,9 +187,9 @@ async function modelCall(args,transport=native){
   const context=payloadMemory(goal);
   const messages=[...args.messages];const last=messages.pop();
   // Old dialogue is evidence only. Keep large historical turns on disk.
-  const prior=dialogue.messages.slice();
+  const prior=args.history?[]:dialogue.messages.slice();
   if(prior.at(-1)?.role==='user'&&[goal,last.content,originalTask].includes(prior.at(-1).content))prior.pop();
-  const keywords=new Set(tokens(goal+' '+working.entities.slice(0,2).map(e=>e.name).join(' ')).filter(k=>k.length>2));
+  const keywords=prior.length?new Set(tokens(goal+' '+working.entities.slice(0,2).map(e=>e.name).join(' ')).filter(k=>k.length>2)):null;
   const ranked=prior.map((m,i)=>({m,i,score:tokens(m.content).filter(k=>keywords.has(k)).length}))
     .filter(v=>v.m.content.length<=600&&(v.score>0||v.i===prior.length-1))
     .sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,args.agentBrain?2:3);
@@ -281,6 +281,10 @@ function memoryIntent(raw,text,skipObservation=false){
   const answering=draftAwaiting&&!!working.draft;draftAwaiting=false;
   const recall=recallUserRequest(text);
   if(recall)return recall;
+  if(!answering&&!working.visualChoice&&typeof pictureFollowup==='function'){
+    const picture=pictureFollowup(text);
+    if(picture)return picture;
+  }
   const correction=text.trim().replace(/[.!?]+$/,'')
     .replace(/^(?:(?:actually|instead|nope|no|wait|i meant|i mean|not that one|en fait|non|je voulais dire)[,\s]+)+/i,'')
     .replace(/[, ]+(?:instead|please|plutôt|stp)$/i,'');
