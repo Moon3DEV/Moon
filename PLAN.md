@@ -18,6 +18,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
 | Timer completion alert: fullscreen bypass and longer display are implemented in draft PR 58. Live fullscreen test pending. | Codex | fix/timer-finish-attention | ui/alerts.js, ui/moon.js |
+| Desktop text fields: verify exact input when a blank field exposes UIA ValuePattern; preserve existing content and never retry ambiguous input. | Codex | fix/desktop-text-verification | desktop/InputControl.cs |
 
 ## Build storage on GitHub
 
