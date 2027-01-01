@@ -514,7 +514,10 @@ fn desktop_output(pipe:impl Read+Send+'static, single_line:bool)->mpsc::Receiver
 pub async fn launch(app:AppHandle,target:String,confirmed:bool,operation:Option<String>)->Result<String,String>{
     if target.is_empty()||target.len()>2048||target.chars().any(char::is_control){return Err("Invalid destination.".into())}
     tauri::async_runtime::spawn_blocking(move||{
-        let is_browse=operation.as_deref()==Some("browse");let mut cmd=desktop_worker()?;let mut allow_foreground=true;
+        let is_browse=operation.as_deref()==Some("browse");
+        let open_notepad=operation.is_none()&&target.eq_ignore_ascii_case("Notepad");
+        let write_notepad=operation.as_deref()==Some("type-field")&&target.split('|').next().is_some_and(|s|s.eq_ignore_ascii_case("Notepad"));
+        let mut cmd=desktop_worker()?;let mut allow_foreground=true;
         let kind=if operation.as_deref()==Some("observe-window"){cmd.args(["--observe",&target]);"Screen snapshot"}else if operation.as_deref()==Some("click-point"){let (w,p)=target.rsplit_once('|').ok_or("Missing observed point")?;cmd.args(["--point",w,p]);"Manage windows"}else if operation.as_deref()==Some("inspect-controls"){
             cmd.args(["--inspect",&target]);"Manage windows"
         }else if operation.as_deref()==Some("list-windows"){
@@ -553,18 +556,23 @@ pub async fn launch(app:AppHandle,target:String,confirmed:bool,operation:Option<
             (child,s.generation)
         };
         if allow_foreground{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id());}}
-        let output=desktop_output(child.stdout.take().ok_or("Desktop output unavailable")?,is_browse);
-        let diagnostics=desktop_output(child.stderr.take().ok_or("Desktop diagnostics unavailable")?,is_browse);
-        let started=std::time::Instant::now();let timeout=if is_browse{Duration::from_secs(22)}else{Duration::from_secs(30)};
+        let single_line=is_browse||open_notepad;
+        let output=desktop_output(child.stdout.take().ok_or("Desktop output unavailable")?,single_line);
+        let diagnostics=desktop_output(child.stderr.take().ok_or("Desktop diagnostics unavailable")?,single_line);
+        let started=std::time::Instant::now();
+        let timeout=Duration::from_secs(if is_browse{22}else if open_notepad{8}else if write_notepad{4}else{30});
         let status=loop{
             if let Some(status)=child.try_wait().map_err(|e|e.to_string())?{break status;}
-            if is_browse&&(unsafe{GetAsyncKeyState(27)<0}||STATE.lock().unwrap().as_ref().is_some_and(|s|s.generation!=generation)){
+            if (is_browse||open_notepad||write_notepad)&&(unsafe{GetAsyncKeyState(27)<0}||STATE.lock().unwrap().as_ref().is_some_and(|s|s.generation!=generation)){
                 let _=child.kill();
                 return Err("Task stopped.".into());
             }
             if started.elapsed()>=timeout{
                 let _=child.kill();
-                return Err(if is_browse{"I couldn’t verify the page within 22 seconds.".to_string()}else{"Desktop action timed out.".to_string()});
+                return Err(if is_browse{"I couldn’t verify the page within 22 seconds."}
+                    else if open_notepad{"Notepad didn't confirm a new page in time."}
+                    else if write_notepad{"I couldn't verify the text in Notepad in time. I didn't repeat it."}
+                    else{"Desktop action timed out."}.to_string());
             }
             std::thread::sleep(Duration::from_millis(25));
         };

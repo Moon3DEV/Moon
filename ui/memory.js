@@ -231,7 +231,14 @@ function offerDraft(d){
 }
 // Any other wording is read by the selected AI. Its result is only ever shown as a draft.
 function wantsDiscordMessage(text){
-  return /\bdiscord\b/i.test(text)&&/\b(?:tell|send|message|msg|text|write|type|ask|reply|respond|answer|say|let|wish|remind|invite|thank|shoot|drop)\b|^dm\b/i.test(text)&&
+  if(!/\bdiscord\b/i.test(text))return false;
+  // A complete local Notepad plan can mention Discord in the text or open it
+  // separately. Do not send that document to the message drafting model.
+  if(typeof notepadSequence==='function'&&/\bnote\s*pad\b/i.test(text)){
+    try{if(notepadSequence(text,text))return false;}
+    catch{return false;} // The request router reports invalid steps.
+  }
+  return /\b(?:tell|send|message|msg|text|write|type|ask|reply|respond|answer|say|let|wish|remind|invite|thank|shoot|drop)\b|^dm\b/i.test(text)&&
     !/^(?:(?:how|what|why|when|where|who|which|is|are|does|do|did|should|read|check|show)\b|(?:tell|send|remind|message|text) (?:me|us)\b)/i.test(text)&&!/\b(?:while|when)\s+i(?:['’]?m| am)\s+away\b/i.test(text);
 }
 async function readDiscordMessage(raw,ask){
