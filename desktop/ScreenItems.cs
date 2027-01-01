@@ -56,11 +56,15 @@ internal static partial class InputControl {
         readonly Stopwatch timer=Stopwatch.StartNew();
         readonly int maxNodes,maxMilliseconds;
         public int Visited{get;private set;}
-        public ScanBudget(int nodes,int milliseconds){maxNodes=nodes;maxMilliseconds=milliseconds;}
+        readonly bool standaloneBrowse;
+        public ScanBudget(int nodes,int milliseconds,bool standaloneBrowse=false){this.standaloneBrowse=standaloneBrowse;maxNodes=nodes;maxMilliseconds=milliseconds;}
         public bool Exhausted{get{return Visited>=maxNodes||timer.ElapsedMilliseconds>=maxMilliseconds;}}
         public void Visit(){
             Visited++;
-            if((Visited&15)==0)Check(false);
+            if((Visited&15)==0){
+                if(standaloneBrowse)DisplayControl.CheckBrowseStop();
+                else Check(false);
+            }
         }
     }
     sealed class ScanEdge{
@@ -189,14 +193,14 @@ internal static partial class InputControl {
         }
         return "page-"+(narrow?"n-":"")+area.Width+"x"+area.Height+"-"+hash.ToString("x8");
     }
-    static string ItemBrowserAddress(bool narrow,bool includeQuery=false){
+    static string ItemBrowserAddress(bool narrow,bool includeQuery=false,bool standaloneBrowse=false){
         var root=AutomationElement.FromHandle(bound);
         var browserFields=new[]{"addressEditBox","urlbar-input","view_1022","addressBar","omnibox"};
         var fieldLabels=new[]{"Address and search bar","Address bar","Search or enter an address","Barra de endereços",
             "Barra de endereço e pesquisa","Introduzir termo de pesquisa ou endereço web","Pesquisar ou introduzir um endereço",
             "Barre d’adresse","Barre d'adresse","Rechercher ou saisir une adresse"};
         var cache=ItemCache(true);
-        var budget=new ScanBudget(narrow?44:90,narrow?550:850);
+        var budget=new ScanBudget(narrow?44:90,narrow?550:850,standaloneBrowse);
         foreach(var node in ScanChildren(root,cache,budget,11,info=>
             info.ControlType!=ControlType.Document&&info.ControlType!=ControlType.Tab&&info.ControlType!=ControlType.TabItem)){
             try{
