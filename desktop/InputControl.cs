@@ -216,8 +216,13 @@ internal static partial class InputControl {
         ClickScreenPoint(window,(int)(bounds.X+bounds.Width/2),(int)(bounds.Y+bounds.Height/2));
         Thread.Sleep(80);
         if(GetForegroundWindow()!=window||!field.Current.HasKeyboardFocus)throw new Exception("Windows did not give that field keyboard focus. Click it and retry.");
+        ValuePattern valuePattern=null;object valueObject;
+        if(field.TryGetCurrentPattern(ValuePattern.Pattern,out valueObject))valuePattern=(ValuePattern)valueObject;
+        var beforeText=valuePattern==null?null:valuePattern.Current.Value;
         var keys=text.SelectMany(c=>new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}}).ToArray();
         Send(keys);
+        if(valuePattern!=null&&String.IsNullOrEmpty(beforeText)&&!String.Equals(valuePattern.Current.Value,text,StringComparison.Ordinal))
+            throw new Exception("I couldn't verify the exact text in that field. I didn't type it again.");
     }
 }
 

@@ -46,9 +46,9 @@ if(typeof document!=='undefined'){
   function disableType(type){if(!fields[type])return;cfg.enabled[type]=false;$(fields[type]).checked=false;persist();statusText(type+' alerts turned off.');}
   $('alert-mute-today').onclick=()=>{muteToday();statusText('Alerts muted until midnight.');};$('alert-snooze').onclick=()=>{snooze();statusText('Alerts snoozed for one hour.');};$('alert-unmute').onclick=()=>{cfg.muteUntil=0;persist();statusText('Alerts are unmuted.');};
   function playChime(){if(!cfg.sound)return;try{const Audio=window.AudioContext||window.webkitAudioContext,ctx=new Audio();const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=660;gain.gain.setValueAtTime(.035,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.11);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.12);osc.onended=()=>ctx.close();}catch{}}
-  async function notify(type,title,detail,urgent=false){
+  async function notify(type,title,detail,urgent=false,options={}){
     if(!shouldDeliverAlert(cfg,type,Date.now(),urgent))return false;
-    if(!urgent){const full=await native('fullscreen_active').catch(()=>false);if(full)return false;}
+    if(!urgent&&!options.showDuringFullscreen){const full=await native('fullscreen_active').catch(()=>false);if(full)return false;}
     let old=[];try{old=JSON.parse(localStorage.getItem(alertHistoryKey)||'[]');}catch{}
     const now=Date.now(),delivery=alertDelivery(cfg,type,old,now,urgent);
     if(!delivery.deliver)return false;

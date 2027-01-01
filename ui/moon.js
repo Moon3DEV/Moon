@@ -382,12 +382,13 @@ document.addEventListener('keydown', e => {
   }
 });
 function toast(title, detail, kind='info') {
+  const duration=kind==='timer'?10000:3200;
   lastToastKind=kind;byId('toast').dataset.kind=kind;
   byId('alert-title').textContent = title; byId('alert-detail').textContent = detail;
   byId('announce').textContent = title + '. ' + detail;
-  if(pill.dataset.mode==='open' && (window.sophiaBusy || document.activeElement===byId('question') || document.querySelector('dialog[open]'))){byId('announce').textContent=title+' · '+detail;const note=document.createElement('div'),copy=document.createElement('span'),actions=document.createElement('span'),snooze=document.createElement('button'),mute=document.createElement('button');note.className='inline-alert';note.role='status';copy.textContent=title+' · '+detail;snooze.type=mute.type='button';snooze.textContent='Snooze';mute.textContent='Turn off';snooze.onclick=()=>{window.sophiaAlerts?.snooze();note.remove();};mute.onclick=()=>{window.sophiaAlerts?.disableType(kind);note.remove();};actions.append(snooze,mute);note.append(copy,actions);byId('pill-content').append(note);setTimeout(()=>note.remove(),3200);return;}
+  if(pill.dataset.mode==='open' && (window.sophiaBusy || document.activeElement===byId('question') || document.querySelector('dialog[open]'))){byId('announce').textContent=title+' · '+detail;const note=document.createElement('div'),copy=document.createElement('span'),actions=document.createElement('span'),snooze=document.createElement('button'),mute=document.createElement('button');note.className='inline-alert';note.role='status';copy.textContent=title+' · '+detail;snooze.type=mute.type='button';snooze.textContent='Snooze';mute.textContent='Turn off';snooze.onclick=()=>{window.sophiaAlerts?.snooze();note.remove();};mute.onclick=()=>{window.sophiaAlerts?.disableType(kind);note.remove();};actions.append(snooze,mute);note.append(copy,actions);byId('pill-content').append(note);setTimeout(()=>note.remove(),duration);return;}
   mode('toast');animateFrame(byId('toast'));
-  toastTimeout = setTimeout(() => mode('idle'), 3200);
+  toastTimeout = setTimeout(() => mode('idle'), duration);
 }
 let pausedMillis=0,timerDuration=0;
 localStorage.removeItem('session-timer-duration');
@@ -428,7 +429,7 @@ function timerCommand(command){
 function renderTime() {
   const now = Date.now(), seconds = Math.max(0, Math.ceil((pausedMillis||deadline-now)/1000));
   const countdown = [Math.floor(seconds/60), seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
-  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.'); if (typeof turn === 'function') turn('assistant','Your timer is finished.'); }
+  if (deadline && seconds === 0) { deadline = 0;localStorage.removeItem('session-timer');window.sophiaAlerts?.notify('timer','Timer finished','Your countdown is complete.',false,{showDuringFullscreen:true}); if (typeof turn === 'function') turn('assistant','Your timer is finished.'); }
   const active=!!(deadline||pausedMillis);
   if(!active&&timerDuration){
     timerDuration=0;
