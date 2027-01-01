@@ -632,6 +632,14 @@ internal static class Destination {
     }
     public static void Open(string target,string preferred=null) {
         if(String.Equals(target,"Notepad",StringComparison.OrdinalIgnoreCase)){OpenNotepad();return;}
+        bool plusEditor=String.Equals(target,"Notepad++",StringComparison.OrdinalIgnoreCase);
+        if(plusEditor){
+            var current=GetForegroundWindow();
+            if(current!=IntPtr.Zero&&String.Equals(DisplayControl.WindowProcessName(current),target,StringComparison.OrdinalIgnoreCase)){
+                Console.WriteLine(DisplayControl.WindowToken(current));
+                return;
+            }
+        }
         string path=null;Uri uri=null;var previous=GetForegroundWindow();
         bool browser=String.Equals(target,"default browser",StringComparison.OrdinalIgnoreCase);
         string arguments="";
@@ -697,6 +705,7 @@ internal static class Destination {
                 if(uri!=null && preferred!=null && Path.IsPathRooted(path))match |= String.Equals(name,Path.GetFileNameWithoutExtension(path),StringComparison.OrdinalIgnoreCase);
                 else if(uri!=null)match |= new[]{"msedge","chrome","firefox","brave","opera","vivaldi"}.Contains(name,StringComparer.OrdinalIgnoreCase);
                 else match |= name.Equals(target,StringComparison.OrdinalIgnoreCase)||title.IndexOf(target,StringComparison.OrdinalIgnoreCase)>=0;
+                if(plusEditor&&!name.Equals(target,StringComparison.OrdinalIgnoreCase))continue;
                 if(!match)continue;
                 Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));
                 break;
