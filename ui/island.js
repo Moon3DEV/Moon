@@ -250,11 +250,11 @@ window.addEventListener('DOMContentLoaded',()=>{
   browse.accept='.pdf,.docx,.txt,.md,.csv,.json,.log,.js,.py,.rs,.yaml,.yml,.png,.jpeg,.jpg,.webp';
   browse.onchange=()=>{
     const file=browse.files[0];browse.value='';
-    if(file)takeFile(file).catch(err=>statusText(err.message));
+    if(file)takeFile(file).catch(err=>statusText(err.message||String(err)));
   };
   const drop=button('file','Add file',()=>browse.click());
   drop.id='file-drop';
-  drop.title='Choose or drop a PDF, Word document, text file or image, up to 20 MB';
+  drop.title='PDF up to 128 MB · Word, text or image up to 20 MB';
   const timerLabel=actions.children[2].lastChild;
   const syncCountdown=()=>{timerLabel.textContent=timerShortcut.hidden?'Timer':timerShortcut.textContent;};
   new MutationObserver(syncCountdown).observe(timerShortcut,{childList:true,attributes:true,attributeFilter:['hidden']});
@@ -506,26 +506,90 @@ setInterval(()=>{
   for(const item of due)turn('assistant','Reminder: '+item.text);
 },500);
 let fileAttachment=null,conversationPdf=null,fileEpoch=0,launchTarget='';
-const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove document from this chat';fileButton.onclick=()=>setFile(null);byId('chat-form').before(fileButton);
-function renderFileButton(){const file=fileAttachment||conversationPdf;fileButton.hidden=!file;fileButton.dataset.pdf=String(file?.mime==='application/pdf');fileButton.textContent=!file?'':conversationPdf&&!fileAttachment?'PDF conversation · '+file.name+' · Remove':'Remove · '+file.name;fileButton.title=conversationPdf&&!fileAttachment?'Remove the PDF and its conversation context':'Remove attachment';}
-function setFile(file){if(file&&typeof entity==='function'){entity('file',file.name);recordAction('Attach file',file.name);}fileEpoch++;fileAttachment=file;conversationPdf=file?.mime==='application/pdf'&&file.text?file:null;renderFileButton();}
+const fileButton=document.createElement('button');fileButton.id='attached-file';fileButton.hidden=true;fileButton.title='Remove document from this chat';fileButton.onclick=()=>{if(!window.sophiaBusy){setFile(null);statusText(providerName());}};byId('chat-form').before(fileButton);
+const docBar=document.createElement('div'),docAction=document.createElement('button');
+docBar.style.cssText='order:4;display:flex;align-items:center;gap:6px;max-width:100%;min-width:0;margin:3px 0';
+docAction.type='button';
+docAction.style.cssText='flex:none;padding:6px 10px;border-radius:12px;background:var(--tile);color:var(--accent);font-size:12px';
+fileButton.before(docBar);docBar.append(fileButton,docAction);
+fileButton.style.minWidth='0';
+function renderFileButton(){
+  const file=fileAttachment||conversationPdf;
+  docBar.style.display=file?'flex':'none';
+  fileButton.hidden=!file;
+  fileButton.dataset.pdf=String(!!file?.text);
+  fileButton.textContent=file?'×  '+(file.pages?file.pages+' pp · ':'')+file.name:'';
+  fileButton.title=file?'Remove '+file.name:'';
+  docAction.hidden=!file?.text;
+  docAction.textContent=file?.summary?'Save PDF':'Summarize';
+}
+renderFileButton();
+function setFile(file){
+  if(file&&typeof entity==='function'){entity('file',file.name);recordAction('Attach file',file.name);}
+  fileEpoch++;fileAttachment=file;conversationPdf=file?.text?file:null;renderFileButton();
+}
+docAction.onclick=()=>{
+  if(window.sophiaBusy||!fileAttachment?.text)return;
+  if(fileAttachment.summary){void saveDocumentSummary(fileAttachment);return;}
+  if(question.value.trim()){statusText('Finish your question first.');return;}
+  question.value='Summarize this document.';question.oninput();byId('chat-form').requestSubmit();
+};
+async function saveDocumentSummary(file){
+  if(!file?.summary||window.sophiaBusy)return;
+  busy(true);
+  try{
+    if(!await consent('Open apps','Save this summary as a new PDF in Downloads?','Save summary?')||file!==fileAttachment)return;
+    const path=await native('save_summary_pdf',{text:file.summary,confirmed:true});
+    file.offer=false;recordAction('Save summary PDF',path);turn('assistant','Saved your summary in '+path);
+  }catch(e){turn('assistant',e.message||String(e));}finally{busy(false);}
+}
+let readingDocument=false;
 async function takeFile(file){
-  if(window.sophiaBusy)return;
-  const epoch=++fileEpoch;openFrame('ask',false);
+  if(window.sophiaBusy||readingDocument){statusText('Please wait for the current request to finish.');return;}
+  readingDocument=true;
+  try{await readDroppedFile(file);}finally{readingDocument=false;}
+}
+window.addEventListener('submit',event=>{
+  if(event.target!==byId('chat-form'))return;
+  if(/^reset(?: sophie| sophia)?$/i.test(question.value.trim())){setFile(null);return;}
+  if(readingDocument){
+    event.preventDefault();event.stopImmediatePropagation();statusText('Still reading your file. Your question is ready to send when it finishes.');
+  }
+},true);
+byId('agent-reset')?.addEventListener('click',()=>setFile(null));
+async function readDroppedFile(file){
   const mime=file.type,ext=file.name.split('.').pop().toLowerCase();
-  if(file.size>20*1024*1024)throw Error('Choose a file up to 20 MB.');
+  const pdf=mime==='application/pdf'||ext==='pdf',limit=pdf?128:20;
+  if(!file.size||file.size>limit*1024*1024)throw Error('Choose a nonempty file up to '+limit+' MB.');
+  setFile(null);
+  const epoch=fileEpoch;openFrame('ask',false);
   let item={name:file.name,mime};
-  if(mime==='application/pdf'||ext==='pdf'){
-    const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read the PDF file.'));r.readAsDataURL(file);});
-    const extracted=await native('extract_pdf_text',{data:String(data).split(',')[1]});
-    item={name:file.name,mime:'application/pdf',text:extracted.text,pages:extracted.pages,truncated:extracted.truncated};
+  if(pdf){
+    const upload=crypto.randomUUID(),chunk=3*1024*1024;
+    let extracted;
+    for(let offset=0;offset<file.size;offset+=chunk){
+      const complete=offset+chunk>=file.size;
+      statusText(complete?'Reading PDF text locally…':'Loading PDF · '+Math.floor(100*offset/file.size)+'%');
+      const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>fail(Error('Could not read the PDF file.'));r.readAsDataURL(file.slice(offset,offset+chunk));});
+      if(epoch!==fileEpoch)return;
+      extracted=await native('extract_pdf_text',{data:String(data).split(',')[1],upload,offset,complete});
+      if(epoch!==fileEpoch)return;
+    }
+    item={name:file.name,mime:'application/pdf',...extracted};
   }else if(/^image\/(jpeg|png|webp|gif)$/.test(mime)||['jpg','jpeg','png','webp','gif'].includes(ext)){
     item.mime='image/jpeg';item.data=await pictureForModel(file);
   }else if(ext==='docx'){item.text=await docxText(file);}
   else if(mime.startsWith('text/')||['txt','md','csv','json','log','js','py','rs','yaml','yml'].includes(ext)){item.text=await file.text();}
   else throw Error('Drop a PDF, DOCX, text file, PNG, JPEG, GIF or WebP.');
-  if(item.text!==undefined && (!item.text.trim()||(item.mime!=='application/pdf'&&new TextEncoder().encode(item.text).length>12000)))throw Error('Choose a document with readable text under 12,000 bytes.');
-  if(epoch===fileEpoch){clearScreen();setFile(item);statusText(item.mime==='application/pdf'?'PDF text extracted on this PC · ask Sophie a question':'File attached · ask a question');}
+  if(item.text!==undefined&&!item.text.trim())throw Error('No readable text in this document.');
+  if(epoch===fileEpoch){
+    if(item.pages){
+      item.pageText=item.text.split('\f');
+      item.text=item.pageText.map((text,i)=>'[Page '+(i+1)+']\n'+text).join('\n\n');
+    }
+    clearScreen();setFile(item);
+    statusText(item.truncated?'Loaded the first 8 MB of text only':item.empty?item.empty+' pages have no selectable text':item.text?'Ask about this document or tap Summarize. Remove it to resume tasks.':'Image attached');
+  }
 }
 // Pictures are sent as a JPEG no larger than the model reads (2576px on the long edge) and well under
 // the API's 5 MB limit: a phone photo is often bigger, and a file's name can disagree with its real type.
@@ -552,9 +616,9 @@ async function docxText(file){
     const length=v.getUint16(p+28,true),name=new TextDecoder().decode(bytes.slice(p+46,p+46+length));
     if(name==='word/document.xml'){
       const local=v.getUint32(p+42,true),start=local+30+v.getUint16(local+26,true)+v.getUint16(local+28,true),size=v.getUint32(p+20,true);
-      if(v.getUint32(p+24,true)>2000000)throw Error('Word document too large.');
+      if(v.getUint32(p+24,true)>16000000)throw Error('Word document too large.');
       let input=new Blob([bytes.slice(start,start+size)]).stream();if(v.getUint16(p+10,true)===8)input=input.pipeThrough(new DecompressionStream('deflate-raw'));
-      const reader=input.getReader(),chunks=[];let n=0;for(;;){const part=await reader.read();if(part.done)break;n+=part.value.length;if(n>2000000){await reader.cancel();throw Error('Word document too large.');}chunks.push(part.value);}
+      const reader=input.getReader(),chunks=[];let n=0;for(;;){const part=await reader.read();if(part.done)break;n+=part.value.length;if(n>16000000){await reader.cancel();throw Error('Word document too large.');}chunks.push(part.value);}
       const xml=new DOMParser().parseFromString(await new Blob(chunks).text(),'application/xml');
       return Array.from(xml.getElementsByTagNameNS('*','p'),el=>el.textContent).join('\n');
     }
@@ -564,7 +628,7 @@ async function docxText(file){
 }
 window.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();pill.dataset.drag='';}});
 window.addEventListener('dragleave',e=>{if(!e.relatedTarget)delete pill.dataset.drag;});
-window.addEventListener('drop',e=>{e.preventDefault();delete pill.dataset.drag;if(e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0]).catch(err=>statusText(err.message));});
+window.addEventListener('drop',e=>{e.preventDefault();delete pill.dataset.drag;if(e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0]).catch(err=>statusText(err.message||String(err)));});
 const originalCapture=attachments.onclick;attachments.onclick=async()=>{setFile(null);await originalCapture();};
 let streamState;
 function newReplyStream(id){
