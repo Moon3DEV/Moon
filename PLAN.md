@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Route “write that I…” Notepad requests locally so they write the sentence instead of falling through to an AI response. Windows run 320 passed. PR 55 is ready for review; test installer 0.45.320 is a draft. | Codex | `fix/notepad-write-that-sentence` | `ui/task-router.js` |
+| Browser task cancellation: ignore Escape already held when navigation starts, while preserving a fresh Esc press and Stop button. Windows helper and WebView checks pass; live retry still pending. | Codex | `fix/stale-escape-task-stop` (PR 56) | `src-tauri/src/safety.rs`, `desktop/DisplayControl.cs` |
 
 ## Build storage on GitHub
 
@@ -199,6 +199,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Per-app task goals and truthful action completion guard (PR 41)
 - Timer-first compound tasks use Moon's timer and direct Notepad/YouTube steps (PR 45)
 - Timer-first Notepad text is passed literally to the native text helper (PR 46)
+- “Write that I…” Notepad requests route locally (PR 55; Windows run 320 passed, release 0.45.322 published; live Notepad interaction not verified)
 - Notepad opens a blank page, skips exact text already present, and calculates `30x30` as 900 (PR 50; live Notepad interaction pending)
 - Notepad's Document editor is visible to the task inspector and exposed as a typeable field (PR 51; live task interaction pending)
 - Foreground recovery for Notepad (PR 52). Writing and page verification still need work.

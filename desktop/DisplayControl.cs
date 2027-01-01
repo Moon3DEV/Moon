@@ -25,6 +25,19 @@ internal static class DisplayControl {
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr w,out Rect rect);
     internal static bool Maximized(IntPtr w){return IsZoomed(w);}
     static int Pid(IntPtr w){int pid;GetWindowThreadProcessId(w,out pid);return pid;}
+    sealed class BrowseStopGuard {
+        bool escapeWasDown,stopChordWasDown;
+        static bool Down(int key){return GetAsyncKeyState(key)<0;}
+        static bool StopChordDown(){return Down(17)&&Down(18)&&Down(8);}
+        public BrowseStopGuard(){escapeWasDown=Down(27);stopChordWasDown=StopChordDown();}
+        public void Check(){
+            bool escapeDown=Down(27),stopChordDown=StopChordDown();
+            bool escapePressed=escapeDown&&!escapeWasDown,stopChordPressed=stopChordDown&&!stopChordWasDown;
+            escapeWasDown=escapeDown;stopChordWasDown=stopChordDown;
+            if(escapePressed)throw new Exception("Stopped by Escape.");
+            if(stopChordPressed)throw new Exception("Stopped by Ctrl+Alt+Backspace.");
+        }
+    }
     internal static string WindowProcessName(IntPtr w){using(var process=Process.GetProcessById(Pid(w)))return process.ProcessName;}
     internal static string WindowToken(IntPtr w){return "window:"+w.ToInt64()+":"+Pid(w);}
     internal static IntPtr Resolve(string name){
@@ -70,12 +83,13 @@ internal static class DisplayControl {
         Uri url;
         if(!Uri.TryCreate(address,UriKind.Absolute,out url)||!(url.Scheme=="https"||url.Scheme=="http")||url.UserInfo.Length!=0)
             throw new Exception("Use an HTTP or HTTPS website address.");
+        var stopGuard=new BrowseStopGuard();
         bool gx=browser.Equals("Opera GX",StringComparison.OrdinalIgnoreCase);
         string path=gx?Destination.OperaGxExecutable():Destination.NamedBrowser(browser);
         if(path==null&&browser.Equals("default browser",StringComparison.OrdinalIgnoreCase))path=Destination.DefaultBrowser();
         string process=gx?"opera":System.IO.Path.GetFileNameWithoutExtension(path);
         var chosen=String.IsNullOrEmpty(process)?IntPtr.Zero:Destination.ExistingBrowserWindow(process,gx);
-        CheckBrowseStop();
+        stopGuard.Check();
         var elapsed=Stopwatch.StartNew();
         bool urlDispatched=false;
         if(chosen!=IntPtr.Zero&&GetForegroundWindow()!=chosen&&InputControl.BrowserAt(chosen,url)){
@@ -85,18 +99,18 @@ internal static class DisplayControl {
             // A website handoff must not attach to the foreground game's input queue.
             if(IsIconic(chosen))ShowWindowAsync(chosen,9);
             for(int attempt=0;attempt<5&&GetForegroundWindow()!=chosen;attempt++){
-                CheckBrowseStop();
+                stopGuard.Check();
                 SetForegroundWindow(chosen);
                 Thread.Sleep(100);
             }
             if(GetForegroundWindow()==chosen){
-                CheckBrowseStop();
+                stopGuard.Check();
                 if(!InputControl.BrowserAt(chosen,url))InputControl.NavigateBrowserInNewTab(chosen,url);
             }else if(!String.IsNullOrEmpty(path)){
                 // Ask the already-installed browser to open the URL through its
                 // normal instance handoff. This preserves its regular profile and
                 // tabs, and avoids sending keys while another app owns focus.
-                CheckBrowseStop();
+                stopGuard.Check();
                 using(Process.Start(new ProcessStartInfo(path,"\""+url.AbsoluteUri+"\""){UseShellExecute=true})){}
                 urlDispatched=true;
             }else throw new Exception("Windows would not focus "+browser+", and its executable could not be resolved. No keyboard input was sent.");
@@ -107,7 +121,7 @@ internal static class DisplayControl {
             urlDispatched=true;
         }
         do{
-            CheckBrowseStop();
+            stopGuard.Check();
             if(urlDispatched){
                 var matching=Destination.BrowserWindowForAddress(process,gx,url);
                 if(matching!=IntPtr.Zero){Console.WriteLine(WindowToken(matching));return;}
@@ -123,6 +137,8 @@ internal static class DisplayControl {
         }while(elapsed.Elapsed<TimeSpan.FromSeconds(15));
         throw new Exception("I couldn’t verify "+url.Host+" in "+browser+" within 15 seconds.");
     }
+    // Keep the existing immediate cancellation check for other desktop helpers.
+    // Browser navigation uses BrowseStopGuard so a key held before launch is ignored.
     internal static void CheckBrowseStop(){
         if(GetAsyncKeyState(27)<0||(GetAsyncKeyState(17)<0&&GetAsyncKeyState(18)<0&&GetAsyncKeyState(8)<0))
             throw new Exception("Task stopped.");
