@@ -196,6 +196,9 @@ function decideRequest(text,raw,command){
       return {kind:'workflow',goal:corrected,playbook:'youtube',steps:[{...plannedStep('interact',lookup.window),goal:corrected}]};
     }
   }
+  // Resolve named editors before a recent conversation can supply the target.
+  const editorPlan=explicitEditorPlan(goal);
+  if(editorPlan)return editorPlan;
   const local=localTaskFields(text);
   // A local operation already has a permission and execution path. Only an
   // explicit player reference should follow a previously bound media window.
@@ -407,7 +410,33 @@ function timerMinutes(match){
   return Number(match[1])*(unit.startsWith('h')?60:unit.startsWith('s')?1/60:1);
 }
 
+function explicitEditorPlan(goal){
+  if(typeof plannedStep!=='function'||!goal||!/note\s*pad/i.test(goal))return null;
+  const source=(typeof requestLead==='function'?requestLead(goal):goal).trim()
+    .replace(/[.,]?\s+(?:don['’]t|do not) send(?: or submit)?(?: it| anything)?[.!]?$/i,'');
+  const suffix=/^(?:type|write|enter)\s+(?:exactly\s*:?\s+)?(.+?)\s+(?:in|into)\s+(?:the\s+)?note\s*pad(\+\+)?(?: document| window)?[.!?]?$/i.exec(source);
+  const prefix=/^(?:open|launch) (?:the )?note\s*pad(\+\+)?(?: and create a (?:new |blank )?document)?[.,;]?\s+(?:(?:and then|then|and) )?(?:type|write|enter) exactly\s*:?\s+(.+?)(?: and leave the document open[.!]?)?$/i.exec(source);
+  if(!suffix&&!prefix)return null;
+  const literal=(suffix?suffix[1]:prefix[2]).trim();
+  const line=notepadLine('open Notepad write '+literal);
+  if(line!==literal&&/^that\s/i.test(literal))return null;
+  if(!line||line.length>1500||/[\x00-\x1f\x7f]/.test(line))return null;
+  if(suffix?suffix[2]:prefix[1]){
+    const app='Notepad++';
+    return {kind:'workflow',goal,steps:[plannedStep('open',app),
+      {...plannedStep('interact',app),useOpenedWindow:true,
+       goal:'In Notepad++ create a new blank document, type exactly '+JSON.stringify(line)+' once and leave it open.'}]};
+  }
+  // Plain "type ... in Notepad" targets the existing document.
+  if(suffix&&!/^(?:type|write|enter)\s+exactly\s*:?\s+/i.test(source))
+    return {kind:'workflow',goal,steps:[{...plannedStep('interact','Notepad'),goal}]};
+  return {kind:'workflow',goal,steps:[plannedStep('open','Notepad'),
+    {op:'type-field',kind:'Manage windows',label:'Write and verify text in Notepad',target:'Notepad||'+line}]};
+}
+
 function notepadSequence(text,goal){
+  const editorPlan=explicitEditorPlan(text);
+  if(editorPlan)return {...editorPlan,goal};
   if(!/\b(?:open|launch|bring up) (?:the )?note\s*pad\b/i.test(text)||!/\b(?:write|type|enter)\b/i.test(text))return null;
   const boundary=/(?:\s*[,;]\s*(?:(?:and then|then|and|after that)\s+)?|\s+(?:and then|then|and|after that)\s+)(?=(?:please\s+)?(?:open|launch|bring up|visit|go to|make|do|add|take|create|set|start|put|calculate|compute)\s)/gi;
   const parts=taskClauses(text,boundary);
