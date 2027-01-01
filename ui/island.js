@@ -633,12 +633,19 @@ const originalCapture=attachments.onclick;attachments.onclick=async()=>{setFile(
 let streamState;
 function newReplyStream(id){
   const channel=new window.__TAURI__.core.Channel();
-  streamState={id,node:null};channel.onmessage=part=>{if(id!==sequence)return;
+  const state=streamState={id,node:null,text:'',frame:0,done:false};
+  channel.onmessage=part=>{if(id!==sequence||state!==streamState||state.done)return;
     if(!streamState.node){turn('assistant','');streamState.node=byId('transcript').lastChild;}
-    streamState.node.append(document.createTextNode(part));byId('transcript').scrollTop=byId('transcript').scrollHeight;
+    state.text+=part;
+    if(!state.frame)state.frame=requestAnimationFrame(()=>{
+      state.frame=0;
+      if(state!==streamState||state.done||id!==sequence)return;
+      renderSophieReply(state.node,state.text);
+      const transcript=byId('transcript');transcript.scrollTop=transcript.scrollHeight;
+    });
   };return channel;
 }
-function finishReplyStream(id,answer){if(streamState?.id!==id||!streamState.node)return false;streamState.node.textContent=answer;rememberMessage('assistant',answer);return true;}
+function finishReplyStream(id,answer){if(streamState?.id!==id||!streamState.node)return false;streamState.done=true;renderSophieReply(streamState.node,answer);rememberMessage('assistant',answer);return true;}
 const aliases={youtube:'https://www.youtube.com',github:'https://github.com',google:'https://www.google.com'};
 byId('chat-form').addEventListener('submit',async e=>{
   const raw=question.value.trim();

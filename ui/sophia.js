@@ -155,8 +155,46 @@ async function consent(kind,detail,prompt){
   return new Promise(ok=>confirmBox.addEventListener('close',()=>{window.setSophiaCoreState?.(agentRunning?'working':'thinking',agentRunning?'Sophia is working':'Working through your request');ok(confirmBox.returnValue==='yes');},{once:true}));
 }
 byId('deny').onclick=()=>confirmBox.close();byId('allow').onclick=()=>confirmBox.close('yes');
+// Format only display nodes. Keep the original reply in conversation history.
+function renderSophieReply(node,value){
+  const text=String(value??'');
+  if(!node.replaceChildren||!document.createDocumentFragment){node.textContent=text;return;}
+  const fragment=document.createDocumentFragment();
+  let fenced=false,blank=false;
+  for(const line of text.split(/\r?\n/)){
+    if(/^\s*```/.test(line)){fenced=!fenced;continue;}
+    if(!fenced&&!line.trim()){blank=true;continue;}
+    const row=document.createElement('span');
+    row.className='reply-line'+(blank?' reply-gap':'');blank=false;
+    const heading=!fenced&&/^#{1,6}\s+(.+)$/.exec(line);
+    const item=!fenced&&/^\s*([-*•]|\d{1,3}[.)])\s+(.+)$/.exec(line);
+    if(fenced){
+      row.classList.add('reply-code');row.textContent=line||'\n';
+    }else{
+      if(heading)row.classList.add('reply-heading');
+      if(item){
+        row.classList.add('reply-item');
+        const marker=document.createElement('span');
+        marker.className='reply-marker';marker.textContent=/^\d/.test(item[1])?item[1]:'•';
+        row.append(marker);
+      }
+      const body=(heading?heading[1]:item?item[2]:line).replace(/\\\*\\\*/g,'**');
+      const plain=s=>s.replace(/\*{2,}/g,'').replace(/\*$/,'');
+      let start=0;
+      for(const token of body.matchAll(/`([^`]+)`|\*\*(.+?)\*\*/g)){
+        row.append(plain(body.slice(start,token.index)));
+        const el=document.createElement(token[1]!==undefined?'code':'strong');
+        el.textContent=token[1]??token[2];row.append(el);
+        start=token.index+token[0].length;
+      }
+      row.append(plain(body.slice(start)));
+    }
+    fragment.append(row);
+  }
+  node.replaceChildren(fragment);
+}
 let coreReplyTimer=0;
-function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function'){rememberMessage(who,words);window.setSophiaCoreState?.('replying','Replying');clearTimeout(coreReplyTimer);coreReplyTimer=setTimeout(()=>{if(!window.sophiaBusy&&!agentRunning&&!listening)window.setSophiaCoreState?.('idle','Ready when you are');},1200);}byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});if(who==='assistant')renderMediaChoices();}
+function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function'){rememberMessage(who,words);window.setSophiaCoreState?.('replying','Replying');clearTimeout(coreReplyTimer);coreReplyTimer=setTimeout(()=>{if(!window.sophiaBusy&&!agentRunning&&!listening)window.setSophiaCoreState?.('idle','Ready when you are');},1200);}byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;if(who==='assistant')renderSophieReply(p,words);else p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});if(who==='assistant')renderMediaChoices();}
 function basic(t){
   if(/\btimer|countdown/i.test(t))return deadline?'Your timer has '+byId('count').textContent+' remaining.':'There’s no timer running. Pick a preset in Timer to start one.';
   if(/\btime\b/i.test(t))return 'It’s '+time.format(Date.now())+'.';
@@ -373,7 +411,7 @@ byId('chat-form').onsubmit=async e=>{
     source.history=[...(source.history||[]),{role:'user',content:q.slice(0,900)},{role:'assistant',content:answer.slice(0,1800)}].slice(-6);
     source.offer=summary;
     const notice=summary?'Some text could not be extracted from the file.\n\n':'Based on selected excerpts only.\n\n';
-    if(summary)source.summary=(source.scope?source.scope+'\n':'')+(source.partial?notice:'')+answer;
+    if(summary)source.summary=(source.scope?source.scope+'\n':'')+(source.partial?notice:'')+answer.replace(/\\\*\\\*|\*{2,}/g,'').replace(/^#{1,6}\s+/gm,'');
     const reply=(source.partial?notice:'')+answer+(summary?'\n\nWould you like me to save this summary as a PDF?':'');
     if(!finishReplyStream(my,reply))turn('assistant',reply);
     renderFileButton();statusText(source.scope||(source.partial?'Selected excerpts · ask a follow-up':'Ask another question about this document'));
