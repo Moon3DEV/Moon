@@ -157,7 +157,9 @@ function decideRequest(text,raw,command){
   const review=screenReview;
   screenReview=null;
   if(review&&Date.now()-review.at<90000&&dialogue.messages.at(-1)===review.message){
-    if(/^(?:check again|check (?:it|my screen) again|look again|is (?:it|the error) still there|is it fixed now)$/i.test(text)){
+    if(/^(?:what did you (?:see|find|notice)|what did (?:the|that) error say)[?.!]*$/i.test(text)&&review.finding)
+      return {kind:'memory',goal,remembered:{reply:'From my last screen check: '+review.finding}};
+    if(/^(?:what changed(?: on my screen)?|(?:what|how) about now|did that work|is it gone(?: now)?|check again|check (?:it|my screen) again|look again|is (?:it|the error) still there|is it fixed now)[?.!]*$/i.test(text)){
       if(review.action==='screen-pointer')return {kind:'local',goal:'Check what I am pointing at',local:{screen:true},previousFinding:review.finding};
       const target=review.action==='screen'?'my screen':'monitor '+review.action.slice(7);
       return {kind:'local',goal:'Check '+target+' again for the previously reported issue.',local:{screen:true},
@@ -176,6 +178,8 @@ function decideRequest(text,raw,command){
       return {kind:'local',goal:inspect,local:{screen:true}};
     }
   }
+  if(/^(?:what(?: is|['’]s) (?:this (?:button|icon) )?under my (?:cursor|mouse|pointer)|what am i hovering (?:over|on)|what am i pointing at|(?:look at|check|read) what(?: is|['’]s) under my (?:cursor|mouse|pointer))[?.!]*$/i.test(text))
+    return {kind:'local',goal:'Check what I am pointing at',local:{screen:true}};
   // A short title can correct a failed YouTube search, but only in the same window.
   const lookup=working.mediaLookup;
   working.mediaLookup=null;
