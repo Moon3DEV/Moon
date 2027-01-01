@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | Discord: finding the right person, smaller send confirmation. Offline tests pass, not tried in real Discord, no pull request yet. | Moon3DEV | `fix/discord-recipient-match-and-compact-confirmation` | `ui/agent.js`, `ui/dictation.js`, `ui/moon.css` |
 | Local multilingual speech candidate, transcript review and per-speaker benchmark; real-voice accuracy still pending. | Codex | `codex/speech-local-benchmark` | `ui/conversation.js`, `ui/index.html`, `voice/*`, `tests/*` |
 | Priority 5, step 6, first part: Sophie helps fix an error on the screen one step at a time. She gives advice only and never clicks. Not tried with a real AI. | Khodor-Jarkas | `feat/screen-guide` | `ui/screen-guide.js`, `ui/requests.js`, `ui/jobs.js`, `ui/index.html`, `tests/*` |
-| Fast Notepad writing, fresh tabs, exact readback and avoiding unrelated message prompts. Live helper checks and Windows run 314 passed. PR 54 is ready for review. Test build 0.45.314 is a draft and is not offered by the updater. | Codex | `fix/notepad-fast-write-implementation` | `desktop/Destination.cs`, `desktop/InputControl.cs`, `ui/task-router.js`, `ui/memory.js`, `src-tauri/src/safety.rs` |
+| Route “write that I…” Notepad requests locally so they write the sentence instead of falling through to an AI response. Windows run 320 passed. PR 55 is ready for review; test installer 0.45.320 is a draft. | Codex | `fix/notepad-write-that-sentence` | `ui/task-router.js` |
 
 ## Build storage on GitHub
 
@@ -202,6 +202,7 @@ Add new ones at the bottom: what you want, and an example of what you would say 
 - Notepad opens a blank page, skips exact text already present, and calculates `30x30` as 900 (PR 50; live Notepad interaction pending)
 - Notepad's Document editor is visible to the task inspector and exposed as a typeable field (PR 51; live task interaction pending)
 - Foreground recovery for Notepad (PR 52). Writing and page verification still need work.
+- Fast Notepad writing with blank tabs and exact readback (PR 54; Windows run 317)
 - Notepad helper C# condition-selection compile error fixed and validated by Windows workflow (PR 48)
 - Retry a transient title change during the same foreground window's screen read (PR 44)
 - Everyday wordings such as "skip this one" and "fire up Spotify" work without the AI (branch `fix/everyday-phrases`)
