@@ -12,6 +12,7 @@
 - Built the Windows C# helper in a temporary directory. Window resolution fixtures, offline suite and diff checks passed. The phrase benchmark still reported one mismatch.
 - A temporary harness used the chat submission handler and checked the planned steps. A separate job harness exercised the actual helper and cursor guide with tabbed Notepad. With Notepad closed, measured 1.70 s open and 0.31 s write. With Notepad open, measured 0.53 s for a fresh tab and 0.30 s to write accented text. Independent native readback confirmed exact text. Duplicate checks took about 0.12 s.
 - Tested refusal for existing different text, a stale window token, lost focus, missing verification and denied permission. The five-step job used simulated navigation and notes, with the real calculator returning 900.
+- Additional form checks covered both timer word orders, an explicit app or calculator after a write, quoted action words, an emoji and trailing arithmetic punctuation. A complete local Notepad plan mentioning Discord no longer starts message drafting. Verified that explicit message requests still take the draft route.
 
 ## Not tested, or broken
 - No live browser, installed end-to-end Sophie session or classic Notepad test. Timings cover just the local Notepad operations. Windows CI pending.

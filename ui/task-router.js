@@ -370,20 +370,30 @@ function notepadLine(part){
   return value;
 }
 function notepadCompanionStep(part){
+  if(/^(?:open|launch|bring up|visit|go to) (?:www\.)?youtube(?:\.com)?[.!?]?$/i.test(part))
+    return plannedStep('navigate','https://www.youtube.com/');
+  if(/^(?:open|launch|bring up) /i.test(part)){
+    const frame=typeof requestedFrame==='function'&&requestedFrame(part.replace(/[.!?]$/,''));
+    if(frame)return plannedStep('frame',frame);
+    const app=notepadCompanionApp.exec(part);
+    if(app)return plannedStep('open',app[1]);
+  }
   const note=/^(?:add|make|take|create) (?:me )?a note(?: for me)?(?: to| saying| that)?\s*[:,]?\s+(.+)$/i.exec(part);
   if(note&&!/\b(?:then|and|also) (?:set|open|send|play|close|remind|start)\b/i.test(note[1]))return plannedStep('note',note[1]);
   const math=/^(?:calculate|compute|(?:make|do) (?:the |a )?(?:calculation|calcule))\s+(.+)$/i.exec(part);
   if(math){
-    const expression=compactTimesExpression(math[1]);
+    const expression=compactTimesExpression(math[1].replace(/[.!?]$/,''));
     if(expression){
       if(typeof calculate==='function')calculate(expression);
       return plannedStep('calculate',expression);
     }
   }
-  const timer=timerClause.exec(part);
+  const command=part.replace(/[.!?]$/,'');
+  const timer=timerClause.exec(command)||/^(?:set|start|create|make|put|add) (?:a |the )?(\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?) timer$/i.exec(command);
   if(timer&&!timer[3])return plannedStep('timer',String(timerMinutes(timer)));
   return null;
 }
+const notepadCompanionApp=new RegExp('^(?:open|launch|bring up) (?:the )?('+knownApps+')[.!?]?$','i');
 const timerClause=/^(?:set|start|create|make|put|add) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:(?:\s*,\s*|\s+(?:and then|then|and)\s+)(.+))?$/i;
 function timerMinutes(match){
   const unit=match[2].toLowerCase();
@@ -406,8 +416,7 @@ function notepadSequence(text,goal){
         label:'Write and verify text in Notepad',target:'Notepad||'+line});
       wrote=true;
     }else{
-      const site=/^(?:open|launch|visit|go to) (?:www\.)?youtube(?:\.com)?[.!?]?$/i.test(part);
-      const step=site?plannedStep('navigate','https://www.youtube.com/'):notepadCompanionStep(part);
+      const step=notepadCompanionStep(part);
       if(!step)return null;
       steps.push(step);
     }
