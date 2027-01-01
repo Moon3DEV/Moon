@@ -589,10 +589,51 @@ internal static class Destination {
         foreach(var hive in new[]{Microsoft.Win32.Registry.CurrentUser,Microsoft.Win32.Registry.LocalMachine})try{using(var key=hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\opera.exe")){var raw=key==null?null:key.GetValue(null) as string;var path=String.IsNullOrWhiteSpace(raw)?null:Environment.ExpandEnvironmentVariables(raw.Trim().Trim('"'));if(!String.IsNullOrEmpty(path)&&File.Exists(path)&&path.IndexOf("Opera GX",StringComparison.OrdinalIgnoreCase)>=0)return path;}}catch{}
         return null;
     }
+    // A translated caption can be anything. Filter by window class first, so that
+    // opening Notepad does not query every process on the desktop on each poll.
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string title);
+    internal static bool IsNotepad(IntPtr window){
+        if(!IsWindowVisible(window)||IsCloaked(window)||GetWindow(window,4)!=IntPtr.Zero)return false;
+        var cls=new StringBuilder(64);GetClassName(window,cls,cls.Capacity);
+        if(cls.ToString()!="Notepad")return false;
+        try{return String.Equals(DisplayControl.WindowProcessName(window),"Notepad",StringComparison.OrdinalIgnoreCase);}
+        catch(ArgumentException){return false;}catch(InvalidOperationException){return false;}
+    }
+    static IntPtr NotepadWindow(HashSet<IntPtr> skip){
+        IntPtr window=IntPtr.Zero;
+        while((window=FindWindowEx(IntPtr.Zero,window,"Notepad",null))!=IntPtr.Zero)
+            if(!skip.Contains(window)&&IsNotepad(window))return window;
+        return IntPtr.Zero;
+    }
+    static void OpenNotepad(){
+        DisplayControl.CheckBrowseStop();
+        var existing=new HashSet<IntPtr>();
+        var window=NotepadWindow(existing);
+        // Current Notepad can restore old tabs, and Ctrl+N can mean Bold.
+        // On classic Notepad, launch another window instead of replacing a file.
+        if(window!=IntPtr.Zero&&!InputControl.HasNotepadTabs(window)){
+            do{existing.Add(window);window=NotepadWindow(existing);}while(window!=IntPtr.Zero);
+        }
+        bool running=window!=IntPtr.Zero;
+        if(!running){
+            using(Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"notepad.exe")){UseShellExecute=true})){}
+            var wait=Stopwatch.StartNew();
+            while((window=NotepadWindow(existing))==IntPtr.Zero){
+                DisplayControl.CheckBrowseStop();
+                if(wait.ElapsedMilliseconds>=4000)throw new Exception("I couldn't find the new Notepad window.");
+                System.Threading.Thread.Sleep(45);
+            }
+        }
+        if(!DisplayControl.Front(window)||!IsNotepad(window))throw new Exception("I couldn't bring Notepad forward.");
+        InputControl.EnsureNotepadNewPage(window,running);
+        WindowRect bounds;
+        if(GetWindowRect(window,out bounds))Guide.Outline(Rectangle.FromLTRB(bounds.Left,bounds.Top,bounds.Right,bounds.Bottom),"Notepad","UI");
+        Console.WriteLine(DisplayControl.WindowToken(window));
+    }
     public static void Open(string target,string preferred=null) {
+        if(String.Equals(target,"Notepad",StringComparison.OrdinalIgnoreCase)){OpenNotepad();return;}
         string path=null;Uri uri=null;var previous=GetForegroundWindow();
         bool browser=String.Equals(target,"default browser",StringComparison.OrdinalIgnoreCase);
-        bool notepad=String.Equals(target,"Notepad",StringComparison.OrdinalIgnoreCase);
         string arguments="";
         var place=System.Text.RegularExpressions.Regex.Match(target,@"^Roblox place ([0-9]{1,20})$");
         if(place.Success){
@@ -635,7 +676,6 @@ internal static class Destination {
             }
             if(path==null)path=NamedBrowser(target);
             if(target.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || target.Length>100)throw new Exception("Use an installed app name or a website address.");
-            if(String.Equals(target,"Notepad",StringComparison.OrdinalIgnoreCase))path=Path.Combine(Environment.SystemDirectory,"notepad.exe");
             if(String.Equals(target,"Calculator",StringComparison.OrdinalIgnoreCase))path=Path.Combine(Environment.SystemDirectory,"calc.exe");
             foreach(var folder in new[]{Environment.SpecialFolder.Programs,Environment.SpecialFolder.CommonPrograms}){
                 if(path!=null)break;
@@ -644,22 +684,11 @@ internal static class Destination {
             }
             if(path==null)throw new Exception("No Start menu app matches that name.");
         }
-        bool opened=false;
-        var launchWait=Stopwatch.StartNew();
         using(var process=Process.Start(new ProcessStartInfo(path,arguments){UseShellExecute=true})){
-            for(int i=0;i<(notepad?80:24)&&(!notepad||launchWait.ElapsedMilliseconds<8000);i++){
+            for(int i=0;i<24;i++){
                 System.Threading.Thread.Sleep(100);
                 var hwnd=GetForegroundWindow();uint pid;GetWindowThreadProcessId(hwnd,out pid);
-                if(notepad){
-                    var window=EnumerateProcessWindows("Notepad")
-                        .Where(w=>w.Visible&&!w.Cloaked&&!w.Owned&&!w.ToolWindow&&!w.Popup)
-                        .OrderBy(w=>w.Handle==hwnd?0:1).ThenBy(w=>w.ZOrder).FirstOrDefault();
-                    if(window==null)continue;
-                    hwnd=window.Handle;
-                    if(IsIconic(hwnd))ShowWindowAsync(hwnd,9);
-                    if(!DisplayControl.Front(hwnd))continue;
-                    GetWindowThreadProcessId(hwnd,out pid);
-                }else if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success))continue;
+                if(hwnd==IntPtr.Zero || (hwnd==previous && uri==null && !place.Success))continue;
                 string name,title;
                 try{using(var fg=Process.GetProcessById((int)pid)){name=fg.ProcessName;title=fg.MainWindowTitle;}}catch{continue;}
                 bool match=process!=null && process.Id==(int)pid;
@@ -669,12 +698,10 @@ internal static class Destination {
                 else if(uri!=null)match |= new[]{"msedge","chrome","firefox","brave","opera","vivaldi"}.Contains(name,StringComparer.OrdinalIgnoreCase);
                 else match |= name.Equals(target,StringComparison.OrdinalIgnoreCase)||title.IndexOf(target,StringComparison.OrdinalIgnoreCase)>=0;
                 if(!match)continue;
-                if(notepad)InputControl.EnsureNotepadNewPage(hwnd);
-                Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));opened=true;
+                Highlight(hwnd,32);Console.WriteLine(DisplayControl.WindowToken(hwnd));
                 break;
             }
         }
-        if(notepad&&!opened)throw new Exception("Windows received the request, but I couldn't verify a visible Notepad window within 8 seconds.");
     }
 }
 

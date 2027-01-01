@@ -18,33 +18,11 @@ internal static partial class InputControl {
     [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo {public uint size,flags;public IntPtr active,focus,capture,menuOwner,moveSize,caret;public System.Drawing.Rectangle caretRect;}
     [DllImport("user32",SetLastError=true)] static extern bool GetGUIThreadInfo(uint thread,ref GuiThreadInfo info);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window,IntPtr process);
-    [DllImport("user32",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window,uint message,UIntPtr wParam,IntPtr lParam);
     static void Send(Input[] events){if(SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(Input)))!=events.Length)throw new Exception("Windows declined input to this window.");}
     static IntPtr FocusedControl(IntPtr window){
         var thread=GetWindowThreadProcessId(window,IntPtr.Zero);var info=new GuiThreadInfo{size=(uint)Marshal.SizeOf(typeof(GuiThreadInfo))};
         if(thread==0||!GetGUIThreadInfo(thread,ref info)||info.focus==IntPtr.Zero||GetAncestor(info.focus,2)!=window)return IntPtr.Zero;
         return info.focus;
-    }
-    static bool SendUnicodeToFocusedControl(IntPtr window,string text){
-        const uint WM_UNICHAR=0x0109,UNICODE_NOCHAR=0xffff;
-        var focus=FocusedControl(window);
-        if(focus==IntPtr.Zero||GetForegroundWindow()!=window)return false;
-        // WM_UNICHAR accepts Unicode code points directly, avoiding a keyboard-layout
-        // round trip for Notepad text. Use SendInput if the focused control declines it.
-        if(SendMessage(focus,WM_UNICHAR,new UIntPtr(UNICODE_NOCHAR),IntPtr.Zero).ToInt64()!=1)return false;
-        for(int i=0;i<text.Length;){
-            if(GetForegroundWindow()!=window)throw new Exception("The target window changed while I typed.");
-            int codepoint;
-            if(Char.IsSurrogate(text[i])){
-                if(!Char.IsHighSurrogate(text[i])||i+1>=text.Length||!Char.IsLowSurrogate(text[i+1]))return false;
-                codepoint=Char.ConvertToUtf32(text[i],text[i+1]);
-            }else codepoint=text[i];
-            // A processed WM_UNICHAR commonly returns zero; the support probe above is
-            // the only result that indicates whether this path can be used.
-            SendMessage(focus,WM_UNICHAR,new UIntPtr((uint)codepoint),IntPtr.Zero);
-            i+=codepoint>0xffff?2:1;
-        }
-        return true;
     }
     public static bool Click(IntPtr window,AutomationElement el){
         try{return ClickAtPoint(window,el);}
@@ -97,12 +75,14 @@ internal static partial class InputControl {
         var pt=new Point{x=area.Left+(area.Width-1)*x/1000,y=area.Top+(area.Height-1)*y/1000};
         ClickScreenPoint(hwnd,pt.x,pt.y);
     }
-    internal static void ClickScreenPoint(IntPtr hwnd,int x,int y){
+    internal static void ClickScreenPoint(IntPtr hwnd,int x,int y,IntPtr expected=default(IntPtr)){
         if(!View(hwnd).Contains(x,y))throw new Exception("Point outside the window.");
         var pt=new Point{x=x,y=y};
         if(GetForegroundWindow()!=hwnd||GetAncestor(WindowFromPoint(pt),2)!=hwnd)throw new Exception("Another window covers this target.");
         Guide.Glide(pt.x,pt.y);SetCursorPos(pt.x,pt.y);
-        if(GetForegroundWindow()!=hwnd||GetAncestor(WindowFromPoint(pt),2)!=hwnd||System.Windows.Forms.Cursor.Position!=new System.Drawing.Point(pt.x,pt.y))throw new Exception("Target changed before the click.");
+        var hit=WindowFromPoint(pt);
+        if(GetForegroundWindow()!=hwnd||GetAncestor(hit,2)!=hwnd||(expected!=IntPtr.Zero&&hit!=expected)||System.Windows.Forms.Cursor.Position!=new System.Drawing.Point(pt.x,pt.y))throw new Exception("Target changed before the click.");
+        DisplayControl.CheckBrowseStop();
         Guide.Mark(pt.x,pt.y,"click","mouse","Click");
         Send(new[]{new Input{data=new Payload{mouse=new Mouse{flags=2}}},new Input{data=new Payload{mouse=new Mouse{flags=4}}}});
     }
@@ -120,74 +100,122 @@ internal static partial class InputControl {
                 action=e.Current.ControlType==ControlType.Edit||e.Current.ControlType==ControlType.Document?"type":e.Current.ControlType==ControlType.Text?"observe":"click"}).ToArray();
         Console.WriteLine(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(rows));
     }
-    static AutomationElement[] NotepadSurfaces(IntPtr window){
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string title);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32")] static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+    static extern IntPtr ReadEditor(IntPtr hwnd,uint msg,IntPtr count,System.Text.StringBuilder buffer,uint flags,uint ms,out IntPtr result);
+    [DllImport("user32",EntryPoint="SendMessageTimeoutW",CharSet=CharSet.Unicode)]
+    static extern IntPtr WriteEditor(IntPtr hwnd,uint msg,IntPtr undo,string text,uint flags,uint ms,out IntPtr result);
+
+    internal static bool HasNotepadTabs(IntPtr window){
+        return FindWindowEx(window,IntPtr.Zero,"NotepadTextBox",null)!=IntPtr.Zero;
+    }
+    static IntPtr NotepadEditor(IntPtr window){
+        // Only a Notepad document. Never pick an Edit belonging to Find or a dialog.
+        var box=IntPtr.Zero;
+        while((box=FindWindowEx(window,box,"NotepadTextBox",null))!=IntPtr.Zero){
+            if(!IsWindowVisible(box))continue;
+            var editor=FindWindowEx(box,IntPtr.Zero,"RichEditD2DPT",null);
+            if(IsWindowVisible(editor)&&IsWindowEnabled(editor))return editor;
+        }
+        if(HasNotepadTabs(window))return IntPtr.Zero;
+        var classic=FindWindowEx(window,IntPtr.Zero,"Edit",null);
+        return IsWindowVisible(classic)&&IsWindowEnabled(classic)?classic:IntPtr.Zero;
+    }
+    static IntPtr WaitForEditor(IntPtr window,IntPtr previous){
+        var wait=System.Diagnostics.Stopwatch.StartNew();
+        do{
+            DisplayControl.CheckBrowseStop();
+            if(GetForegroundWindow()!=window)throw new Exception("Notepad lost focus before the page was ready.");
+            var editor=NotepadEditor(window);
+            if(editor!=IntPtr.Zero&&editor!=previous)return editor;
+            Thread.Sleep(35);
+        }while(wait.ElapsedMilliseconds<1800);
+        throw new Exception("I couldn't confirm the new Notepad editor.");
+    }
+    // Check the length first, so that a prefix (including a truncated surrogate)
+    // can never pass as an empty page or an exact match.
+    static bool NotepadMatches(IntPtr editor,string expected){
+        const uint WM_GETTEXT=13,WM_GETTEXTLENGTH=14,SMTO_ABORTIFHUNG=2;
+        IntPtr count;
+        if(ReadEditor(editor,WM_GETTEXTLENGTH,IntPtr.Zero,null,SMTO_ABORTIFHUNG,300,out count)==IntPtr.Zero)
+            throw new Exception("Notepad didn't confirm its text length.");
+        if(count.ToInt64()!=expected.Length)return false;
+        if(expected.Length==0)return true;
+        var buffer=new System.Text.StringBuilder(expected.Length+2);
+        if(ReadEditor(editor,WM_GETTEXT,(IntPtr)buffer.Capacity,buffer,SMTO_ABORTIFHUNG,300,out count)==IntPtr.Zero)
+            throw new Exception("Notepad didn't confirm its text.");
+        return count.ToInt64()==expected.Length&&buffer.ToString()==expected;
+    }
+    public static void EnsureNotepadNewPage(IntPtr window,bool alreadyOpen){
+        var editor=WaitForEditor(window,IntPtr.Zero);
+        if(!alreadyOpen&&NotepadMatches(editor,""))return;
         var root=AutomationElement.FromHandle(window);
-        var types=new OrCondition(new[]{
-            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
-            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)
-        });
-        return root.FindAll(TreeScope.Descendants,types).Cast<AutomationElement>()
-            .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword).ToArray();
+        var add=root.FindFirst(TreeScope.Descendants,new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
+            new PropertyCondition(AutomationElement.AutomationIdProperty,"AddButton")));
+        DisplayControl.CheckBrowseStop();
+        if(add==null||!add.Current.IsEnabled||add.Current.IsOffscreen)
+            throw new Exception("I couldn't find New Tab in Notepad. I left the current page alone.");
+        // WinUI reports no clickable point for AddButton even when its visible
+        // rectangle is valid. ClickScreenPoint checks ownership on both sides of the move.
+        var rect=add.Current.BoundingRectangle;
+        if(rect.IsEmpty||rect.Width<2||rect.Height<2)throw new Exception("New Tab isn't visible.");
+        ClickScreenPoint(window,(int)(rect.X+rect.Width/2),(int)(rect.Y+rect.Height/2));
+        var next=WaitForEditor(window,editor);
+        if(!NotepadMatches(next,""))throw new Exception("The new Notepad page isn't empty.");
     }
-    static bool ContainsText(AutomationElement field,string text){
-        object pattern;
-        try{
-            if(field.TryGetCurrentPattern(TextPattern.Pattern,out pattern))
-                return ((TextPattern)pattern).DocumentRange.FindText(text,false,false)!=null;
-            if(field.TryGetCurrentPattern(ValuePattern.Pattern,out pattern))
-                return (((ValuePattern)pattern).Current.Value??"").IndexOf(text,StringComparison.Ordinal)>=0;
-        }catch(InvalidOperationException){}catch(ElementNotAvailableException){}catch(System.Runtime.InteropServices.COMException){}
-        return false;
-    }
-    public static void EnsureNotepadNewPage(IntPtr window){
-        if(GetForegroundWindow()!=window&&!DisplayControl.Front(window))throw new Exception("Could not bring Notepad forward to open a new page.");
-        if(GetForegroundWindow()!=window)throw new Exception("Notepad changed before I opened a new page.");
-        // A fresh tab is safe even if this launch already created an empty one.
-        Send(new[]{
-            new Input{type=1,data=new Payload{key=new Keyboard{vk=0x11}}},
-            new Input{type=1,data=new Payload{key=new Keyboard{vk=0x4e}}},
-            new Input{type=1,data=new Payload{key=new Keyboard{vk=0x4e,flags=2}}},
-            new Input{type=1,data=new Payload{key=new Keyboard{vk=0x11,flags=2}}}
-        });
-        Thread.Sleep(120);
-        if(GetForegroundWindow()!=window)throw new Exception("Notepad changed while I opened a new page.");
+    static void TypeNotepad(string label,string text){
+        bool boundWindow=label.StartsWith("window:",StringComparison.Ordinal);
+        var window=GetForegroundWindow();
+        if(boundWindow&&(window==IntPtr.Zero||DisplayControl.WindowToken(window)!=label))
+            throw new Exception("The requested Notepad window changed. I didn't type.");
+        if(!Destination.IsNotepad(window)||GetForegroundWindow()!=window)
+            throw new Exception("The requested Notepad window is no longer in front.");
+        var editor=WaitForEditor(window,IntPtr.Zero);
+        if(!boundWindow&&label.Length!=0&&label!="Notepad document"&&
+            !String.Equals(AutomationElement.FromHandle(editor).Current.Name,label,StringComparison.OrdinalIgnoreCase))
+            throw new Exception("The requested field isn't the Notepad editor.");
+        if(NotepadMatches(editor,text))return;
+        if(!NotepadMatches(editor,""))throw new Exception("This Notepad page already has text. I left it alone.");
+        var bounds=View(editor);
+        int x=bounds.Left+bounds.Width/2,y=bounds.Top+bounds.Height/2;
+        if(WindowFromPoint(new Point{x=x,y=y})!=editor)throw new Exception("Another window covers the Notepad editor.");
+        DisplayControl.CheckBrowseStop();
+        Guide.Outline(bounds,"Notepad","mouse");
+        ClickScreenPoint(window,x,y,editor);
+        for(int i=0;i<8&&FocusedControl(window)!=editor;i++)Thread.Sleep(20);
+        DisplayControl.CheckBrowseStop();
+        if(GetForegroundWindow()!=window||NotepadEditor(window)!=editor||FocusedControl(window)!=editor||!NotepadMatches(editor,""))
+            throw new Exception("The Notepad page changed before I could write.");
+        // One undoable Unicode edit, addressed to the verified control. A timeout
+        // is ambiguous, so never fall back to typing a second copy.
+        const uint EM_REPLACESEL=0x00c2,SMTO_ABORTIFHUNG=2;
+        IntPtr result;
+        Guide.Mark(x,y,"type","keyboard","Notepad");
+        DisplayControl.CheckBrowseStop();
+        WriteEditor(editor,EM_REPLACESEL,(IntPtr)1,text,SMTO_ABORTIFHUNG,500,out result);
+        if(GetForegroundWindow()!=window||NotepadEditor(window)!=editor||!NotepadMatches(editor,text))
+            throw new Exception("I couldn't verify the exact text in Notepad. I didn't repeat it.");
     }
     public static void Type(string windowName,string label,string text){
         if(text.Length==0||text.Length>1500||text.Any(char.IsControl))throw new Exception("Use a single line of text under 1,501 characters.");
+        if(String.Equals(windowName,"Notepad",StringComparison.OrdinalIgnoreCase)){TypeNotepad(label,text);return;}
         var window=Destination.FindWindowForCommand(windowName);
         var root=AutomationElement.FromHandle(window);
-        bool notepad=String.Equals(windowName,"Notepad",StringComparison.OrdinalIgnoreCase);
-        Condition requestedType;
-        if(notepad)requestedType=new OrCondition(new[]{
-            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
-            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)
-        });
-        else requestedType=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
-        var candidates=root.FindAll(TreeScope.Descendants,requestedType).Cast<AutomationElement>()
+        var requestedType=new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit);
+        var fields=root.FindAll(TreeScope.Descendants,requestedType).Cast<AutomationElement>()
             .Where(e=>!e.Current.IsOffscreen&&e.Current.IsEnabled&&!e.Current.IsPassword&&
-            (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase)||
-            notepad&&e.Current.ControlType==ControlType.Document&&String.IsNullOrEmpty(e.Current.Name)&&String.Equals(label,"Notepad document",StringComparison.OrdinalIgnoreCase))).ToArray();
-        AutomationElement[] fields;
-        if(notepad){
-            // Windows Notepad can expose its writing surface as a Document,
-            // while other versions expose it as an Edit. Prefer the actual
-            // document surface so tabs or auxiliary edits cannot win.
-            var documents=candidates.Where(e=>e.Current.ControlType==ControlType.Document).ToArray();
-            fields=documents.Length>0?documents:candidates.Where(e=>e.Current.ControlType==ControlType.Edit).ToArray();
-        }else fields=candidates.Where(e=>e.Current.ControlType==ControlType.Edit).ToArray();
-        if(fields.Length!=1){
-            var surface=notepad?"Notepad document editor":"visible text field";
-            throw new Exception(fields.Length==0?"Could not find a "+surface+" in the window.":"More than one "+surface+" matched in the window.");
-        }
+            (label.Length==0||String.Equals(label,e.Current.Name,StringComparison.OrdinalIgnoreCase))).ToArray();
+        if(fields.Length!=1)throw new Exception(fields.Length==0?"Could not find a visible text field in the window.":"More than one visible text field matched in the window.");
         var field=fields[0];
-        if(notepad&&ContainsText(field,text))return;
         Destination.Highlight(window,12);
         var bounds=field.Current.BoundingRectangle;if(bounds.IsEmpty)throw new Exception("The text field has no visible click target.");
         if(GetForegroundWindow()!=window&&!DisplayControl.Front(window))throw new Exception("Could not focus the requested window.");
         ClickScreenPoint(window,(int)(bounds.X+bounds.Width/2),(int)(bounds.Y+bounds.Height/2));
         Thread.Sleep(80);
         if(GetForegroundWindow()!=window||!field.Current.HasKeyboardFocus)throw new Exception("Windows did not give that field keyboard focus. Click it and retry.");
-        if(notepad&&SendUnicodeToFocusedControl(window,text))return;
         var keys=text.SelectMany(c=>new[]{new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=4}}},new Input{type=1,data=new Payload{key=new Keyboard{scan=c,flags=6}}}}).ToArray();
         Send(keys);
     }

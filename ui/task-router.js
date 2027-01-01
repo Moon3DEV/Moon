@@ -229,21 +229,26 @@ function decideRequest(text,raw,command){
   return routeTaskRequest(resolved,goal,local);
 }
 
-// Plan a complete sequence before a single-app adapter can consume its tail.
-// Only split outside quoted titles. Preserve the user's spelling inside each step.
-function appSequence(text,goal){
-  if(!/^(?:open|launch|bring up|focus|switch to|visit|go to)\s/i.test(text))return null;
+function taskClauses(text,boundary){
   const masked=text.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)/g,s=>'_'.repeat(s.length));
   if(/["“”‘]|(?:^|\s)'/.test(masked))return null;
-  const boundary=/(?:\s*[,;]\s*(?:(?:and then|then|and|after that)\s+)?|\s+(?:and then|then|and|after that)\s+)(?=(?:please\s+)?(?:open|launch|bring up|visit|go to|switch to|focus|restore|minimi[sz]e|maximi[sz]e|close|play|search for|click|press)\s)/gi;
   const parts=[];
   let start=0;
   for(const match of masked.matchAll(boundary)){
     parts.push(text.slice(start,match.index).trim());
     start=match.index+match[0].length;
   }
-  if(!parts.length)return null;
   parts.push(text.slice(start).trim());
+  return parts;
+}
+
+// Plan a complete sequence before a single-app adapter can consume its tail.
+// Only split outside quoted titles. Preserve the user's spelling inside each step.
+function appSequence(text,goal){
+  if(!/^(?:open|launch|bring up|focus|switch to|visit|go to)\s/i.test(text))return null;
+  const boundary=/(?:\s*[,;]\s*(?:(?:and then|then|and|after that)\s+)?|\s+(?:and then|then|and|after that)\s+)(?=(?:please\s+)?(?:open|launch|bring up|visit|go to|switch to|focus|restore|minimi[sz]e|maximi[sz]e|close|play|search for|click|press)\s)/gi;
+  const parts=taskClauses(text,boundary);
+  if(!parts||parts.length<2)return null;
   const clarify=reply=>({kind:'desktop',goal,route:{reply}});
   if(parts.length>16)return clarify('Please split this into tasks of up to 16 steps.');
   const steps=[];
@@ -352,27 +357,74 @@ function loopAnswersSite(text){
   return asksAboutSite(text)&&typeof chatLoopOn==='function'&&chatLoopOn()&&!conversationPdf&&!window.sophiaScreenShare?.active()&&!!selectedAI().request.model;
 }
 
+// A literal belongs to the user. Never take text from a generated plan or
+// break a quoted line at an action word. Leave drafting and editing to the AI.
+function notepadLine(part){
+  const match=/^(?:open|launch|bring up) (?:the )?note\s*pad(?:\s*[,;]\s*|\s+)(?:(?:and then|then|and)\s+)?(?:please\s+)?(?:write|type|enter)\s+(.+)$/i.exec(part);
+  if(!match)return null;
+  const value=match[1].trim();
+  const quoted=/^(?:"([^"]+)"|“([^”]+)”|'(.+)'|‘(.+)’)[.!?]?$/.exec(value);
+  if(quoted)return quoted.slice(1).find(Boolean);
+  if(/^["'“‘]|^(?:me |us |an? |the |some |something |it\b|this\b|that\b|what |about |into |in (?:the|my) )/i.test(value)||
+     /\b(?:if|unless|before|after|instead)\b|(?:[,;]|\b(?:and|then|also))\s*(?:then\s+)?(?:\b(?:open|launch|go|visit|play|save|send|post|submit|close|press|click|delete|move|copy|paste|write|type|add|make|set|start|calculate|run|search|email)\b)/i.test(value))return null;
+  return value;
+}
+function notepadCompanionStep(part){
+  const note=/^(?:add|make|take|create) (?:me )?a note(?: for me)?(?: to| saying| that)?\s*[:,]?\s+(.+)$/i.exec(part);
+  if(note&&!/\b(?:then|and|also) (?:set|open|send|play|close|remind|start)\b/i.test(note[1]))return plannedStep('note',note[1]);
+  const math=/^(?:calculate|compute|(?:make|do) (?:the |a )?(?:calculation|calcule))\s+(.+)$/i.exec(part);
+  if(math){
+    const expression=compactTimesExpression(math[1]);
+    if(expression){
+      if(typeof calculate==='function')calculate(expression);
+      return plannedStep('calculate',expression);
+    }
+  }
+  const timer=timerClause.exec(part);
+  if(timer&&!timer[3])return plannedStep('timer',String(timerMinutes(timer)));
+  return null;
+}
+const timerClause=/^(?:set|start|create|make|put|add) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:(?:\s*,\s*|\s+(?:and then|then|and)\s+)(.+))?$/i;
+function timerMinutes(match){
+  const unit=match[2].toLowerCase();
+  return Number(match[1])*(unit.startsWith('h')?60:unit.startsWith('s')?1/60:1);
+}
+
+function notepadSequence(text,goal){
+  if(!/\b(?:open|launch|bring up) (?:the )?note\s*pad\b/i.test(text)||!/\b(?:write|type|enter)\b/i.test(text))return null;
+  const boundary=/(?:\s*[,;]\s*(?:(?:and then|then|and|after that)\s+)?|\s+(?:and then|then|and|after that)\s+)(?=(?:please\s+)?(?:open|launch|bring up|visit|go to|make|do|add|take|create|set|start|put|calculate|compute)\s)/gi;
+  const parts=taskClauses(text,boundary);
+  if(!parts)return null;
+  const steps=[];
+  let wrote=false;
+  for(const raw of parts){
+    const part=raw.replace(/^please\s+/i,'');
+    const line=notepadLine(part);
+    if(line!=null){
+      if(!line.trim()||line.length>1500||/[\x00-\x1f\x7f]/.test(line))return null;
+      steps.push(plannedStep('open','Notepad'),{op:'type-field',kind:'Manage windows',
+        label:'Write and verify text in Notepad',target:'Notepad||'+line});
+      wrote=true;
+    }else{
+      const site=/^(?:open|launch|visit|go to) (?:www\.)?youtube(?:\.com)?[.!?]?$/i.test(part);
+      const step=site?plannedStep('navigate','https://www.youtube.com/'):notepadCompanionStep(part);
+      if(!step)return null;
+      steps.push(step);
+    }
+    if(steps.length>16)throw Error('Split this into jobs of up to 16 steps.');
+  }
+  return wrote?{kind:'workflow',goal,steps}:null;
+}
+
 // Run a leading timer through Moon before routing the rest of a compound task.
 // Otherwise a timer-first request falls through to the active-window agent,
 // which can mistake the duration for something to search for in the browser.
 function timerFirstCompound(text,raw){
-  const match=/^(?:set|start|create|make|put|add) (?:a |the )?timer (?:for|of|to) (\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s*(?:,\s*|\s+(?:and then|then|and)\s+)(.+)$/i.exec(text);
-  if(!match)return null;
-  const amount=Number(match[1]);
-  const unit=match[2].toLowerCase();
-  const minutes=amount*(unit.startsWith('h')?60:unit.startsWith('s')?1/60:1);
+  const match=timerClause.exec(text);
+  if(!match?.[3])return null;
+  const minutes=timerMinutes(match);
   if(!(minutes>0&&minutes<=1440))return {kind:'invalid',goal:raw,error:new Error('Set a timer for up to 24 hours.')};
   const remainder=match[3].trim();
-  if(!remainder)return null;
-  const notepadYoutube=/^(?:open|launch|bring up) (?:the )?notepad(?:,\s*|\s+(?:and then|then|and)\s+)(?:write|type|enter)\s+(?:"([^"]+)"|“([^”]+)”|'([^']+)'|‘([^’]+)’|(.+?))(?:,?\s*(?:and then|then|and)\s+|,\s*)(?:open|visit|go to)\s+(youtube(?:\.com)?)[.!?]?$/i.exec(remainder);
-  if(notepadYoutube){
-    const literal=notepadYoutube.slice(1,6).find(Boolean)?.trim();
-    if(literal&&literal.length<=480){
-      const open=plannedStep('open','Notepad');
-      const write={op:'type-field',kind:'Manage windows',label:'Write the requested text in Notepad',target:'Notepad||'+literal};
-      return {kind:'workflow',goal:raw,steps:[plannedStep('timer',String(minutes)),open,write,plannedStep('navigate','https://www.youtube.com/')]};
-    }
-  }
   const next=routeTaskRequest(remainder,remainder,localTaskFields(remainder));
   let restSteps=[];
   if(next.kind==='workflow')restSteps=next.steps;
@@ -396,6 +448,14 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
     /^(?:what(?:['’]s| is) (?:the |my )?(?:current |local )?time|what time is it|check (?:my |the )?(?:pc )?clock|tell me (?:the |my )?time)/i.test(text);
   if(local)return {kind:'local',goal:raw,local:fields};
   if(asksTheAI(text))return {kind:'general',goal:raw};
+  if(typeof plannedStep==='function'){
+    // requestBody and speech normalization may strip punctuation or alter spelling.
+    const literalSource=typeof requestLead==='function'?requestLead(raw):text;
+    try{
+      const writing=notepadSequence(literalSource,raw);
+      if(writing)return writing;
+    }catch(error){return {kind:'invalid',goal:raw,error};}
+  }
   const timed=timerFirstCompound(text,raw);
   if(timed)return timed;
   // "Remind me in an hour to close the window" is a reminder, not something to do now.
@@ -445,6 +505,23 @@ function routeTaskRequest(text, raw=text, fields=localTaskFields(text)){
   return {kind:'general',goal:raw};
 }
 
+// Keep the window that the open step actually verified, including when a
+// pause saves the pending write. An unrelated Notepad must never receive it.
+function bindNotepadLaunch(steps,invoke){
+  return async(command,args)=>{
+    const plan=working.plan;
+    const result=await invoke(command,args);
+    if(command==='launch'&&args.operation===null&&args.target==='Notepad'&&plan&&plan===working.plan){
+      const index=plan.next+1,write=steps[index];
+      if(write?.op==='type-field'&&write.target.startsWith('Notepad||')&&/^window:\d+:\d+$/.test(result)){
+        write.target='Notepad|'+result+'|'+write.target.slice('Notepad||'.length);
+        plan.steps[index].target=write.target;
+      }
+    }
+    return result;
+  };
+}
+
 async function dispatchTaskRoute(route){
   if(!route)return false;
   const continuing=route.resume===true&&!!working.task&&working.task.phase!=='complete'&&working.task.goal;
@@ -482,7 +559,11 @@ async function dispatchTaskRoute(route){
     if(r.step){await runJob([r.step]);return true;}
   }
   if(route.kind==='intent'){cancelWorkflow();await runJob(route.steps);return true;}
-  if(route.kind==='workflow'){await runJob(route.steps);return true;}
+  if(route.kind==='workflow'){
+    const writes=route.steps.some(step=>step.op==='type-field'&&step.target.startsWith('Notepad||'));
+    await runJob(route.steps,0,writes?bindNotepadLaunch(route.steps,native):undefined);
+    return true;
+  }
   if(route.kind==='general-agent'){
     if(route.playbook)working.playbook=route.playbook;
     if(route.fallbackReason)saveStep('Router fallback','Request parser could not express the complete task · general agent selected · '+route.fallbackReason,'',null,{method:'router',fallback:'general-agent'});
