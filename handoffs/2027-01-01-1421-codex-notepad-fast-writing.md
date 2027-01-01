@@ -13,9 +13,10 @@
 - A temporary harness used the chat submission handler and checked the planned steps. A separate job harness exercised the actual helper and cursor guide with tabbed Notepad. With Notepad closed, measured 1.70 s open and 0.31 s write. With Notepad open, measured 0.53 s for a fresh tab and 0.30 s to write accented text. Independent native readback confirmed exact text. Duplicate checks took about 0.12 s.
 - Tested refusal for existing different text, a stale window token, lost focus, missing verification and denied permission. The five-step job used simulated navigation and notes, with the real calculator returning 900.
 - Additional form checks covered both timer word orders, an explicit app or calculator after a write, quoted action words, an emoji and trailing arithmetic punctuation. A complete local Notepad plan mentioning Discord no longer starts message drafting. Verified that explicit message requests still take the draft route.
+- [Windows run 314](https://github.com/Moon3DEV/Moon/actions/runs/53145245994) passed for 88ece53, including offline, Rust, helper compilation, WebView, packaging, installation and startup. GitHub checked the uploaded installer digest. The test build is a draft, version 0.45.314.
 
 ## Not tested, or broken
-- No live browser, installed end-to-end Sophie session or classic Notepad test. Timings cover just the local Notepad operations. Windows CI pending.
+- No live browser, installed end-to-end Sophie conversation or classic Notepad test. Timings cover just the local Notepad operations.
 
 ## Still in progress (files to leave alone)
 - See PLAN.md for this branch and the existing Discord, speech and screen guide reservations. No shared tests or job runner files edited.
@@ -24,4 +25,4 @@
 - Keep model-generated actions on their existing route. Keep permission checks, Stop/Esc, real mouse feedback and logging. Never overwrite another draft or retry an uncertain edit.
 
 ## Next step
-- Validate the branch in GitHub Actions. Review the implementation separately from PR 53 before merging.
+- Review the implementation separately from PR 53. Try the draft on an existing document, confirm a new tab receives exactly one line of accented text, and verify that the next step runs.
