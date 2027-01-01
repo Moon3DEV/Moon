@@ -362,7 +362,10 @@ function loopAnswersSite(text){
 function notepadLine(part){
   const match=/^(?:open|launch|bring up) (?:the )?note\s*pad(?:\s*[,;]\s*|\s+)(?:(?:and then|then|and)\s+)?(?:please\s+)?(?:write|type|enter)\s+(.+)$/i.exec(part);
   if(!match)return null;
-  const value=match[1].trim();
+  let value=match[1].trim();
+  // In “write that I need…” that introduces the requested sentence rather
+  // than belonging to the text itself. Remove only this unambiguous prefix.
+  if(/^that\s+(?=(?:i|we|you|he|she|they)\b)/i.test(value))value=value.replace(/^that\s+/i,'');
   const quoted=/^(?:"([^"]+)"|“([^”]+)”|'(.+)'|‘(.+)’)[.!?]?$/.exec(value);
   if(quoted)return quoted.slice(1).find(Boolean);
   if(/^["'“‘]|^(?:me |us |an? |the |some |something |it\b|this\b|that\b|what |about |into |in (?:the|my) )/i.test(value)||
