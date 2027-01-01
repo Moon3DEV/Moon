@@ -132,7 +132,7 @@ internal static partial class InputControl {
         try{
             // Restrict YouTube address lookup to browser chrome, skipping the page and tab trees.
             bool youtube=requested.Host=="www.youtube.com"||requested.Host=="youtube.com";
-            var address=youtube?ItemBrowserAddress(false,true):"";
+            var address=youtube?ItemBrowserAddress(false,true,standaloneBrowse:lease==null):"";
             if(String.IsNullOrEmpty(address))address=BrowserAddress(true);
             Uri current;
             if(Uri.TryCreate(address,UriKind.Absolute,out current)){

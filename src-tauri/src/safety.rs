@@ -3,7 +3,6 @@ use serde_json::{json,Value};
 use tauri::{AppHandle,Manager};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 const TYPES: [&str;15] = ["ChatGPT","Local AI","Open apps","Media","Delete files","Send messages","Payments","Shell","Claude API","Groq API","Screen snapshot","Microphone","Manage windows","Coding assistant","Read-only skills"];
-fn newly_pressed(down:bool,previously_down:&mut bool)->bool{let pressed=down&&!*previously_down;*previously_down=down;pressed}
 struct State { level:String, enabled:Vec<String>, history:Vec<Value>, job:Option<Child>, generation:u64 }
 static STATE: Mutex<Option<State>>=Mutex::new(None);
 struct Watch { child:Option<Child>, epoch:u64, latest:Value }
@@ -556,9 +555,6 @@ pub async fn launch(app:AppHandle,target:String,confirmed:bool,operation:Option<
             let child=cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e|e.to_string())?;
             (child,s.generation)
         };
-        // A key already held before navigation starts is stale input, not a new
-        // stop request. A fresh Escape press during navigation still cancels it.
-        let mut escape_was_down=if is_browse||open_notepad||write_notepad{unsafe{GetAsyncKeyState(27)<0}}else{false};
         if allow_foreground{unsafe{windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id());}}
         let single_line=is_browse||open_notepad;
         let output=desktop_output(child.stdout.take().ok_or("Desktop output unavailable")?,single_line);
@@ -567,12 +563,7 @@ pub async fn launch(app:AppHandle,target:String,confirmed:bool,operation:Option<
         let timeout=Duration::from_secs(if is_browse{22}else if open_notepad{8}else if write_notepad{4}else{30});
         let status=loop{
             if let Some(status)=child.try_wait().map_err(|e|e.to_string())?{break status;}
-            let escape_pressed=if is_browse||open_notepad||write_notepad{unsafe{newly_pressed(GetAsyncKeyState(27)<0,&mut escape_was_down)}}else{false};
-            if (is_browse||open_notepad||write_notepad)&&escape_pressed{
-                let _=child.kill();
-                return Err("Stopped by Escape.".into());
-            }
-            if (is_browse||open_notepad||write_notepad)&&STATE.lock().unwrap().as_ref().is_some_and(|s|s.generation!=generation){
+            if (is_browse||open_notepad||write_notepad)&&(unsafe{GetAsyncKeyState(27)<0}||STATE.lock().unwrap().as_ref().is_some_and(|s|s.generation!=generation)){
                 let _=child.kill();
                 return Err("Task stopped.".into());
             }
@@ -941,19 +932,6 @@ mod permission_tests{
         }
         let partial=initial_state(Ok(br#"{"level":"Trusted","enabled":["Manage windows"]}"#.to_vec()));
         assert!(allow_agent_session(&partial,true,"Claude API").is_err());
-    }
-}
-#[cfg(test)]
-mod escape_edge_tests{
-    use super::newly_pressed;
-    #[test]
-    fn only_a_fresh_escape_press_stops_a_launch(){
-        let mut was_down=true; // Escape was already held before this action started.
-        assert!(!newly_pressed(true,&mut was_down));
-        assert!(!newly_pressed(false,&mut was_down));
-        assert!(newly_pressed(true,&mut was_down));
-        assert!(!newly_pressed(true,&mut was_down));
-        assert!(!newly_pressed(false,&mut was_down));
     }
 }
 #[cfg(test)]
