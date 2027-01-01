@@ -137,6 +137,12 @@ internal static class DisplayControl {
         }while(elapsed.Elapsed<TimeSpan.FromSeconds(15));
         throw new Exception("I couldn’t verify "+url.Host+" in "+browser+" within 15 seconds.");
     }
+    // Keep the existing immediate cancellation check for other desktop helpers.
+    // Browser navigation uses BrowseStopGuard so a key held before launch is ignored.
+    internal static void CheckBrowseStop(){
+        if(GetAsyncKeyState(27)<0||(GetAsyncKeyState(17)<0&&GetAsyncKeyState(18)<0&&GetAsyncKeyState(8)<0))
+            throw new Exception("Task stopped.");
+    }
     public static void Move(string target,string display){
         var w=Resolve(target);var current=Screen.FromHandle(w);
         var screens=Screen.AllScreens.OrderBy(s=>s.DeviceName).ToArray();
