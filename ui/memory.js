@@ -266,7 +266,10 @@ function plannedMessage(target,request){
 }
 // Keep a single recent media list in memory only. screenChoice is consumed
 // by the desktop agent and must never serve as history for another list.
-function clearRequestContext(){working.mediaLookup=null;requestQuestion=null;recentChoice=null;inspectionOffer=null;screenReview=null;}
+function clearRequestContext(){
+  globalThis.sophiaMemory?.clearProposal?.();
+  if(draftAwaiting){draftAwaiting=false;draftShownAt=0;}
+  working.mediaLookup=null;requestQuestion=null;recentChoice=null;inspectionOffer=null;screenReview=null;}
 const choiceLifetime=90000;
 function choiceText(value){
   return String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();

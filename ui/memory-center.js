@@ -88,9 +88,14 @@ if(typeof document!=='undefined'){
     return rows.map(x=>x.meaning).filter(v=>typeof v==='string'&&/^@?[\p{L}\d_. -]{1,48}$/u.test(v));
   }
   // Store the user's wording only. Rebuild and validate every step again on launch.
+  function routineParts(body){
+    return body.split(/\s*(?:[,;]\s*(?:and then |then |and )?|\s+(?:and then|then|and)\s+(?=(?:open|launch|set|start|add|resume|play|calculate)s? ))\s*/i)
+      .map(part=>part.trim().replace(/^(open|launch|set|start|add|resume|play|calculate)s /i,'$1 ')
+        .replace(/^((?:start|set) (?:a )?(?:timer for )?\d+)\s*(m|s|h)\b/i,(_,n,u)=>n+' '+({m:'minutes',s:'seconds',h:'hours'})[u.toLowerCase()]));
+  }
   function routineSteps(body){
     if(!body.trim()||/[\r\n]/.test(body))throw Error('Add at least one step.');
-    const parts=body.split(/\s*(?:[,;]\s*(?:and then |then |and )?|\s+(?:and then|then|and)\s+(?=open |launch |set |start |add |resume |play ))\s*/i);
+    const parts=routineParts(body);
     if(parts.length>8||body.length>600)throw Error('Use up to eight short steps.');
     return parts.map(part=>{
       const step=notepadCompanionStep(part.replace(/(\d)-minute timer$/i,'$1 minute timer'));
@@ -102,19 +107,24 @@ if(typeof document!=='undefined'){
       throw Error('Unsupported routine step “'+part+'”. Try open Blender, resume music, set a 25 minute timer.');
     });
   }
-  let proposal=null;
+  let proposal=null,recentFact=null;
+  function clearProposal(){proposal=null;recentFact=null;}
   function personalRequest(words){
-    const old=proposal;proposal=null;
+    const old=proposal,prior=recentFact;clearProposal();
     const text=words.trim().replace(/[.!?]+$/,'');
     const reply=message=>({kind:'memory',goal:words,remembered:{reply:message}});
-    const offer=(description,save)=>{
-      proposal={save,at:Date.now(),prompt:description+'\nSay “yes” to confirm or “cancel” to leave it unchanged.'};
+    const offer=(description,save,key=null)=>{
+      proposal={save,key,at:Date.now(),prompt:description+'\nSay “yes” to confirm or “cancel” to leave it unchanged.'};
       return reply(proposal.prompt);
     };
     if(old&&Date.now()-old.at<90000&&dialogue.messages.at(-1)?.content===old.prompt){
       if(/^(?:save it|yes|yes please|remember that)$/i.test(text))return reply(old.save());
       if(/^(?:no|cancel|no thanks)$/i.test(text))return reply('Nothing saved.');
     }
+    const previous=old||prior;
+    const correction=/^(?:no[, ]+|actually[, ]+)?i (?:meant|mean) (.{1,120})$/i.exec(text);
+    if(correction&&previous?.key&&Date.now()-previous.at<90000&&dialogue.messages.at(-1)?.content===previous.prompt)
+      return personalRequest('Remember that my '+previous.key+' is '+correction[1]);
     const alias=/^(?:(?:actually|no)[, ]+)?when i say (.{1,40}?),? i mean (@?[\p{L}\d_. -]{1,48}) on discord$/iu.exec(text);
     if(alias){
       const phrase=alias[1].trim(),meaning=alias[2].trim();
@@ -135,7 +145,10 @@ if(typeof document!=='undefined'){
       const matches=facts().filter(x=>normMemory(x).startsWith(prefix.toLowerCase()));
       if(lookup&&!matches.length)return null;
       if(fact&&!matches.length&&/^(?:actually|no)\b/i.test(text)&&!/^(?:name|nickname|(?:current )?project|preferred .+|favou?rite .+|response style|project folder)$/i.test(key))return null;
-      if(lookup&&!/^forget /i.test(text))return reply(matches.join('\n'));
+      if(lookup&&!/^forget /i.test(text)){
+        recentFact={key,at:Date.now(),prompt:matches.join('\n')};
+        return reply(recentFact.prompt);
+      }
       if(fact&&/\b(?:password|secret|pin|token|key|passcode)\b/i.test(key))return reply('Please keep credentials out of personal memory.');
       const next=fact?prefix+fact[2]:'';
       if(next&&matches.includes(next))return reply('Already saved. '+next);
@@ -145,32 +158,53 @@ if(typeof document!=='undefined'){
         if(next&&rows.join('\n').length>2000)return 'Memory is full. Edit saved facts in Memory Center.';
         writeFacts(rows);
         if(next)recordMeta('facts',normMemory(next),'Confirmed in chat');
-        return next?'Saved. '+next:'Forgot that fact.';
-      });
+        if(next)recentFact={key,at:Date.now(),prompt:'Saved. '+next};
+        return next?recentFact.prompt:'Forgot that fact.';
+      },next?key:null);
     }
-    const create=/^(?:create|save|update|change|replace) (?:a |my |the )?routine (?:called |named )?([\p{L}\d _-]{1,40}?)\s*[:,]\s*(.+)$/iu.exec(text);
-    const command=/^(run|start|show|delete|forget) (?:my |the )?routine (.+)$/i.exec(text);
+    const create=/^(?:create|save|update|change|replace|make) (?:a |my |the )?routine (?:called |named )?([\p{L}\d _-]{1,40}?)(?:\s*[:,]\s*| that | to )(.+)$/iu.exec(text);
+    const command=/^(run|start|show|preview|delete|forget) (?:my |the )?routine (.+)$/i.exec(text)||
+      /^(run|start|show|preview|delete|forget) (?:my |the )?(.+?) routine$/i.exec(text);
     const shortcut=/^let['’]s (.+)$/i.exec(text);
+    const append=/^add (.+) to (?:my |the )?(.+?) routine$/i.exec(text);
+    const change=/^(remove|replace|change) step (\d+) (?:in|of|from) (?:my |the )?(.+?) routine(?: (?:with|to) (.+))?$/i.exec(text);
     if(/^(?:show|list) (?:my )?routines$/i.test(text))return reply(routines().map(r=>r.name+' — '+r.body).join('\n')||'Try “Create routine work: open Blender, set a 25 minute timer”.');
-    if(!create&&!command&&!shortcut)return null;
-    const name=(create?.[1]||command?.[2]||shortcut[1]).trim();
+    if(!create&&!command&&!shortcut&&!append&&!change)return null;
+    const name=(create?.[1]||change?.[3]||append?.[2]||command?.[2]||shortcut[1]).trim();
     const others=()=>routines().filter(r=>normMemory(r.name)!==normMemory(name));
     const saved=routines().find(r=>normMemory(r.name)===normMemory(name));
     if(!create&&!saved)return shortcut?null:reply('No routine named “'+name+'”. Say “list my routines”.');
     const action=command?.[1].toLowerCase();
-    if(action==='show')return reply(saved.name+' — '+saved.body);
+    const describe=parts=>parts.map((step,i)=>(i+1)+'. '+step).join('\n');
+    if(action==='show'||action==='preview')return reply(saved.name+'\n'+describe(routineParts(saved.body)));
     if(action==='delete'||action==='forget')return offer('Remove routine “'+name+'”?',()=>{
       localStorage.setItem(routinesKey,JSON.stringify(others()));return 'Removed routine '+name+'.';
     });
-    const body=create?create[2]:saved.body;
+    const parts=routineParts(create?create[2]:saved.body);
+    if(append)parts.push(...routineParts(append[1]));
+    if(change){
+      const i=Number(change[2])-1,remove=change[1].toLowerCase()==='remove';
+      if(i<0||i>=parts.length)return reply('Choose a step from 1 to '+parts.length+'.');
+      if(remove&&parts.length===1)return reply('That is the only step. Say “delete routine '+name+'” to remove it.');
+      if(remove===!!change[4])return reply('Try “Replace step 1 in my '+name+' routine with open Blender”.');
+      parts.splice(i,1,...(remove?[]:routineParts(change[4])));
+    }
+    const editing=create||append||change;
+    if(editing)for(const [i,part] of parts.entries()){
+      if(!/^open my project folder$/i.test(part))continue;
+      const paths=facts().filter(f=>/^my project folder is [a-z]:\\/i.test(f));
+      if(paths.length!==1)return reply('First tell me “My project folder is C:\\Projects\\Example” with your actual folder.');
+      parts[i]='open '+paths[0].replace(/^my project folder is /i,'');
+    }
+    const body=parts.join(', ');
     const steps=routineSteps(body);
-    if(!create)return {kind:'workflow',goal:body,steps};
-    return offer((saved?'Replace':'Create')+' routine “'+name+'”?\n'+body,()=>{
+    if(!editing)return {kind:'workflow',goal:body,steps};
+    return offer((saved?'Update':'Create')+' routine “'+name+'”?\n'+describe(parts),()=>{
       localStorage.setItem(routinesKey,JSON.stringify([...others(),{name,body}]));
       return 'Saved. Say “Run routine '+name+'” or “Let’s '+name+'”.';
     });
   }
-  window.sophiaMemory={markFactUsed,markAliasUsed,saveAlias,resolveText,discordNames,personalRequest};
+  window.sophiaMemory={markFactUsed,markAliasUsed,saveAlias,resolveText,discordNames,personalRequest,clearProposal};
   function dateLabel(value){return value?new Date(value).toLocaleString():'Not used yet';}
   function itemRow(label,value,metaText,saveFn,removeFn){
     const row=document.createElement('article');row.className='memory-row';row.dataset.search=(label+' '+value+' '+metaText).toLowerCase();

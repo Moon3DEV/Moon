@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Personal facts, corrections and routines (implemented, PR #65) | Codex | feat/personal-routines | ui/memory-center.js, ui/memory.js, ui/task-router.js |
+| Personal facts, corrections and editable routines (offline checks passed, PR #65) | Codex | feat/personal-routines | ui/memory-center.js, ui/memory.js, ui/task-router.js |
 | Chat typography (implemented, PR #64) | Codex | polish/chat-typography | ui/sophia.js, ui/island.js, ui/moon-visual.css |
 | Document coverage and gallery follow-ups (implemented, PR #63) | Codex | fix/document-coverage | ui/sophia.js, ui/task-router.js, ui/pictures.js |
 | PR 61 document chat, page lookup and summary PDF export implemented, live review pending | Codex | feat/document-chat | ui/island.js, ui/sophia.js, src-tauri/src/pdf.rs, src-tauri/src/main.rs |
