@@ -499,8 +499,13 @@ function relatedYoutubeTitle(value,query){
   const fold=s=>s.replace(/([a-z])\1+/g,'$1');
   return fold(title).includes(fold(phrase));
 }
+function youtubeResultsCaption(view){
+  const match=/^(?:\(\d+\)\s*)?(.+?)\s*[-·]\s*YouTube(?:\s*[-·]\s*Opera(?: GX)?)?$/i.exec(view.title||'');
+  return cleanWords(match?.[1]||'');
+}
 function youtubeOcrResults(request,view,shot,area){
-  if(youtubePage(view.url)?.pathname!=='/results')return [];
+  if(youtubePage(view.url)?.pathname!=='/results'&&
+     (view.url||!view.titleQuery||!relatedYoutubeTitle(youtubeResultsCaption(view),view.titleQuery)))return [];
   const terms=keywords(request.pick||youtubeTitleQuery(request)||request.phrase);
   if(!terms.length)return [];
   const rows=(Array.isArray(shot.pageLines)?shot.pageLines:[]).filter(row=>insideBox(row?.box,area)&&typeof row.text==='string');
@@ -517,7 +522,8 @@ function youtubeOcrResults(request,view,shot,area){
     // Observe the label next to the result rather than text inside its artwork.
     const meta=rows.filter(near=>near!==row&&sameColumn(near)&&near.box[1]>=y+h&&near.box[1]<=y+80*scale);
     const cues=meta.map(near=>near.text).join(' · ');
-    if(localized.sponsored.test(title+' '+cues)||localized.short.test(title+' '+cues))return [];
+    if(localized.sponsored.test(title+' '+cues)||localized.short.test(title+' '+cues)||
+       /\b(?:subscritores|inscritos|subscribers?|abonnés|suscriptores)\b/i.test(cues)||meta.some(row=>/^@/.test(row.text)))return [];
     const musicCue=/\b(?:lyrics?|official audio|official music video|topic|vevo|paroles|letra)\b/i.test(title+' '+cues);
     const viewCount=/\b(?:views?|vues?|visualiza[cç][oõ]es|mil)\b|\b\d+(?:[.,]\d+)?\s*[KMB]\s*(?:[·•]|há\b|ago\b)/i;
     if(!musicCue&&!viewCount.test(cues)&&!localized.playlist.test(title))return [];
@@ -807,6 +813,9 @@ async function resolveScreenItem(request,io){
     // A literal title can use local OCR and the optional metadata search.
     // Keep visual requests and an unlinked title on the existing vision path.
     if(localOnly||namedTitle&&!titleLabel)return;
+    // For ordinary named playback with metadata enabled, don't wait for
+    // remote screenshot analysis before trying the dedicated search.
+    if(plainTitle&&request.verb==='play'&&!request.visibleOnly&&!request.visibleReference&&!titleLabel&&!request.selected&&io.metadataEnabled?.())return;
     if(pageVisionPhases.has(phase))return;
     pageVisionPhases.add(phase);
     let result;
@@ -898,14 +907,14 @@ async function resolveScreenItem(request,io){
   const namedTitle=youtubeApp&&youtubeTitleQuery(request);
   const resultsPage=youtubePage(view.url);
   const plainTitle=namedTitle||(!request.selected&&!request.pick&&!request.alias&&!request.cachedMusic&&titleQuery&&
-    cleanWords(request.phrase)===titleQuery&&keywords(titleQuery).length===1?titleQuery:'');
+    cleanWords(request.phrase).replace(/^(?:(?:the|a) )?(?:music|song|track|video) /,'')===titleQuery&&keywords(titleQuery).length===1?titleQuery:'');
   const alreadySearched=!!plainTitle&&resultsPage?.pathname==='/results'&&
     cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(plainTitle);
   function relatedChoices(){
     if(!plainTitle||request.verb!=='play'||request.selected||request.alias||request.cachedMusic||
-       youtubePage(view.url)?.pathname!=='/results')return [];
+       (view.url?youtubePage(view.url)?.pathname!=='/results':!youtubeResultsCaption(view)))return [];
     return view.items.filter(i=>['song','video'].includes(i.type)&&!i.isAd&&!i.isSponsored&&!i.isShort&&
-      (i.source==='ocr-page'||validYoutubeLink(i.link))&&relatedYoutubeTitle(i.title,titleQuery))
+      (i.source==='ocr-page'||view.url&&validYoutubeLink(i.link))&&relatedYoutubeTitle(i.title,titleQuery))
       .slice(0,5).map(i=>({...i,needsChoice:true,related:true}));
   }
   let direct=visibleTitleMatches(view.items,titleQuery);
@@ -913,10 +922,10 @@ async function resolveScreenItem(request,io){
   const titleLabel=titleQuery&&view.rows.find(row=>row.role==='Text'&&matchesSongTitle(row.name,titleQuery));
   // Opera may omit the query string. Use the tab label only to decide whether
   // to read local evidence, never as proof of a playable result.
-  const currentSearch=resultsPage?.pathname==='/results'&&titleQuery&&!request.alias&&!request.cachedMusic&&
-    cleanWords(resultsPage.searchParams.get('search_query')||String(view.title||'').replace(/\s*[-·]\s*YouTube.*$/i,''));
+  const currentSearch=(resultsPage?.pathname==='/results'||!view.url&&io.browser&&youtubeApp)&&titleQuery&&!request.alias&&!request.cachedMusic&&
+    cleanWords(resultsPage?.searchParams.get('search_query')||youtubeResultsCaption(view));
   if(!direct.length&&currentSearch&&relatedYoutubeTitle(currentSearch,titleQuery)){
-    await readVisualItems('original');
+    await readVisualItems('original',!view.url);
     direct=visibleTitleMatches(view.items,titleQuery);
     if(!direct.length)direct=relatedChoices();
   }
@@ -949,6 +958,9 @@ async function resolveScreenItem(request,io){
   }
   function hiddenSearch(expected){
     const wanted=youtubePage(expected),seen=youtubePage(view.url);
+    if(!view.url&&wanted?.pathname==='/results'&&plainTitle&&youtubeApp&&io.browser&&
+       view.window===originalPage.window&&!wanted.searchParams.has('sp'))
+      return youtubeResultsCaption(view)===cleanWords(wanted.searchParams.get('search_query'));
     if(!plainTitle||!wanted||!seen||view.window!==originalPage.window||
        wanted.origin!==seen.origin||seen.pathname!=='/results'||wanted.pathname!=='/results'||
        seen.searchParams.has('search_query')||wanted.searchParams.has('sp'))return false;
@@ -960,7 +972,9 @@ async function resolveScreenItem(request,io){
       await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
       view=await observe(null);
       if(!result?.expectedUrl)return true;
-      if(poll>=1&&hiddenSearch(result.expectedUrl))return false;
+      // A settled title plus fresh candidate controls can go straight to
+      // confirmation. Still wait for a blank or stale page to populate.
+      if(hiddenSearch(result.expectedUrl)&&(poll>=1||relatedChoices().length))return false;
       if(observedPage(result.expectedUrl,view.url)&&(poll===2||poll===1&&plainTitle&&captionMatches(youtubePage(result.expectedUrl))||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
     }
     return false;
@@ -1028,7 +1042,7 @@ async function resolveScreenItem(request,io){
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
         if(!await waitForPage(result)){
           if(stage==='youtube-search'&&request.verb==='play'&&hiddenSearch(result.expectedUrl)){
-            let choices=visibleTitleMatches(view.items,titleQuery);
+            let choices=view.url?visibleTitleMatches(view.items,titleQuery):[];
             if(!choices.length)choices=relatedChoices();
             if(!choices.length){
               await readVisualItems('search',true);
@@ -1130,10 +1144,10 @@ async function resolveScreenItem(request,io){
   const weakThumbnailTerms=thumbnailOnlyTerms(item,userPhrase);
   const wordConfidence=thumbnailConfidenceFor(item,weakThumbnailTerms);
   if(!request.selected&&(item.needsChoice||wordConfidence<.8)){
-    const reason=item.related?'Confirm related visible title':item.needsChoice?'Title read by Windows OCR; confirm the visible result':'Thumbnail-only match is below the automatic-action confidence threshold';
+    const reason=item.metadataSuggestion?'Confirm suggested music result':item.related?'Confirm related visible title':item.needsChoice?'Title read by Windows OCR; confirm the visible result':'Thumbnail-only match is below the automatic-action confidence threshold';
     io.trace(view.items.map(itemView),{id:null,confidence:item.needsChoice?0:wordConfidence,reason},ranks,view);
     io.choice([visibleMusicChoiceName(item,[item])],[item],{kind:'media'});
-    const detail=wordConfidence<.8?'I read “'+weakThumbnailTerms[0]+'” on its thumbnail with low confidence ('+wordConfidence.toFixed(2)+'). Choose 1 if that’s the one.':
+    const detail=item.metadataSuggestion?'Choose 1 to play this search result.':wordConfidence<.8?'I read “'+weakThumbnailTerms[0]+'” on its thumbnail with low confidence ('+wordConfidence.toFixed(2)+'). Choose 1 if that’s the one.':
       'I read its title on the page. Choose 1 to play it.';
     return 'Possible match: “'+item.title+'”'+(item.channel||item.artist?' — '+(item.channel||item.artist):'')+(item.duration?' · '+item.duration:'')+'. '+detail;
   }
@@ -1329,7 +1343,22 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
       if(stage==='tile-reader')return {tileReader:true};
       if(stage==='yt-dlp'){
         if(!helpers.youtubeSearchEnabled?.()||!helpers.youtubeSearch)return {items:[],skipped:true};
-        try{const response=await helpers.youtubeSearch(query,8);return {items:ytDlpItems(response?.items,searchRequest),source:'yt-dlp',version:response?.version||''};}
+        // Bare one-word playback is ambiguous. Ask the optional fallback for
+        // music metadata and confirm partial matches instead of opening a series.
+        const shortPlay=searchRequest.verb==='play'&&/^[\p{L}\d]+$/u.test(query)&&
+          cleanWords(searchRequest.phrase)===cleanWords(query);
+        const music=shortPlay||/\b(?:song|music|track)\b/i.test(searchRequest.phrase||'');
+        try{
+          const response=await helpers.youtubeSearch(shortPlay?query+' music':query,8);
+          let items=ytDlpItems(response?.items,searchRequest);
+          if(music){
+            const title=requestedSongTitle(searchRequest);
+            items=items.filter(i=>!/\b(?:compilation|entire series|scene pack|full episode|for kids)\b/i.test(i.title)||
+              matchesSongTitle(i.title,title)).map(i=>shortPlay&&!matchesSongTitle(i.title,title)
+                ?{...i,needsChoice:true,metadataSuggestion:true}:i);
+          }
+          return {items,source:'yt-dlp',version:response?.version||''};
+        }
         catch(error){io.note('yt-dlp search unavailable','Falling back to the YouTube page resolver · '+String(error.message||error).slice(0,160));return {items:[],failed:true};}
       }
       if(paths[stage]&&/^(?:www\.)?youtube\.com$/.test(host))url='https://www.youtube.com'+paths[stage];
