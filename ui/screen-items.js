@@ -300,7 +300,7 @@ function bestRecording(items,query){
     // Extra credits after a distinctive multi-word title are common.
     // A partial title needs both a channel and a normal song duration.
     const seconds=durationSeconds(item.duration);
-    const credited=items.length===1&&query.includes(' ')&&query.length>=9&&
+    const credited=query.includes(' ')&&query.length>=9&&
       !!item.channel&&seconds>=60&&seconds<=600&&score>0&&
       relatedYoutubeTitle(title.split(' ').slice(0,query.split(' ').length).join(' '),query)&&
       !/\b(?:cover|remix|sped|slowed|reaction|compilation|karaoke|live|instrumental|tutorial|trailer)\b/.test(title);
@@ -738,22 +738,25 @@ function playbackEvidence(before,after,item,request){
   const p=after.playback||{},old=before.playback||{};
   const labels=after.rows.filter(r=>r.role==='Button').map(r=>cleanWords(r.name));
   const ocrTitle=item.source==='ocr-page'?item.title.replace(/\s+[I|]\s+/g,' '):item.title;
-  const named=cleanWords(ocrTitle).replace(/^play /,''),windowTitle=cleanWords(after.title),track=cleanWords(p.title);
+  const requested=request.playbackTarget;
+  const named=cleanWords(requested?.title||ocrTitle).replace(/^play /,''),artist=cleanWords(requested?.artist||'');
+  const windowTitle=cleanWords(after.title),track=cleanWords(p.title);
   const matches=val=>val&&named&&(val===named||(' '+val+' ').includes(' '+named+' '));
+  const artistMatches=val=>!artist||val&&((val===artist)||(' '+val+' ').includes(' '+artist+' ')||val.includes(artist));
   const changed=before.window!==after.window||before.title!==after.title||before.url!==after.url||old.title!==p.title;
   const playing=p.playing??labels.some(t=>/^pause(?: |$)/.test(t));
   const muted=p.muted===true||labels.some(t=>/^unmute(?: |$)/.test(t))?true:p.muted===false?false:null;
   if(request.verb!=='play')return {ok:changed&&matches(windowTitle)||after.rows.some(r=>matches(cleanWords(r.name))&&!before.rows.some(b=>b.role===r.role&&b.name===r.name))||after.rows.some(r=>r.selected&&r.name===item.title&&!before.rows.some(b=>b.key===r.key&&b.selected)),label:after.title};
   const tabTitleMatches=matches(windowTitle),pageMatch=tabTitleMatches||after.rows.some(r=>r.name===item.title&&r.selected);
   let targetList='',activeList='',targetVideo='',activeVideo='',urlMatch=false,watchUrl=false;
-  try{const u=new URL(item.link);targetList=u.searchParams.get('list')||'';targetVideo=u.searchParams.get('v')||'';}catch{}
+  try{const u=new URL(requested?.link||item.link);targetList=u.searchParams.get('list')||'';targetVideo=u.searchParams.get('v')||'';}catch{}
   try{const u=new URL(after.url||'');activeList=u.searchParams.get('list')||'';activeVideo=u.searchParams.get('v')||'';watchUrl=/(?:^|\.)youtube\.com$/i.test(u.hostname)&&u.pathname==='/watch'&&!!activeVideo;urlMatch=!!(watchUrl&&(!targetVideo||targetVideo===activeVideo)&&(!targetList||targetList===activeList));}catch{}
   const playlistUrl=!!targetList&&activeList===targetList;
   const youtube=['youtube','youtube-music'].includes(request.app);
   const expectedMedia=!!(targetVideo||targetList),wrongUrl=youtube&&after.url&&expectedMedia&&!urlMatch;
   const belongs=!wrongUrl&&(matches(track)||pageMatch&&(!track||changed&&(urlMatch||old.playing===false&&p.playing===true))||
     ['playlist','mix'].includes(item.type)&&playlistUrl&&playing);
-  const mediaSessionMatches=matches(track),mediaSessionPlaying=p.playing===true;
+  const mediaSessionMatches=matches(track)&&artistMatches(cleanWords(p.artist||'')),mediaSessionPlaying=p.playing===true;
   return {ok:!!(belongs&&playing),muted,label:p.title||after.title,belongs,checks:{urlMatch,watchUrl,tabTitleMatches,mediaSessionTitle:p.title||'',mediaSessionMatches,mediaSessionPlaying,playing,muted,volume:p.volume??null}};
 }
 async function resolveScreenItem(request,io){
@@ -1040,6 +1043,7 @@ async function resolveScreenItem(request,io){
       if(Date.now()>offer.expires||offer.window!==view.window||offer.url!==view.url||offer.title!==view.title||
          !validMusicUrl(match.link)||match.source==='yt-dlp'&&!io.metadataEnabled?.())
         return 'The search or tab changed. Ask me to find the song again.';
+      request.playbackTarget={title:String(match.title||''),artist:String(match.channel||match.artist||''),link:match.link};
       view={...view,items:layoutItems([match])};
     }
   }else if(offer)delete view.musicOffer;
@@ -1146,7 +1150,7 @@ async function resolveScreenItem(request,io){
     io.trace(view.items.map(itemView),{id:null,reason:'The selected tile is no longer visible'},ranks,view);
     return 'That result has moved or is no longer visible. Ask me to find it again.';
   }
-  if(!item&&!(youtubeApp&&request.verb==='play'&&direct.length)&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
+  if(!item&&!(youtubeApp&&request.verb==='play'&&(direct.length||request.playbackTarget))&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
     const stages=[...(io.searchStages?.(request,query,view)||['current'])];
     // Look up a watch ID without typing into Opera or waiting for a results page.
     // Preserve screen references and never retry a failed metadata call this turn.
@@ -1188,6 +1192,7 @@ async function resolveScreenItem(request,io){
           const options=exact.length?exact:rankedVisibleTitles(result.items,asked);
           const winner=backgroundWinner(options,asked);
           if(winner){
+            request.playbackTarget={title:String(winner.title||''),artist:String(winner.channel||winner.artist||''),link:winner.link};
             view={...view,items:layoutItems([winner])};
             direct=view.items;item=direct[0];ranks=ranksNow();break;
           }
@@ -1258,7 +1263,7 @@ async function resolveScreenItem(request,io){
     return prompt+'\n'+names.map((name,index)=>(index+1)+'. “'+name+'”').join('\n');
   }
   let traced=false;
-  if(!item&&(ranks.some(rank=>rank.score>=.54)||!youtubeApp||!['play','find'].includes(request.verb))){
+  if(!item&&!(youtubeApp&&request.verb==='play'&&request.playbackTarget)&&(ranks.some(rank=>rank.score>=.54)||!youtubeApp||!['play','find'].includes(request.verb))){
     const asksAd=typeMatch('ad',request.phrase),asksShort=typeMatch('short',request.phrase);
     const eligible=view.items.filter(i=>(asksAd||!i.isAd)&&(asksShort||!i.isShort));
     const candidates=ranks.filter(r=>r.score>=.54&&(ranks[0]?.score??0)-r.score<=.16&&eligible.some(i=>i.id===r.id));
@@ -1288,6 +1293,7 @@ async function resolveScreenItem(request,io){
     const details=[item.channel||item.artist,item.duration,item.badge].filter(Boolean).join(' · ');
     return 'Found “'+item.title+'”'+(details?' · '+details:'')+(item.link?' · '+item.link:'')+'. Say “play it” if you want me to start it.';
   }
+  if(!item&&request.playbackTarget)item={...request.playbackTarget,key:"offered-"+cleanWords(request.playbackTarget.title),name:request.playbackTarget.title,title:request.playbackTarget.title,type:"song",source:"yt-dlp",musicCue:true,box:[0,0,1,1]};
   if(!item){
     if(!traced)io.trace(view.items.map(itemView),{id:null,reason:thumbnailCapabilityError||'No visible title matched'},ranks,view);
     if(category&&!categoryHasItem(category,view.items,searched,request.phrase))return thumbnailCapabilityError&&youtubeApp
@@ -1402,8 +1408,15 @@ async function resolveScreenItem(request,io){
           const same=progress&&progress.window===sample.window&&progress.url===sample.url&&progress.title===sample.title;
           const advanced=same&&['seek','seconds'].some(key=>Number.isFinite(progress[key])&&Number.isFinite(sample[key])&&sample[key]>progress[key]);
           progress=sample;
-          if(!advanced)continue;
-          evidence.checks.progressing=true;
+          // A numbered off-page result already carries its exact watch URL.
+          // That URL, its matching tab title and an active player are enough
+          // to verify this navigation; waiting for a media clock to tick can
+          // otherwise leave a successfully playing video looking unfinished.
+          const directTargetConfirmed=!!request.playbackTarget&&evidence.checks.urlMatch&&
+            evidence.checks.tabTitleMatches&&evidence.checks.playing;
+          if(!advanced&&!directTargetConfirmed)continue;
+          if(advanced)evidence.checks.progressing=true;
+          if(directTargetConfirmed)evidence.checks.directTargetConfirmed=true;
         }
       }
       if(evidence.ok){
@@ -1418,6 +1431,7 @@ async function resolveScreenItem(request,io){
         if(c.mediaSessionMatches&&c.mediaSessionPlaying)confirmed.push('Windows media session reports “'+c.mediaSessionTitle+'” playing');
         if(c.playing&&!c.mediaSessionPlaying)confirmed.push('player control indicates playback; Windows media playback state is unavailable');
         if(c.progressing)confirmed.push('playback position advanced');
+        if(c.directTargetConfirmed)confirmed.push('selected YouTube link and matching player title are active');
         const unverified=[];
         if(!c.urlMatch)unverified.push('matching watch URL');
         if(!c.tabTitleMatches)unverified.push('tab title match');
