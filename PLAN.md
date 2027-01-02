@@ -14,7 +14,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 
 | What | Who | Branch | Files |
 |---|---|---|---|
-| Resolve YouTube recording ties (offline tested, PR #74) | Codex | fix/youtube-recording-ties | ui/screen-items.js |
+| YouTube playback speed and compact choices (PR #74) | Codex | fix/youtube-recording-ties | ui/screen-items.js, ui/media-choices.js, ui/sophia.js, ui/moon-island.css |
 | YouTube result tile recovery (offline tested, PR #67) | Codex | fix/youtube-result-tiles | ui/screen-items.js |
 | YouTube empty reader (offline tested, PR #68) | Codex | fix/youtube-empty-reader | ui/screen-items.js |
 | Visible music first (offline tested, PR #69) | Codex | fix/visible-music-first | ui/screen-items.js |
