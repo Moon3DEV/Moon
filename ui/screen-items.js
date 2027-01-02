@@ -929,7 +929,11 @@ async function resolveScreenItem(request,io){
     direct=visibleTitleMatches(view.items,titleQuery);
     if(!direct.length)direct=relatedChoices();
   }
-  const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel);
+  // A search already showing the requested title must not be replaced
+  // by a remembered URL or a second set of background search results.
+  const onRequestedResults=io.browser&&plainTitle&&request.verb==='play'&&
+    currentSearch&&relatedYoutubeTitle(currentSearch,titleQuery);
+  const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel||!!onRequestedResults);
   // A text node can identify a song, but it is never a click target. Try the
   // existing bounded page reader for a matching tile before leaving this page.
   if(!direct.length&&titleQuery&&(stayHere||!namedTitle&&view.accessibility==='empty'&&titleQuery.includes(' '))){
@@ -940,10 +944,36 @@ async function resolveScreenItem(request,io){
       return 'I can see the title “'+titleLabel.name+'”, but I couldn’t identify its playable tile. I stayed on this page and didn’t click.';
     }
   }
+  // Background results have no UI Automation row. Keep only the actual
+  // options offered for this tab, and consume a matching explicit selection.
+  const offer=previous?.musicOffer;
+  if(request.selected&&offer){
+    const selected=request.selected;
+    const match=offer.items.find(i=>i.key===selected.key&&i.link===selected.link&&i.title===selected.title);
+    if(match){
+      delete view.musicOffer;
+      delete previous.musicOffer;
+      if(Date.now()>offer.expires||offer.window!==view.window||offer.url!==view.url||offer.title!==view.title||
+         !validMusicUrl(match.link)||match.source==='yt-dlp'&&!io.metadataEnabled?.())
+        return 'The search or tab changed. Ask me to find the song again.';
+      view={...view,items:layoutItems([match])};
+    }
+  }else if(offer)delete view.musicOffer;
+  function offerMusic(options,source){
+    const items=options.slice(0,5),names=items.map(i=>visibleMusicChoiceName(i,items));
+    screenCache.set(view.window||io.window,{...view,musicOffer:{items,window:view.window,url:view.url,title:view.title,expires:Date.now()+120000}});
+    io.trace(items.map(itemView),{id:null,reason:'Confirm off-screen result'},[],view);
+    io.choice(names,items,{kind:'media'});
+    return source+' · Choose a number to play it.\n'+names.map((name,index)=>(index+1)+'. '+name).join('\n');
+  }
   const query=direct.length||stayHere?'':queryFor(request,io.history(),io.facts);
   const rememberedMusic=request.cachedMusic||(request.alias?.url?request.alias:null);
   if(rememberedMusic&&validMusicUrl(query)){
     const saved={key:'saved-music-'+cleanWords(rememberedMusic.title||rememberedMusic.meaning),name:rememberedMusic.title||rememberedMusic.meaning,title:rememberedMusic.title||rememberedMusic.meaning,type:rememberedMusic.type||'song',artist:rememberedMusic.artist||rememberedMusic.artists||'',channel:rememberedMusic.channel||rememberedMusic.artists||'',link:query,duration:rememberedMusic.duration||'',musicCue:true,source:'saved-music',isAd:false,isSponsored:false,isShort:false,box:[0,0,1,1]};
+    if(io.browser&&youtubeApp&&request.cachedMusic&&request.verb==='play'&&
+       !(resultsPage?.pathname==='/watch'&&resultsPage.searchParams.get('v')&&
+         resultsPage.searchParams.get('v')===youtubePage(saved.link)?.searchParams.get('v')))
+      return offerMusic([saved],'Previously played, not visible on this page');
     view={...view,items:layoutItems([saved,...view.items])};
   }
   const positional=/\b(first|second|third|last|top|bottom)(?: row| column)?\b/i.test(request.phrase);
@@ -1034,6 +1064,13 @@ async function resolveScreenItem(request,io){
         io.feed('Searching YouTube metadata · yt dlp');
         const result=await io.search(query,view,stage);searched=true;
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
+        if(io.browser&&request.verb==='play'&&result?.items?.length){
+          const exact=visibleTitleMatches(result.items,titleQuery);
+          const related=result.items.filter(i=>relatedYoutubeTitle(i.title,titleQuery));
+          const options=exact.length?exact:related;
+          if(options.length)return offerMusic(options,'Other YouTube results, not visible on this page');
+          continue;
+        }
         if(result?.items?.length){view={...view,title:'YouTube search metadata',items:layoutItems(result.items),rows:[]};direct=visibleTitleMatches(view.items,titleQuery);ranks=ranksNow();}
         else continue;
       }else{
