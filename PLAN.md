@@ -15,6 +15,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | What | Who | Branch | Files |
 |---|---|---|---|
 | Direct song lookup (offline tested, PR #75) | Codex | feat/direct-song-lookup | ui/screen-items.js, ui/agent.js |
+| Direct YouTube offer proof | Codex | fix/youtube-offer-playback-proof | ui/screen-items.js |
 | YouTube playback speed and compact choices (offline tested, PR #74) | Codex | fix/youtube-recording-ties | ui/screen-items.js, ui/media-choices.js, ui/sophia.js, ui/moon-island.css |
 | YouTube result tile recovery (offline tested, PR #67) | Codex | fix/youtube-result-tiles | ui/screen-items.js |
 | YouTube empty reader (offline tested, PR #68) | Codex | fix/youtube-empty-reader | ui/screen-items.js |
