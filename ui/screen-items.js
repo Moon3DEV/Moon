@@ -295,7 +295,8 @@ function bestRecording(items,query){
   const scored=items.map(item=>{
     const title=cleanWords(item.title),score=visibleTitleScore(item,query);
     const release=/\b(?:topic|vevo)$/i.test(cleanWords(item.channel||item.artist||''));
-    const recording=title===query+' slowed'||title===query+' sped up';
+    const base=query.split(' by ')[0];
+    const recording=score>0&&['slowed','sped up'].some(version=>matchesSongTitle(item.title,base+' '+version));
     // Extra credits after a distinctive multi-word title are common.
     // A partial title needs both a channel and a normal song duration.
     const seconds=durationSeconds(item.duration);
@@ -304,13 +305,20 @@ function bestRecording(items,query){
       relatedYoutubeTitle(title.split(' ').slice(0,query.split(' ').length).join(' '),query)&&
       !/\b(?:cover|remix|sped|slowed|reaction|compilation|karaoke|live|instrumental|tutorial|trailer)\b/.test(title);
     if(score!==100&&!recording&&!credited)return null;
+    if(item.source==='yt-dlp'&&(!item.channel||!seconds||seconds>720||(!item.musicCue&&score!==100)))return null;
     if(item.source==='ocr-page'&&(!item.hasViews||(!item.channel&&!item.duration)))return null;
     if(item.source!=='ocr-page'&&!validYoutubeLink(item.link))return null;
     return {item,score:(recording?80:100)+(release?10:0)};
   }).filter(Boolean).sort((a,b)=>b.score-a.score);
-  if(!scored.length||scored[0].score-(scored[1]?.score||0)<10)return null;
+  if(!scored.length)return null;
   const best=scored[0].item;
-  if(items.some(other=>other!==best&&(cleanWords(other.title)!==cleanWords(best.title)||
+  // Multiple uploads by the same credited channel are interchangeable only
+  // when both the title and runtime agree. Never collapse different artists.
+  const duplicate=other=>!!best.channel&&cleanWords(other.channel||'')===cleanWords(best.channel)&&
+    cleanWords(other.title)===cleanWords(best.title)&&durationSeconds(best.duration)>0&&
+    durationSeconds(other.duration)===durationSeconds(best.duration);
+  if(scored.slice(1).some(r=>scored[0].score-r.score<10&&!duplicate(r.item)))return null;
+  if(items.some(other=>other!==best&&!duplicate(other)&&(cleanWords(other.title)!==cleanWords(best.title)||
      !/\b(?:topic|vevo)$/i.test(cleanWords(best.channel||best.artist||'')))&&
      visibleTitleScore(other,query)>=visibleTitleScore(best,query)-8))return null;
   return {...best,needsChoice:false,verifyTitle:best.source==='ocr-page'};
@@ -1041,12 +1049,23 @@ async function resolveScreenItem(request,io){
   }
   const query=direct.length||stayHere?'':queryFor(request,io.history(),io.facts);
   const rememberedMusic=request.cachedMusic||(request.alias?.url?request.alias:null);
+  function backgroundWinner(options){
+    if(!titleQuery||stayHere||request.visibleOnly||request.visibleReference||request.selected||request.verb!=='play')return null;
+    const winner=bestRecording(options,titleQuery);
+    const url=youtubePage(winner?.link);
+    if(!url||url.pathname!=='/watch'||url.searchParams.has('list')||url.searchParams.getAll('v').length!==1||
+       !/^[\w-]{11}$/.test(url.searchParams.get('v')))return null;
+    return {...winner,link:'https://www.youtube.com/watch?v='+url.searchParams.get('v')};
+  }
   if(rememberedMusic&&validMusicUrl(query)){
     const saved={key:'saved-music-'+cleanWords(rememberedMusic.title||rememberedMusic.meaning),name:rememberedMusic.title||rememberedMusic.meaning,title:rememberedMusic.title||rememberedMusic.meaning,type:rememberedMusic.type||'song',artist:rememberedMusic.artist||rememberedMusic.artists||'',channel:rememberedMusic.channel||rememberedMusic.artists||'',link:query,duration:rememberedMusic.duration||'',musicCue:true,source:'saved-music',isAd:false,isSponsored:false,isShort:false,box:[0,0,1,1]};
     if(io.browser&&youtubeApp&&request.cachedMusic&&request.verb==='play'&&
        !(resultsPage?.pathname==='/watch'&&resultsPage.searchParams.get('v')&&
-         resultsPage.searchParams.get('v')===youtubePage(saved.link)?.searchParams.get('v')))
-      return offerMusic([saved],'Previously played, not visible on this page');
+         resultsPage.searchParams.get('v')===youtubePage(saved.link)?.searchParams.get('v'))){
+      const winner=backgroundWinner([saved]);
+      if(!winner)return offerMusic([saved],'Previously played, not visible on this page');
+      direct=[winner];
+    }
     view={...view,items:layoutItems([saved,...view.items])};
   }
   const positional=/\b(first|second|third|last|top|bottom)(?: row| column)?\b/i.test(request.phrase);
@@ -1079,6 +1098,11 @@ async function resolveScreenItem(request,io){
       // A settled title plus fresh candidate controls can go straight to
       // confirmation. Still wait for a blank or stale page to populate.
       if(hiddenSearch(result.expectedUrl)&&(poll>=1||relatedChoices().length))return false;
+      // After two empty reads of the exact results URL, switch to the local
+      // page reader instead of waiting almost another second for UI Automation.
+      if(poll===1&&plainTitle&&lookup&&youtubePage(result.expectedUrl)?.pathname==='/results'&&
+         observedPage(result.expectedUrl,view.url)&&view.window===originalPage.window&&
+         !view.items.length&&!view.rows.length)return true;
       if(observedPage(result.expectedUrl,view.url)&&(poll===2||poll===1&&plainTitle&&captionMatches(youtubePage(result.expectedUrl))||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
     }
     return false;
@@ -1119,7 +1143,7 @@ async function resolveScreenItem(request,io){
     io.trace(view.items.map(itemView),{id:null,reason:'The selected tile is no longer visible'},ranks,view);
     return 'That result has moved or is no longer visible. Ask me to find it again.';
   }
-  if(!item&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
+  if(!item&&!(youtubeApp&&request.verb==='play'&&direct.length)&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
     const stages=io.searchStages?.(request,query,view)||['current'];
     for(const stage of stages){
       if(stage==='youtube-search'&&alreadySearched){
@@ -1142,6 +1166,11 @@ async function resolveScreenItem(request,io){
           const exact=visibleTitleMatches(result.items,titleQuery);
           const related=rankedVisibleTitles(result.items,titleQuery);
           const options=exact.length?exact:related;
+          const winner=backgroundWinner(options);
+          if(winner){
+            view={...view,items:layoutItems([winner])};
+            direct=view.items;item=direct[0];ranks=ranksNow();break;
+          }
           if(options.length)return offerMusic(options,'Other YouTube results, not visible on this page');
           continue;
         }
