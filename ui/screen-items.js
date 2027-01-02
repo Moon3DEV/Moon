@@ -769,7 +769,7 @@ async function resolveScreenItem(request,io){
     if(result.accessibility==='empty')io.note('Opera accessibility tree empty','No named tile controls were exposed.');
     const same=result.cached&&cache?.stamp===result.stamp&&cache.window===result.window&&cache.url===result.url&&cache.title===result.title;
     const rows=same?cache.rows:result.rows||[];
-    const app=mediaAppId(io.app,result.url);
+    const app=mediaAppId(io.app,result.url||io.youtubeHome);
     const titleQuery=['youtube','youtube-music'].includes(app)?requestedTitle:'';
     const reuse=same&&(request.selected?.visual||cache.titleQuery===titleQuery&&
       (!request.selected||cache.items.some(item=>item.key===request.selected.key)));
@@ -793,7 +793,7 @@ async function resolveScreenItem(request,io){
     }
   }
   const originalPage={...view,rows:[...(view.rows||[])],items:(view.items||[]).map(item=>({...item}))};
-  request={...request,app:mediaAppId(io.app,view.url)};
+  request={...request,app:mediaAppId(io.app,view.url||io.youtubeHome)};
   if(request.transport||request.verb==='add')return io.follow(request,view);
   const pageReads=new Set(),pageVisionPhases=new Set(),cropReads=new Set();
   const pageReadCount={search:0,original:0};
@@ -1009,11 +1009,14 @@ async function resolveScreenItem(request,io){
     direct=visibleTitleMatches(view.items,titleQuery);
     if(!direct.length)direct=relatedChoices();
   }
-  // A search already showing the requested title must not be replaced
-  // by a remembered URL or a second set of background search results.
+  // Preserve playable on-page matches. If Opera exposes no matches, a
+  // named request may still use the explicitly enabled metadata resolver.
   const onRequestedResults=io.browser&&plainTitle&&request.verb==='play'&&
     currentSearch&&relatedYoutubeTitle(currentSearch,titleQuery);
-  const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel||!!onRequestedResults);
+  const directLookup=io.browser&&youtubeApp&&lookup&&io.metadataEnabled?.()&&
+    !request.visibleOnly&&!request.visibleReference&&!request.pick&&!request.alias&&!request.cachedMusic&&
+    !category&&!/\b(?:first|second|third|last|next|other|random|yesterday|earlier|thumbnail|screen|page)\b/i.test(request.phrase);
+  const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel||!!onRequestedResults&&(!directLookup||direct.length>0));
   // A text node can identify a song, but it is never a click target. Try the
   // existing bounded page reader for a matching tile before leaving this page.
   if(!direct.length&&titleQuery&&(stayHere||!namedTitle&&view.accessibility==='empty'&&titleQuery.includes(' '))){
@@ -1049,9 +1052,9 @@ async function resolveScreenItem(request,io){
   }
   const query=direct.length||stayHere?'':queryFor(request,io.history(),io.facts);
   const rememberedMusic=request.cachedMusic||(request.alias?.url?request.alias:null);
-  function backgroundWinner(options){
+  function backgroundWinner(options,asked=titleQuery){
     if(!titleQuery||stayHere||request.visibleOnly||request.visibleReference||request.selected||request.verb!=='play')return null;
-    const winner=bestRecording(options,titleQuery);
+    const winner=bestRecording(options,asked);
     const url=youtubePage(winner?.link);
     if(!url||url.pathname!=='/watch'||url.searchParams.has('list')||url.searchParams.getAll('v').length!==1||
        !/^[\w-]{11}$/.test(url.searchParams.get('v')))return null;
@@ -1144,7 +1147,13 @@ async function resolveScreenItem(request,io){
     return 'That result has moved or is no longer visible. Ask me to find it again.';
   }
   if(!item&&!(youtubeApp&&request.verb==='play'&&direct.length)&&['play','open','find'].includes(request.verb)&&query.trim()&&(searchFirst||!ranks.some(r=>r.score>=.75))){
-    const stages=io.searchStages?.(request,query,view)||['current'];
+    const stages=[...(io.searchStages?.(request,query,view)||['current'])];
+    // Look up a watch ID without typing into Opera or waiting for a results page.
+    // Preserve screen references and never retry a failed metadata call this turn.
+    if(directLookup&&searchFirst&&stages.includes('yt-dlp')){
+      stages.splice(stages.indexOf('yt-dlp'),1);
+      stages.unshift('yt-dlp');
+    }
     for(const stage of stages){
       if(stage==='youtube-search'&&alreadySearched){
         searched=true;
@@ -1159,14 +1168,25 @@ async function resolveScreenItem(request,io){
         }else if(view.title!==originalPage.title||view.window!==originalPage.window)break;
         await inspectResults('original');
       }else if(stage==='yt-dlp'){
-        io.feed('Searching YouTube metadata · yt dlp');
-        const result=await io.search(query,view,stage);searched=true;
+        io.feed('Finding “'+query+'” on YouTube');
+        const artistHint=directLookup&&!/["“”]|\b(?:called|named|titled|by)\b/i.test(request.phrase)&&
+          /^(.{3,}) from ([^ ]+(?: [^ ]+){0,3})$/.exec(titleQuery);
+        const terms=artistHint?artistHint[1]+' '+artistHint[2]:query;
+        const result=await io.search(terms,view,stage);io.check();
+        if(!result?.items?.length)continue;
+        searched=true;
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
         if(io.browser&&request.verb==='play'&&result?.items?.length){
-          const exact=visibleTitleMatches(result.items,titleQuery);
-          const related=rankedVisibleTitles(result.items,titleQuery);
-          const options=exact.length?exact:related;
-          const winner=backgroundWinner(options);
+          let asked=titleQuery;
+          let exact=visibleTitleMatches(result.items,asked);
+          // Keep literal titles such as "Letters from Home". Otherwise require
+          // the artist in the channel or title, not a description or search rank.
+          if(!exact.length&&artistHint){
+            asked=artistHint[1]+' by '+artistHint[2];
+            exact=visibleTitleMatches(result.items,asked);
+          }
+          const options=exact.length?exact:rankedVisibleTitles(result.items,asked);
+          const winner=backgroundWinner(options,asked);
           if(winner){
             view={...view,items:layoutItems([winner])};
             direct=view.items;item=direct[0];ranks=ranksNow();break;
@@ -1460,6 +1480,7 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
     return result;
   }
   const io={app,get window(){return binding.window;},browser:scope.browser,subject,tool,check,delay,feed,history:read,facts:rankFacts(scope.goal),
+    youtubeHome:youtubePage(helpers.youtubeHome)?.href||youtubePage(binding.url)?.href,
     metadataEnabled:()=>!!helpers.youtubeSearchEnabled?.(),
     musicSearch:/^youtube(?:-music)?$/.test(cleanWords(mediaAppId(scope.app,binding.url||'' )).replace(/ /g,'-')),
     confirmLongMusic:helpers.confirmLongMusic,
@@ -1503,7 +1524,7 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
       let url=null;
       if(stage==='tile-reader')return {tileReader:true};
       if(stage==='yt-dlp'){
-        if(!helpers.youtubeSearchEnabled?.()||!helpers.youtubeSearch)return {items:[],skipped:true};
+        if(agentDry.checked||!helpers.youtubeSearchEnabled?.()||!helpers.youtubeSearch)return {items:[],skipped:true};
         // Bare one-word playback is ambiguous. Ask the optional fallback for
         // music metadata and confirm partial matches instead of opening a series.
         const shortPlay=searchRequest.verb==='play'&&/^[\p{L}\d]+$/u.test(query)&&

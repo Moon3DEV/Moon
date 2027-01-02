@@ -879,7 +879,8 @@ async function runDesktopAgent(target,task,id,invoke=native){
     if(namedItem&&!scope.message&&!scope.readOnly&&!scope.game){
       const resolver=screenResolverIO(scope,binding,tool,invoke,check,{
         browserContext,callObservedModel,ai,
-        youtubeSearchEnabled:()=>window.sophiaMusicSearch?.enabled?.()===true,
+        youtubeHome:site?.home,
+        youtubeSearchEnabled:()=>!dry&&window.sophiaMusicSearch?.enabled?.()===true,
         youtubeSearch:(query,limit)=>window.sophiaMusicSearch?.search(query,limit),
         confirmLongMusic:(item,duration)=>agentQuestion('This result is unusually long',`“${item.title}” is ${duration} long. Play it?`)
       });
