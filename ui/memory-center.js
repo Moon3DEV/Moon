@@ -76,7 +76,135 @@ if(typeof document!=='undefined'){
   function markAliasUsed(app,phrase){const key=normMemory(app)+'|'+normMemory(phrase),all=meta();all.glossary??={};if(all.glossary[key]){all.glossary[key].lastUsedAt=Date.now();writeMeta(all);}}
   function saveAlias(entry){const rows=glossary();if(!upsertGlossaryAlias(rows,entry))return false;writeGlossary(rows);recordMeta('glossary',normMemory(entry.app)+'|'+normMemory(entry.phrase),entry.source||'Learned from correction');return true;}
   function resolveText(text){return resolveMemoryAliases(text,glossary());}
-  window.sophiaMemory={markFactUsed,markAliasUsed,saveAlias,resolveText};
+  const routinesKey='sophie.routines.v1';
+  const routines=()=>parseArray(routinesKey).filter(r=>typeof r?.name==='string'&&typeof r.body==='string');
+  function writeFacts(rows){
+    const value=rows.join('\n');
+    localStorage.setItem('assistant-memory',value);
+    if(typeof preference!=='undefined')preference.value=value;
+  }
+  function discordNames(label){
+    const rows=glossary().filter(x=>normMemory(x.app)==='discord'&&normMemory(x.phrase)===normMemory(label));
+    return rows.map(x=>x.meaning).filter(v=>typeof v==='string'&&/^@?[\p{L}\d_. -]{1,48}$/u.test(v));
+  }
+  // Store the user's wording only. Rebuild and validate every step again on launch.
+  function routineParts(body){
+    return body.split(/\s*(?:[,;]\s*(?:and then |then |and )?|\s+(?:and then|then|and)\s+(?=(?:open|launch|set|start|add|resume|play|calculate)s? ))\s*/i)
+      .map(part=>part.trim().replace(/^(open|launch|set|start|add|resume|play|calculate)s /i,'$1 ')
+        .replace(/^((?:start|set) (?:a )?(?:timer for )?\d+)\s*(m|s|h)\b/i,(_,n,u)=>n+' '+({m:'minutes',s:'seconds',h:'hours'})[u.toLowerCase()]));
+  }
+  function routineSteps(body){
+    if(!body.trim()||/[\r\n]/.test(body))throw Error('Add at least one step.');
+    const parts=routineParts(body);
+    if(parts.length>8||body.length>600)throw Error('Use up to eight short steps.');
+    return parts.map(part=>{
+      const step=notepadCompanionStep(part.replace(/(\d)-minute timer$/i,'$1 minute timer'));
+      if(step&&['timer','note','frame','open','navigate','calculate'].includes(step.op))return step;
+      if(/^(?:resume|play) (?:my )?music$/i.test(part))return plannedStep('media','resume');
+      const open=/^(?:open|launch) (.{1,140})$/i.exec(part);
+      if(open&&/^(?:[\p{L}\d][\p{L}\d .+_-]*|[A-Za-z]:\\[^<>:"|?*\r\n]+)$/u.test(open[1]))
+        return plannedStep('open',open[1]);
+      throw Error('Unsupported routine step “'+part+'”. Try open Blender, resume music, set a 25 minute timer.');
+    });
+  }
+  let proposal=null,recentFact=null;
+  function clearProposal(){proposal=null;recentFact=null;}
+  function personalRequest(words){
+    const old=proposal,prior=recentFact;clearProposal();
+    const text=words.trim().replace(/[.!?]+$/,'');
+    const reply=message=>({kind:'memory',goal:words,remembered:{reply:message}});
+    const offer=(description,save,key=null)=>{
+      proposal={save,key,at:Date.now(),prompt:description+'\nSay “yes” to confirm or “cancel” to leave it unchanged.'};
+      return reply(proposal.prompt);
+    };
+    if(old&&Date.now()-old.at<90000&&dialogue.messages.at(-1)?.content===old.prompt){
+      if(/^(?:save it|yes|yes please|remember that)$/i.test(text))return reply(old.save());
+      if(/^(?:no|cancel|no thanks)$/i.test(text))return reply('Nothing saved.');
+    }
+    const previous=old||prior;
+    const correction=/^(?:no[, ]+|actually[, ]+)?i (?:meant|mean) (.{1,120})$/i.exec(text);
+    if(correction&&previous?.key&&Date.now()-previous.at<90000&&dialogue.messages.at(-1)?.content===previous.prompt)
+      return personalRequest('Remember that my '+previous.key+' is '+correction[1]);
+    const alias=/^(?:(?:actually|no)[, ]+)?when i say (.{1,40}?),? i mean (@?[\p{L}\d_. -]{1,48}) on discord$/iu.exec(text);
+    if(alias){
+      const phrase=alias[1].trim(),meaning=alias[2].trim();
+      const names=discordNames(phrase);
+      return offer('On Discord, use “'+meaning+'” for “'+phrase+'”'+(names.length?' instead of “'+names.join(' / ')+'”':'')+'?',()=>{
+        const rows=glossary().filter(x=>normMemory(x.app)!=='discord'||normMemory(x.phrase)!==normMemory(phrase));
+        writeGlossary([...rows,{app:'discord',phrase,meaning,source:'Confirmed correction',createdAt:Date.now()}]);
+        return 'Saved in the Discord glossary. I’ll show the recipient before sending.';
+      });
+    }
+    const style=/^(?:(?:actually|no)[, ]+)?(?:remember (?:that )?)?i prefer (short|brief|concise|detailed|long|step[ -]by[ -]step) (?:answers|replies|responses)$/i.exec(text);
+    const fact=style?[text,'response style',style[1]+' answers']:/^(?:(?:actually|no)[, ]+)?(?:remember (?:that )?)?my ([\p{L} ]{1,40}?) is (?:now )?(.{1,120})$/iu.exec(text);
+    if(fact&&!/^(?:remember |actually\b|no[, ])/i.test(text)&&
+       !/^(?:name|nickname|(?:current )?project|preferred .+|favou?rite .+|response style|project folder)$/i.test(fact[1]))return null;
+    const lookup=/^(?:what(?: is|['’]s)|forget) my ([\p{L} ]{1,40})$/iu.exec(text);
+    if(fact||lookup){
+      const key=(fact||lookup)[1].trim(),prefix='My '+key+' is ';
+      const matches=facts().filter(x=>normMemory(x).startsWith(prefix.toLowerCase()));
+      if(lookup&&!matches.length)return null;
+      if(fact&&!matches.length&&/^(?:actually|no)\b/i.test(text)&&!/^(?:name|nickname|(?:current )?project|preferred .+|favou?rite .+|response style|project folder)$/i.test(key))return null;
+      if(lookup&&!/^forget /i.test(text)){
+        recentFact={key,at:Date.now(),prompt:matches.join('\n')};
+        return reply(recentFact.prompt);
+      }
+      if(fact&&/\b(?:password|secret|pin|token|key|passcode)\b/i.test(key))return reply('Please keep credentials out of personal memory.');
+      const next=fact?prefix+fact[2]:'';
+      if(next&&matches.includes(next))return reply('Already saved. '+next);
+      return offer((matches.length?'Currently saved: '+matches.join(', ')+'\n':'')+(next||'Forget this fact?'),()=>{
+        const rows=facts().filter(x=>!matches.includes(x));
+        if(next)rows.push(next);
+        if(next&&rows.join('\n').length>2000)return 'Memory is full. Edit saved facts in Memory Center.';
+        writeFacts(rows);
+        if(next)recordMeta('facts',normMemory(next),'Confirmed in chat');
+        if(next)recentFact={key,at:Date.now(),prompt:'Saved. '+next};
+        return next?recentFact.prompt:'Forgot that fact.';
+      },next?key:null);
+    }
+    const create=/^(?:create|save|update|change|replace|make) (?:a |my |the )?routine (?:called |named )?([\p{L}\d _-]{1,40}?)(?:\s*[:,]\s*| that | to )(.+)$/iu.exec(text);
+    const command=/^(run|start|show|preview|delete|forget) (?:my |the )?routine (.+)$/i.exec(text)||
+      /^(run|start|show|preview|delete|forget) (?:my |the )?(.+?) routine$/i.exec(text);
+    const shortcut=/^let['’]s (.+)$/i.exec(text);
+    const append=/^add (.+) to (?:my |the )?(.+?) routine$/i.exec(text);
+    const change=/^(remove|replace|change) step (\d+) (?:in|of|from) (?:my |the )?(.+?) routine(?: (?:with|to) (.+))?$/i.exec(text);
+    if(/^(?:show|list) (?:my )?routines$/i.test(text))return reply(routines().map(r=>r.name+' — '+r.body).join('\n')||'Try “Create routine work: open Blender, set a 25 minute timer”.');
+    if(!create&&!command&&!shortcut&&!append&&!change)return null;
+    const name=(create?.[1]||change?.[3]||append?.[2]||command?.[2]||shortcut[1]).trim();
+    const others=()=>routines().filter(r=>normMemory(r.name)!==normMemory(name));
+    const saved=routines().find(r=>normMemory(r.name)===normMemory(name));
+    if(!create&&!saved)return shortcut?null:reply('No routine named “'+name+'”. Say “list my routines”.');
+    const action=command?.[1].toLowerCase();
+    const describe=parts=>parts.map((step,i)=>(i+1)+'. '+step).join('\n');
+    if(action==='show'||action==='preview')return reply(saved.name+'\n'+describe(routineParts(saved.body)));
+    if(action==='delete'||action==='forget')return offer('Remove routine “'+name+'”?',()=>{
+      localStorage.setItem(routinesKey,JSON.stringify(others()));return 'Removed routine '+name+'.';
+    });
+    const parts=routineParts(create?create[2]:saved.body);
+    if(append)parts.push(...routineParts(append[1]));
+    if(change){
+      const i=Number(change[2])-1,remove=change[1].toLowerCase()==='remove';
+      if(i<0||i>=parts.length)return reply('Choose a step from 1 to '+parts.length+'.');
+      if(remove&&parts.length===1)return reply('That is the only step. Say “delete routine '+name+'” to remove it.');
+      if(remove===!!change[4])return reply('Try “Replace step 1 in my '+name+' routine with open Blender”.');
+      parts.splice(i,1,...(remove?[]:routineParts(change[4])));
+    }
+    const editing=create||append||change;
+    if(editing)for(const [i,part] of parts.entries()){
+      if(!/^open my project folder$/i.test(part))continue;
+      const paths=facts().filter(f=>/^my project folder is [a-z]:\\/i.test(f));
+      if(paths.length!==1)return reply('First tell me “My project folder is C:\\Projects\\Example” with your actual folder.');
+      parts[i]='open '+paths[0].replace(/^my project folder is /i,'');
+    }
+    const body=parts.join(', ');
+    const steps=routineSteps(body);
+    if(!editing)return {kind:'workflow',goal:body,steps};
+    return offer((saved?'Update':'Create')+' routine “'+name+'”?\n'+describe(parts),()=>{
+      localStorage.setItem(routinesKey,JSON.stringify([...others(),{name,body}]));
+      return 'Saved. Say “Run routine '+name+'” or “Let’s '+name+'”.';
+    });
+  }
+  window.sophiaMemory={markFactUsed,markAliasUsed,saveAlias,resolveText,discordNames,personalRequest,clearProposal};
   function dateLabel(value){return value?new Date(value).toLocaleString():'Not used yet';}
   function itemRow(label,value,metaText,saveFn,removeFn){
     const row=document.createElement('article');row.className='memory-row';row.dataset.search=(label+' '+value+' '+metaText).toLowerCase();
@@ -99,8 +227,16 @@ if(typeof document!=='undefined'){
     }
   }
   function renderFacts(){
-    content.replaceChildren();const list=facts(),filter=normMemory(search.value),info=meta();const add=document.createElement('div');add.className='memory-add';const input=document.createElement('input'),button=document.createElement('button');input.placeholder='A fact you want Sophia to remember';button.textContent='Add fact';button.onclick=()=>{const value=input.value.trim();if(!value)return;if(list.some(x=>normMemory(x)===normMemory(value))){status.textContent='That fact is already saved.';return;}list.push(value);localStorage.setItem('assistant-memory',list.join('\n'));recordMeta('facts',normMemory(value));input.value='';status.textContent='Saved locally: '+value;render();};add.append(input,button);content.append(add);
-    for(const fact of list){if(filter&&!normMemory(fact).includes(filter))continue;const key=normMemory(fact),m=info.facts?.[key]||{};content.append(itemRow(fact,fact,`${m.source||'Existing memory'} · created ${dateLabel(m.createdAt)} · last used ${dateLabel(m.lastUsedAt)}`,next=>{if(!next.trim())throw Error('Fact cannot be empty.');const i=list.indexOf(fact);list[i]=next.trim();localStorage.setItem('assistant-memory',list.join('\n'));recordMeta('facts',normMemory(next),'Edited by me');},()=>{localStorage.setItem('assistant-memory',list.filter(x=>x!==fact).join('\n'));}));}
+    content.replaceChildren();const list=facts(),filter=normMemory(search.value),info=meta();const add=document.createElement('div');add.className='memory-add';const input=document.createElement('input'),button=document.createElement('button');input.placeholder='A fact you want Sophia to remember';button.textContent='Add fact';button.onclick=()=>{const value=input.value.trim();if(!value)return;if(list.some(x=>normMemory(x)===normMemory(value))){status.textContent='That fact is already saved.';return;}list.push(value);writeFacts(list);recordMeta('facts',normMemory(value));input.value='';status.textContent='Saved locally: '+value;render();};add.append(input,button);content.append(add);
+    for(const routine of routines()){
+      if(filter&&!normMemory(routine.name+' '+routine.body).includes(filter))continue;
+      const rest=()=>routines().filter(r=>normMemory(r.name)!==normMemory(routine.name));
+      content.append(itemRow('Routine · '+routine.name,routine.body,'Say “Run routine '+routine.name+'”',value=>{
+        const body=value.trim();routineSteps(body);
+        localStorage.setItem(routinesKey,JSON.stringify([...rest(),{name:routine.name,body}]));
+      },()=>localStorage.setItem(routinesKey,JSON.stringify(rest()))));
+    }
+    for(const fact of list){if(filter&&!normMemory(fact).includes(filter))continue;const key=normMemory(fact),m=info.facts?.[key]||{};content.append(itemRow(fact,fact,`${m.source||'Existing memory'} · created ${dateLabel(m.createdAt)} · last used ${dateLabel(m.lastUsedAt)}`,next=>{if(!next.trim())throw Error('Fact cannot be empty.');const i=list.indexOf(fact);list[i]=next.trim();writeFacts(list);recordMeta('facts',normMemory(next),'Edited by me');},()=>{writeFacts(list.filter(x=>x!==fact));}));}
   }
   function renderPreferences(){
     content.replaceChildren();const names={'assistant-display':'Assistant name','island-movement':'Movement','music-frame':'Music frame','sophia-provider':'Chat provider','sophia-claude-model':'Claude model ID','sophia-model':'Local model','sophia-theme':'Accent theme','sophia-motion-level':'Animation level','agent-dry':'Desktop dry run','agent-trusted':'Trusted app names'};const filter=normMemory(search.value);
@@ -148,6 +284,6 @@ if(typeof document!=='undefined'){
   }
   $('memory-import-cancel').onclick=()=>{$('memory-import-preview').hidden=true;pendingImport=null;};
   $('memory-import-apply').onclick=()=>{if(!pendingImport)return;try{const current=collect(),keys=[...$('memory-conflicts').querySelectorAll('[data-replace]:checked')].map(el=>el.dataset.replace),merged=mergeMemoryPayload(current,pendingImport,keys).data;localStorage.setItem('assistant-memory',merged.facts.join('\n'));writeGlossary(merged.glossary);for(const [key,value] of Object.entries(merged.preferences))localStorage.setItem(key,value);localStorage.setItem(approvedKey,JSON.stringify(merged.approvedPlaybooks));$('memory-import-preview').hidden=true;pendingImport=null;window.dispatchEvent(new CustomEvent('sophia-preferences-changed'));status.textContent='Selected memory was merged locally. API keys and passwords were not imported.';render();}catch(e){status.textContent=String(e.message||e);}};
-  $('memory-forget-all').onclick=()=>{if(!confirm('Forget all saved facts, app aliases, conversation history and working task context? This will not remove API keys or app settings.'))return;localStorage.removeItem('assistant-memory');localStorage.removeItem(streamingPlaybookStorageKey());localStorage.removeItem(glossaryKey);localStorage.removeItem(memoryMetaKey);localStorage.removeItem('sophie.session.v1');localStorage.removeItem('sophia-music-query-cache.v1');localStorage.removeItem(approvedKey);window.sophiaConversationMemory?.clear();clearWorking();status.textContent='Saved facts, aliases, conversation and working context were forgotten.';render();};
+  $('memory-forget-all').onclick=()=>{if(!confirm('Forget all saved routines, facts, app aliases, conversation history and working task context? This will not remove API keys or app settings.'))return;proposal=null;localStorage.removeItem(routinesKey);writeFacts([]);localStorage.removeItem('assistant-memory');localStorage.removeItem(streamingPlaybookStorageKey());localStorage.removeItem(glossaryKey);localStorage.removeItem(memoryMetaKey);localStorage.removeItem('sophie.session.v1');localStorage.removeItem('sophia-music-query-cache.v1');localStorage.removeItem(approvedKey);window.sophiaConversationMemory?.clear();clearWorking();status.textContent='Saved facts, aliases, conversation and working context were forgotten.';render();};
   function streamingPlaybookStorageKey(){return 'streaming-glossary';}
 }

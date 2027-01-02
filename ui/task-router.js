@@ -162,6 +162,13 @@ function decideRequest(text,raw,command){
   const pending=requestQuestion;
   requestQuestion=null;
   const goal=text===command?raw:text;
+  if(globalThis.sophiaMemory?.personalRequest&&!(typeof pendingJob!=='undefined'&&pendingJob)&&
+     !(typeof draftAwaiting!=='undefined'&&draftAwaiting)&&!working.choice&&!working.aliasOffer&&!working.visualChoice){
+    try{
+      const personal=globalThis.sophiaMemory.personalRequest(requestBody(raw));
+      if(personal){screenReview=null;inspectionOffer=null;return personal;}
+    }catch(error){return {kind:'memory',goal,remembered:{reply:error.message||'Unable to update personal memory.'}};}
+  }
   const review=screenReview;
   screenReview=null;
   if(review&&Date.now()-review.at<90000&&dialogue.messages.at(-1)===review.message){
