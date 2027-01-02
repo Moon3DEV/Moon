@@ -31,7 +31,9 @@ function fixture(app,rows,options={}){
  const viewport=()=>({width:shotData().width||options.width||920,height:shotData().height||options.height||620});
  const pageRegion=()=>shotData().pageBox||options.pageBox||[0,0,viewport().width,viewport().height];
  const tool=async(op,p={})=>{
-   if(op==='item-list'){const cached=String(p.stamp||'')===String(state.stamp);
+   if(op==='item-list'){
+     if(p.watchProbe)return {watchProbe:true,window:boundWindow,title:state.title,url:state.url,playback:{title:state.track,playing:state.playing,position:record.samples||1,muted:false}};
+     const cached=String(p.stamp||'')===String(state.stamp);
      const current=options.currentMedia||{};
      if(p.progressOnly){
        record.probes=(record.probes||0)+1;
@@ -382,6 +384,20 @@ function fixture(app,rows,options={}){
  assert.match(musicReply,/Playing/);assert.match(musicReply,/The Long Faces - Jane! \(Lyrics\)/);assert.equal(musicSearch.record.ytdlpCalls,1);
  assert(musicSearch.record.searches.some(url=>new URL(url).pathname==='/results'),'Search page is tried before optional yt-dlp.');
  assert(musicSearch.record.searches.some(url=>new URL(url).pathname==='/watch'),'Selected yt-dlp result opens directly in the same tab.');
+
+ const offeredTitle='Michael Jackson - Beat It (Official 4K Video)',offeredLink='https://www.youtube.com/watch?v=abcdefghijk';
+ const offered=fixture('YouTube',[],{browser:true,url:'https://www.youtube.com/results?search_query=beat+it',title:'beat it - YouTube',ytdlpEnabled:true,ytDlp:[
+   {id:'beat-it',title:offeredTitle,channel:'Michael Jackson',durationSeconds:258,link:offeredLink},
+   {id:'beat-it-cover',title:offeredTitle,channel:'MJ Fan Uploads',durationSeconds:258,link:'https://www.youtube.com/watch?v=lmnopqrstuv'}],
+   playOnNavigate:{title:offeredTitle,link:offeredLink},frozen:true});
+ const firstOfferReply=await offered.say('play beat it');assert.match(firstOfferReply,/Choose a number/);
+ const offeredItem=offered.working.visualChoice.items[0];
+ offered.working.screenChoice=offeredItem;
+ const offeredReply=await offered.say('play beat it (selected visible item: '+offeredItem.title+')');
+ assert.match(offeredReply,/Playing/);assert.match(offeredReply,/Beat It/);
+ assert.match(offeredReply,/selected YouTube link and matching player title are active/,'An exact selected watch URL and active matching player are sufficient without a moving playback clock.');
+ assert.equal(offered.record.searches.at(-1),offeredLink,'The numbered choice must open the selected YouTube watch URL directly.');
+ assert(!offered.working.visualChoice,'The pending result list is cleared after selection.');
 
  const disabledDlp=fixture('YouTube',[],{ytdlpEnabled:false});
  await disabledDlp.say('play the song jane');assert.equal(disabledDlp.record.ytdlpCalls,0,'The optional resolver must never run while off.');
