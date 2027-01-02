@@ -491,11 +491,12 @@ function mergeVisualItems(pageItems,visualItems){
 }
 function youtubeOcrResults(request,view,shot,area){
   if(youtubePage(view.url)?.pathname!=='/results')return [];
-  const terms=keywords(request.pick||request.phrase);
+  const terms=keywords(request.pick||youtubeTitleQuery(request)||request.phrase);
   if(!terms.length)return [];
   const rows=(Array.isArray(shot.pageLines)?shot.pageLines:[]).filter(row=>insideBox(row?.box,area)&&typeof row.text==='string');
   const scale=Math.max(.65,Math.min(1.6,area[2]/1720));
-  const titleRows=rows.filter(({text,box})=>box[0]>area[0]+area[2]*.32&&box[1]>area[1]+52*scale&&box[3]>=15*scale&&box[2]>=74*scale&&
+  const titleRows=rows.filter(({text,box})=>box[0]>area[0]+area[2]*.32&&box[1]>area[1]+52*scale&&box[3]>=10*scale&&box[2]>=24*scale&&
+    (box[3]>=15*scale&&box[2]>=74*scale||matchesSongTitle(text,view.titleQuery)||cleanWords(text).startsWith(view.titleQuery+' '))&&
     !/(?:\bstream\s*["“]|\bverse \d|\bchapter \d)/i.test(text));
   return titleRows.flatMap(row=>{
     const title=String(row.text).trim().slice(0,180);
@@ -889,6 +890,19 @@ async function resolveScreenItem(request,io){
     cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(namedTitle);
   let direct=visibleTitleMatches(view.items,titleQuery);
   const titleLabel=titleQuery&&view.rows.find(row=>row.role==='Text'&&matchesSongTitle(row.name,titleQuery));
+  // Opera may omit the query string. Use the tab label only to decide whether
+  // to read local evidence, never as proof of a playable result.
+  const currentSearch=resultsPage?.pathname==='/results'&&titleQuery&&!request.alias&&!request.cachedMusic&&
+    cleanWords(resultsPage.searchParams.get('search_query')||String(view.title||'').replace(/\s*[-·]\s*YouTube.*$/i,''));
+  if(!direct.length&&currentSearch&&(' '+currentSearch+' ').includes(' '+titleQuery+' ')&&
+     !view.items.some(i=>['song','video'].includes(i.type)&&!i.isAd&&!i.isShort)){
+    await readVisualItems('original');
+    direct=visibleTitleMatches(view.items,titleQuery);
+    if(!direct.length&&titleQuery.split(' ').length===1){
+      direct=view.items.filter(i=>i.source==='ocr-page'&&['video','song'].includes(i.type)&&
+        cleanWords(i.title).startsWith(titleQuery+' '));
+    }
+  }
   const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel);
   // A text node can identify a song, but it is never a click target. Try the
   // existing bounded page reader for a matching tile before leaving this page.
