@@ -3,6 +3,14 @@
 // Normalize whole commands only. Keep quoted text, names and multi-step goals intact.
 function normalizeTaskText(text){
   const words=text.trim().replace(/\s+/g,' ');
+  // Correct app names only in command positions, never in messages or editor text.
+  const command=words.replace(/^(?:can|could|would) you (?:please )?/i,'');
+  const spoken=command.replace(/^(open|launch|visit|go to) (?:you tube|you too|you to|your tube|you tub|youtube\.com)(?=$|[, ]+(?:(?:and then|then|and) )?(?:play|watch) )/i,'$1 YouTube')
+    .replace(/^(open|launch) (?:dis cord|disk cord|disco rd|discod)$/i,'$1 Discord')
+    .replace(/^(open|launch) (?:note pad|note bad)$/i,'$1 Notepad')
+    .replace(/^(?:open|launch|visit|go to) youtube[, ]+(?:(?:and then|then|and) )?(?:watch|play) (.+)$/i,'open YouTube and play $1')
+    .replace(/^(play|watch) (.+) on (?:you tube|you too|you to|your tube)$/i,'$1 $2 on YouTube');
+  if(spoken!==command&&/^(?:open|launch|visit|go to|play|watch) /i.test(spoken))return spoken;
   // Correct the command prefix without rewriting titles or later instructions.
   const sequence=words.replace(/^(?:(?:hey|ok|okay) )?(?:can|could|would) (?:you|u|youu) (?:please )?/i,'')
     .replace(/^(?:opne|oepn) /i,'open ');
@@ -315,9 +323,10 @@ function appSequence(text,goal){
     if(!/^(youtube|spotify)$/.test(app)||/\b(?:on|in) (?:youtube|spotify|netflix|opera|chrome)\b/i.test(part))return null;
     // For an explicit new YouTube visit, load named results in the first navigation.
     // Keep references, aliases and relative choices on the ordinary resolver path.
-    const named=/^play (?:(?:the |a )?(?:song|video) (?:(?:called|named|titled) )?)?([\p{L}\d][\p{L}\d '’-]{2,79})$/iu.exec(part);
+    const named=/^play (?:(?:the |a )?(?:song|video|music|track) (?:(?:called|named|titled) )?)?([\p{L}\d][\p{L}\d '’!-]{1,99})$/iu.exec(parts.length===2?part.replace(/^(play (?:.*? )?)["“]([^"“”]+)["”]$/i,'$1$2'):part);
+    if(named)named[1]=named[1].replace(/\bthree d (?=model|print|art|animation|design)/ig,'3D ');
     if(app==='youtube'&&prior.op==='navigate'&&prior.target==='https://www.youtube.com/'&&named&&
-       !/\b(?:my|this|that|it|here|there|first|second|last|next|other|previous|yesterday|earlier|again|some|anything|playlist|mix|random|from|then|if|unless|before|after|without|password|token|secret|email|address|account)\b/i.test(named[1])&&
+       !/\b(?:visible|showing|shown|screen|page|title|thumbnail|my|this|that|it|here|there|first|second|last|next|other|previous|yesterday|earlier|again|some|anything|playlist|mix|random|from|then|if|unless|before|after|without|password|token|secret|email|address|account)\b/i.test(named[1])&&
        !/^(?:a |the )?(?:music|song|video|track)s?$/i.test(named[1])&&
        typeof hasSavedYoutubeTitle==='function'&&!hasSavedYoutubeTitle(named[1])){
       const url=youtubeResultsUrl(named[1]);

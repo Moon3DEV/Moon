@@ -180,7 +180,7 @@ function chatHistory(request){
 async function modelCall(args,transport=native){
   if(typeof countLoopRequest==='function')countLoopRequest();
   expireWorking();const goal=interpretation?.goal||originalTask||args.messages.at(-1).content;
-  if(!args.snapshot&&!args.itemStage&&!args.agentBrain&&!(args.desktopTools===false&&Array.isArray(args.history))){
+  if(!args.snapshot&&!args.itemStage&&!args.agentBrain&&args.desktopTools!==false){
     const front=await transport('active_context').catch(()=>null);
     if(front?.window)observeMemory(front);
   }
