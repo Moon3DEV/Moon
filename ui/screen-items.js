@@ -34,6 +34,7 @@ function mediaAppId(app,url=''){
   return cleanWords(app).split(' ')[0]||'media';
 }
 function youtubePage(value){
+  if(!value)return null;
   try{
     const url=new URL(value);
     if(url.protocol==='https:'&&['youtube.com','www.youtube.com','music.youtube.com'].includes(url.hostname)&&
@@ -147,6 +148,11 @@ function itemIntent(raw){
   const text=input.replace(/^(?:on|in) (?:that same|the same|that|this) (?:screen|page|window)[, ]+(?:(?:can|could) you )?(?:please )?/i,'');
   const selected=/ \(selected visible item: (.+)\)$/i.exec(text);
   let body=selected?text.slice(0,selected.index):text;
+  // Bind these requests to the current page before interpreting the title.
+  const visiblePlay=/^(?:play|watch) (?:the )?(?:visible|currently showing|on[- ]screen) (?:video|song|track|music)(?: called| titled| named)? (.+)$/i.exec(body);
+  if(visiblePlay)body='play '+visiblePlay[1]+' on this page';
+  if(/^(?:play|watch) /i.test(body)&&!/[“"]/.test(body))
+    body=body.replace(/\bthree d (?=model|print|art|animation|design)/ig,'3D ');
   const screenSuffix=/\s+(?:(?:that(?:'s| is)|which is)\s+)?(?:(?:already |currently )?(?:visible|showing|shown|appearing)\s+)?(?:on (?:my |the |this |that )?(?:screen|page)|in (?:the |its )?title)(?: right now)?$/i;
   let visibleOnly=input!==text;
   let visibleReference=false;
@@ -234,13 +240,13 @@ function requestedSongTitle(request){
 }
 function matchesSongTitle(value,title){
   if(!title||!value)return false;
-  const label=value.replace(/\s+(?:\d+:)?\d{1,3}:\d{2}\s*$/,'')
+  const label=value.replace(/\bthree d (?=model|print|art|animation|design)/ig,'3D ').replace(/\s+(?:\d+:)?\d{1,3}:\d{2}\s*$/,'')
     .replace(/\s+\|\s+(?:official )?(?:audio|music video|video|lyrics?|lyric video)$/i,'');
   // Strip presentation labels only. "Remix", "cover" and other versions matter.
   const parts=label.split(/\s+[-\u2013\u2014|]\s+/);
   const matches=part=>{
     const words=cleanWords(part);
-    return words===title||words.replace(/ (?:official )?(?:audio|music video|video|lyrics?|lyric video)$/,'')===title;
+    return words===title||words.replace(/(?: (?:official )?(?:audio|music video|video|lyrics?|lyric video|hd|4k))+$/,'')===title;
   };
   if(matches(label))return true;
   return parts.length===2&&!/\b(?:cover|remix|reaction|karaoke|slowed|sped up)\b/i.test(parts[0])&&matches(parts[1]);
@@ -259,6 +265,13 @@ function visibleTitleMatches(items,title){
 }
 function buildItems(rows,app,titleQuery='',selected=null){
   const list=[];
+  const texts=rows.filter(r=>r.role==='Text'&&r.box&&r.name);
+  const images=rows.filter(r=>r.box&&r.role==='Image');
+  const links=new Map();
+  for(const r of rows)if(r.box&&r.role==='Hyperlink'&&youtubeMediaLink(r.link)){
+    if(!links.has(r.link))links.set(r.link,[]);
+    links.get(r.link).push(r);
+  }
   for(const row of rows){
     if(!row.box||!['Button','Hyperlink','ListItem','DataItem','TreeItem','TabItem','Image','Text'].includes(row.role))continue;
     // Text and image nodes describe a clickable tile; they are not targets.
@@ -268,9 +281,9 @@ function buildItems(rows,app,titleQuery='',selected=null){
     if(type==='button'&&['Text','Image'].includes(row.role))continue;
     const [x,y,w,h]=row.box;
     if(list.some(i=>i.title===row.name&&Math.abs(i.box[0]-x)<8&&Math.abs(i.box[1]-y)<8))continue;
-    const nearbyRows=rows.filter(r=>r!==row&&r.name&&r.role==='Text'&&r.box[0]>=x-5&&r.box[0]<x+w+4&&r.box[1]>=y&&r.box[1]<y+h+64).slice(0,6);
+    const nearbyRows=texts.filter(r=>r.box[0]>=x-5&&r.box[0]<x+w+4&&r.box[1]>=y&&r.box[1]<y+h+64).slice(0,6);
     const nearby=nearbyRows.map(r=>r.name);
-    const shelfRows=rows.filter(r=>r!==row&&r.role==='Text'&&r.box[1]+r.box[3]<=y+18&&y-(r.box[1]+r.box[3])<82&&r.box[0]<x+w&&r.box[0]+r.box[2]>x);
+    const shelfRows=texts.filter(r=>r.box[1]+r.box[3]<=y+18&&y-(r.box[1]+r.box[3])<82&&r.box[0]<x+w&&r.box[0]+r.box[2]>x);
     const shelf=shelfRows.map(r=>r.name).filter(t=>localized.short.test(t)||localized.sponsored.test(t)||localized.mix.test(t)).slice(-2);
     const cues=[row.help,...nearby,...shelf].filter(Boolean).join(' · ').slice(0,260);
     if(type==='video'&&localized.live.test(cues))type='live';
@@ -280,7 +293,7 @@ function buildItems(rows,app,titleQuery='',selected=null){
     const title=(credit?credit[1]:row.name).replace(/^(?:play song|play track|play video|play playlist|play)\s+(?!all$)/i,'').trim()||row.name;
     const sponsored=localized.sponsored.test(row.name+' '+cues);
     const item={key:row.key,name:row.name,title,type,box:row.box,cues,playing:/\b(?:now|currently) playing\b/i.test(row.name+' '+cues),isAd:type==='ad'||sponsored,isSponsored:sponsored,isShort:type==='short'||localized.short.test(cues)};
-    const imageMatches=rows.filter(r=>r!==row&&(r.role==='Image'||r.role==='Hyperlink'&&youtubeMediaLink(r.link)&&r.link===row.link))
+    const imageMatches=images.concat(links.get(row.link)||[]).filter(r=>r!==row)
       .map(r=>({row:r,score:thumbnailAssociation(r,row)+(r.link&&r.link===row.link?1:0)}))
       .filter(match=>match.score>0).sort((a,b)=>b.score-a.score);
     const [image,runnerUp]=imageMatches;
@@ -1193,10 +1206,10 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
     const before=await helpers.browserContext?.(null,args.url);
     const result=await tool(toolName,args);
     if(before&&!result?.dry){
-      await delay(350);
+      await delay(90);
       const placement=await helpers.browserContext(before,args.url);
       if(placement&&!placement.verified){
-        await delay(600);
+        await delay(450);
         await helpers.browserContext(before,args.url);
       }
     }

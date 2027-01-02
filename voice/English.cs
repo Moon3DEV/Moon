@@ -26,6 +26,12 @@ internal static class English {
     [DllImport("libvosk",CallingConvention=CallingConvention.Cdecl)] static extern IntPtr vosk_recognizer_partial_result(IntPtr r);
     [DllImport("libvosk",CallingConvention=CallingConvention.Cdecl)] static extern void vosk_recognizer_reset(IntPtr r);
     [DllImport("libvosk",CallingConvention=CallingConvention.Cdecl)] static extern void vosk_recognizer_set_words(IntPtr r,int on);
+    // Only hold incomplete command prefixes. A complete command keeps its normal endpoint.
+    static bool WaitingForObject(string text){
+        return System.Text.RegularExpressions.Regex.IsMatch(text,
+            @"^(?:(?:hey )?(?:sophie|sophia|moon) )?(?:(?:can|could|would) you )?(?:please )?(?:(?:open|launch|go to) (?:you ?tube|spotify) (?:and |then |and then )?)?(?:play(?: (?:the |a )?(?:song|music|track|video)(?: called| titled| named)?)?|search for|open|launch|set a timer for)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
     public static void Devices(){
         var names=new List<string>();
         for(int i=0;i<WaveIn.DeviceCount;i++)names.Add(WaveIn.GetCapabilities(i).ProductName);
@@ -74,6 +80,7 @@ internal static class English {
                         if(final){
                             last="";
                             if(words.Length>0){
+                                last="";
                                 fallback=(fallback+" "+words).Trim();ending=true;afterEndpoint=0;
                                 object detail;reliable=true;
                                 if(packet.TryGetValue("result",out detail)){
@@ -87,8 +94,10 @@ internal static class English {
                         }
                         // Wait through short mid-command pauses. If the small decoder misses an
                         // utterance completely, sustained voice followed by silence still reaches Parakeet.
-                        bool complete=precise==null?final && fallback.Length>0:
-                            (ending && (quiet>=12000 || afterEndpoint>=6720))||(voiced>=3200 && quiet>=19200)||audio.Length>=800000;
+                        bool waiting=ending && WaitingForObject(fallback);
+                        bool complete=precise==null?ending && fallback.Length>0 && (!waiting || afterEndpoint>=14400):
+                            (ending && !waiting && (quiet>=12000 || afterEndpoint>=6720))||
+                            (voiced>=3200 && quiet>=(waiting?28800:19200))||audio.Length>=800000;
                         if(!complete)return;
                         string transcript=precise==null?"":precise.Transcribe(audio.GetBuffer(),(int)audio.Length);
                         if(transcript.Length==0 && reliable)transcript=fallback;
@@ -126,7 +135,18 @@ internal static class English {
             vosk_recognizer_set_max_alternatives(rec,3);string[] choices=new string[0];
             if(wav!=null){
                 using(var input=new WaveFileReader(wav))using(var pcm=new WaveFormatConversionStream(new WaveFormat(16000,16,1),input)){
-                    var buffer=new byte[3200];int n;while((n=pcm.Read(buffer,0,buffer.Length))>0){if(vosk_recognizer_accept_waveform(rec,buffer,n)>0){choices=Choices(vosk_recognizer_result(rec));if(choices.Length>0)break;}}
+                    var buffer=new byte[3200];int n;
+                    var segments=new List<string[]>();
+                    while((n=pcm.Read(buffer,0,buffer.Length))>0){
+                        if(vosk_recognizer_accept_waveform(rec,buffer,n)>0){
+                            var segment=Choices(vosk_recognizer_result(rec));
+                            if(segment.Length>0)segments.Add(segment);
+                        }
+                    }
+                    var tail=Choices(vosk_recognizer_final_result(rec));
+                    if(tail.Length>0)segments.Add(tail);
+                    if(segments.Count>0)choices=Enumerable.Range(0,segments.Max(s=>s.Length))
+                        .Select(i=>String.Join(" ",segments.Select(s=>s[i<s.Length?i:0]))).Distinct().ToArray();
                 }
             }else{
                 using(var done=new ManualResetEventSlim(false))using(var stopped=new ManualResetEventSlim(false))using(var mic=new WaveInEvent()){
@@ -136,7 +156,7 @@ internal static class English {
                     mic.StartRecording();done.Wait(20000);mic.StopRecording();stopped.Wait();
                 }
             }
-            if(choices.Length==0)choices=Choices(vosk_recognizer_final_result(rec));
+            if(wav==null && choices.Length==0)choices=Choices(vosk_recognizer_final_result(rec));
             if(choices.Length==0){Emit(new{error="No clear English speech heard. Check your Windows input device and try again."});return 1;}
             Emit(new{text=choices[0],alternatives=choices,engine="Vosk"});return 0;
         }finally{vosk_recognizer_free(rec);vosk_model_free(model);}
