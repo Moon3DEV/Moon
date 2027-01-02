@@ -251,12 +251,49 @@ function matchesSongTitle(value,title){
   if(matches(label))return true;
   return parts.length===2&&!/\b(?:cover|remix|reaction|karaoke|slowed|sped up)\b/i.test(parts[0])&&matches(parts[1]);
 }
+// Compare title words in order, never description text or thumbnail captions.
+// Require explicit artist and version words, even for an approximate match.
+function visibleTitleScore(item,query){
+  if(!query||!['video','song'].includes(item.type)||item.isAd||item.isShort||item.isSponsored)return 0;
+  const split=query.lastIndexOf(' by '),label=cleanWords(item.title);
+  const name=split<0?query:query.slice(0,split),artist=split<0?'':query.slice(split+4);
+  if(!name||!label)return 0;
+  const has=(s,q)=>(' '+s+' ').includes(' '+q+' ');
+  if(artist&&!has(label,artist)&&!has(cleanWords(item.channel||item.artist||''),artist))return 0;
+  if(matchesSongTitle(item.title,name))return 100;
+  if(item.source==='ocr-page'&&matchesSongTitle(item.title.replace(/\s+I\s+.+$/,''),name))return 99;
+  const versions=['slowed','ultra','remix','sped','live','cover','instrumental','acoustic','karaoke','reverb'];
+  if(versions.some(v=>has(name,v)&&!has(label,v)))return 0;
+  if(/\b(?:compilation|episode|reaction|tutorial|scene pack|for kids|trailer)\b/.test(label)&&
+     !/\b(?:compilation|episode|reaction|tutorial|scene pack|for kids|trailer)\b/.test(name))return 0;
+  const words=name.split(' '),parts=label.split(' ');
+  let best=0;
+  for(let i=0;i+words.length<=parts.length;i++){
+    let misses=0;
+    for(let j=0;j<words.length;j++){
+      const a=words[j],b=parts[i+j];
+      if(a===b)continue;
+      if(++misses>1||Math.min(a.length,b.length)<5||similar(a,b)<.67){misses=2;break;}
+    }
+    if(misses>1)continue;
+    const extra=parts.length-words.length;
+    const variant=versions.some(v=>has(label,v)&&!has(name,v));
+    best=Math.max(best,90-Math.min(32,extra*4)-(i?6:0)-(variant?8:0)-misses*12);
+  }
+  return best;
+}
+function rankedVisibleTitles(items,query){
+  const ranked=items.map(item=>({item,score:visibleTitleScore(item,query)}))
+    .filter(r=>r.score>0).sort((a,b)=>b.score-a.score);
+  return ranked.filter(r=>r.score>=ranked[0].score-12)
+    .sort((a,b)=>Math.round(b.score/4)-Math.round(a.score/4)||a.item.box[1]-b.item.box[1]).map(r=>r.item);
+}
 function visibleTitleMatches(items,title){
   if(!title)return [];
   const videos=new Set();
   return items.filter(item=>{
     if(!['video','song'].includes(item.type)||item.isAd||item.isSponsored||item.isShort||
-      !matchesSongTitle(item.title,title))return false;
+      !(matchesSongTitle(item.title,title)||title.includes(' by ')&&visibleTitleScore(item,title)===100))return false;
     if(!item.link)return true;
     const url=youtubePage(item.link),id=url?.searchParams.get('v');
     if(url?.pathname!=='/watch'||!/^[\w-]{1,120}$/.test(id||'')||videos.has(id))return false;
@@ -321,7 +358,7 @@ function buildItems(rows,app,titleQuery='',selected=null){
     list.push(item);
   }
   // Check all controls returned by Windows before limiting the model inventory.
-  const priority=new Set(visibleTitleMatches(list,titleQuery));
+  const priority=new Set([...visibleTitleMatches(list,titleQuery),...rankedVisibleTitles(list,titleQuery).slice(0,5)]);
   if(selected?.key)for(const item of list)if(item.key===selected.key&&item.title===selected.title)priority.add(item);
   list.sort((a,b)=>Number(priority.has(b))-Number(priority.has(a))||Number(mediaTypes.includes(b.type))-Number(mediaTypes.includes(a.type)));
   return layoutItems(list.slice(0,25));
@@ -516,7 +553,7 @@ function youtubeOcrResults(request,view,shot,area){
   return titleRows.flatMap(row=>{
     const title=String(row.text).trim().slice(0,180);
     const words=cleanWords(title).split(' ');
-    if((!terms.every(term=>words.includes(term))&&!relatedYoutubeTitle(title,view.titleQuery))||view.items.some(item=>item.isAd&&cleanWords(item.title)===cleanWords(title)))return [];
+    if(view.items.some(item=>item.isAd&&cleanWords(item.title)===cleanWords(title)))return [];
     const [x,y,,h]=row.box;
     const sameColumn=near=>Math.abs(near.box[0]-x)<100*scale;
     // Observe the label next to the result rather than text inside its artwork.
@@ -533,6 +570,7 @@ function youtubeOcrResults(request,view,shot,area){
       x-near.box[0]<96*scale&&near.box[1]>=y+35*scale&&near.box[1]<maxY);
     const type=localized.mix.test(title)?'mix':localized.playlist.test(title)?'playlist':musicCue?'song':'video';
     const channel=meta.find(near=>near.box[1]>y+24*scale&&near.box[1]<y+82*scale&&!viewCount.test(near.text)&&!/\b(?:by|ago)\b/i.test(near.text))?.text||'';
+    if(!terms.every(term=>words.includes(term))&&!visibleTitleScore({title,channel,type},view.titleQuery))return [];
     return [{key:'ocr-result-'+cleanWords(title)+'-'+Math.round(x/48)+'-'+Math.round(y/48),name:title,title,type,
       box:row.box,channel,duration:runtime?.text||'',pageText:title,musicCue,visual:true,source:'ocr-page',needsChoice:true}];
   }).slice(0,5);
@@ -911,10 +949,9 @@ async function resolveScreenItem(request,io){
   const alreadySearched=!!plainTitle&&resultsPage?.pathname==='/results'&&
     cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(plainTitle);
   function relatedChoices(){
-    if(!plainTitle||request.verb!=='play'||request.selected||request.alias||request.cachedMusic||
-       (view.url?youtubePage(view.url)?.pathname!=='/results':!youtubeResultsCaption(view)))return [];
-    return view.items.filter(i=>['song','video'].includes(i.type)&&!i.isAd&&!i.isSponsored&&!i.isShort&&
-      (i.source==='ocr-page'||view.url&&validYoutubeLink(i.link))&&relatedYoutubeTitle(i.title,titleQuery))
+    if(!(plainTitle||request.visibleOnly&&titleQuery)||request.verb!=='play'||request.selected||request.alias||request.cachedMusic||
+       (view.url?!youtubePage(view.url):!youtubeResultsCaption(view)))return [];
+    return rankedVisibleTitles(view.items.filter(i=>i.source==='ocr-page'||view.url&&validYoutubeLink(i.link)),titleQuery)
       .slice(0,5).map(i=>({...i,needsChoice:true,related:true}));
   }
   let direct=visibleTitleMatches(view.items,titleQuery);
@@ -939,6 +976,7 @@ async function resolveScreenItem(request,io){
   if(!direct.length&&titleQuery&&(stayHere||!namedTitle&&view.accessibility==='empty'&&titleQuery.includes(' '))){
     await readVisualItems('original');
     direct=visibleTitleMatches(view.items,titleQuery);
+    if(!direct.length)direct=relatedChoices();
     if(titleLabel&&!direct.length){
       io.trace(view.items.map(itemView),{id:null,reason:'Visible title has no matching playable control'},ranksNow(),view);
       return 'I can see the title “'+titleLabel.name+'”, but I couldn’t identify its playable tile. I stayed on this page and didn’t click.';
@@ -1066,7 +1104,7 @@ async function resolveScreenItem(request,io){
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
         if(io.browser&&request.verb==='play'&&result?.items?.length){
           const exact=visibleTitleMatches(result.items,titleQuery);
-          const related=result.items.filter(i=>relatedYoutubeTitle(i.title,titleQuery));
+          const related=rankedVisibleTitles(result.items,titleQuery);
           const options=exact.length?exact:related;
           if(options.length)return offerMusic(options,'Other YouTube results, not visible on this page');
           continue;
@@ -1177,6 +1215,14 @@ async function resolveScreenItem(request,io){
     }
     if(!options.length&&thumbnailCapabilityError&&youtubeApp)return 'I couldn’t read a playable YouTube result. '+thumbnailCapabilityError+' Can you share the title or link?';
     return (searched?'After looking again, ':'')+'I see '+(options.map(i=>'“'+i.title+'”').join(', ')||'no identifiable items')+'.'+(thumbnailCapabilityError&&youtubeApp?' Thumbnail inspection was unavailable: '+thumbnailCapabilityError.replace(/[. ]+$/,'')+'. I did not guess or click.':'')+' Which item did you mean?';
+  }
+  // A generic rank (including a channel or description match) must not
+  // override an explicit artist or version when no title qualified.
+  if(youtubeApp&&plainTitle&&!request.selected&&!request.alias&&!request.cachedMusic&&
+     /\b(?:by|slowed|remix|sped|acoustic|instrumental|karaoke)\b/.test(titleQuery)&&
+     !visibleTitleScore(item,titleQuery)&&!matchesSongTitle(item.title,titleQuery)){
+    io.trace(view.items.map(itemView),{id:null,reason:'Artist or version missing from visible result'},ranks,view);
+    return 'I couldn’t match the requested artist or version. I didn’t click.';
   }
   const weakThumbnailTerms=thumbnailOnlyTerms(item,userPhrase);
   const wordConfidence=thumbnailConfidenceFor(item,weakThumbnailTerms);

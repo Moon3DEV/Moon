@@ -50,7 +50,12 @@ body { --accent: #8ab3ff; }
 #remote #dismiss:hover,
 #remote #dismiss:focus-visible { color: #edf2fb; background: #202a3a; }
 
+/* Keep artwork intrinsic and give the text exactly the remaining space,
+   including while WebView resizes or swaps fonts. */
 #remote .track-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   min-width: 0;
   gap: 11px;
   padding-block: 4px;
@@ -93,10 +98,12 @@ body { --accent: #8ab3ff; }
   60%, 100% { opacity: 0; transform: translateX(74%) rotate(18deg); }
 }
 
-#remote .metadata { flex: 1 1 0%; min-width: 0; }
+#remote .metadata { min-width: 0; contain: inline-size; }
 
 #remote h1,
 #remote p {
+  display: block;
+  width: 100%;
   overflow: hidden;
   margin: 0;
   text-overflow: ellipsis;
