@@ -194,7 +194,7 @@ function renderSophieReply(node,value){
   node.replaceChildren(fragment);
 }
 let coreReplyTimer=0;
-function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function'){rememberMessage(who,words);window.setSophiaCoreState?.('replying','Replying');clearTimeout(coreReplyTimer);coreReplyTimer=setTimeout(()=>{if(!window.sophiaBusy&&!agentRunning&&!listening)window.setSophiaCoreState?.('idle','Ready when you are');},1200);}byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;if(who==='assistant')renderSophieReply(p,words);else p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});if(who==='assistant')renderMediaChoices();}
+function turn(who,words){if(who==='assistant'&&typeof rememberMessage==='function'){rememberMessage(who,words);window.setSophiaCoreState?.('replying','Replying');clearTimeout(coreReplyTimer);coreReplyTimer=setTimeout(()=>{if(!window.sophiaBusy&&!agentRunning&&!listening)window.setSophiaCoreState?.('idle','Ready when you are');},1200);}byId('greeting').hidden=true;const p=document.createElement('p');p.className='utterance '+who;if(who==='assistant')renderSophieReply(p,typeof mediaDisplayText==='function'?mediaDisplayText(words):words);else p.textContent=words;byId('transcript').append(p);p.scrollIntoView({block:'nearest'});if(who==='assistant')renderMediaChoices();}
 function basic(t){
   if(/\btimer|countdown/i.test(t))return deadline?'Your timer has '+byId('count').textContent+' remaining.':'There’s no timer running. Pick a preset in Timer to start one.';
   if(/\btime\b/i.test(t))return 'It’s '+time.format(Date.now())+'.';

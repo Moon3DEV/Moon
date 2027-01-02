@@ -512,7 +512,18 @@ body[data-motion-level=full]:not([data-page-hidden]) #pill[data-mode=open] #pill
   font-variant-numeric: tabular-nums;
 }
 .media-choice-text { display: grid; min-width: 0; gap: 2px; }
-.media-choice-text strong { overflow: hidden; color: #eef3ff; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.media-choice-text strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: #eef3ff;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  white-space: normal;
+}
 .media-choice-text small { overflow: hidden; color: #95a4be; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 #p-ask #chat-form #send.ready, #pill[data-listening] #p-ask #chat-form #mic {
   background: var(--accent);
