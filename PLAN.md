@@ -17,7 +17,7 @@ Anyone on the project can edit this file, by hand or with an AI. Pull the newest
 | YouTube result tile recovery (offline tested, PR #67) | Codex | fix/youtube-result-tiles | ui/screen-items.js |
 | YouTube empty reader (offline tested, PR #68) | Codex | fix/youtube-empty-reader | ui/screen-items.js |
 | Visible music first (offline tested, PR #69) | Codex | fix/visible-music-first | ui/screen-items.js |
-| Native YouTube result recovery | Codex | fix/youtube-native-results | ui/screen-items.js |
+| Native YouTube result recovery (offline tested, PR #70) | Codex | fix/youtube-native-results | ui/screen-items.js |
 | Personal facts, corrections and editable routines (offline checks passed, PR #65) | Codex | feat/personal-routines | ui/memory-center.js, ui/memory.js, ui/task-router.js |
 | Chat typography (implemented, PR #64) | Codex | polish/chat-typography | ui/sophia.js, ui/island.js, ui/moon-visual.css |
 | Faster YouTube, task routing and speech handling (offline tested, PR #66) | Codex | perf/youtube-voice | ui/screen-items.js, ui/task-router.js, ui/memory.js, voice/English.cs |
