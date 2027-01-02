@@ -489,6 +489,16 @@ function mergeVisualItems(pageItems,visualItems){
   }
   return layoutItems(merged);
 }
+// Compare complete words. A doubled-letter spelling difference can suggest
+// a choice, but must never authorize playback.
+function relatedYoutubeTitle(value,query){
+  if(!query)return false;
+  const title=' '+cleanWords(value)+' ',phrase=' '+query+' ';
+  if(title.includes(phrase))return true;
+  if(!query.includes(' ')||query.length<7)return false;
+  const fold=s=>s.replace(/([a-z])\1+/g,'$1');
+  return fold(title).includes(fold(phrase));
+}
 function youtubeOcrResults(request,view,shot,area){
   if(youtubePage(view.url)?.pathname!=='/results')return [];
   const terms=keywords(request.pick||youtubeTitleQuery(request)||request.phrase);
@@ -496,12 +506,12 @@ function youtubeOcrResults(request,view,shot,area){
   const rows=(Array.isArray(shot.pageLines)?shot.pageLines:[]).filter(row=>insideBox(row?.box,area)&&typeof row.text==='string');
   const scale=Math.max(.65,Math.min(1.6,area[2]/1720));
   const titleRows=rows.filter(({text,box})=>box[0]>area[0]+area[2]*.32&&box[1]>area[1]+52*scale&&box[3]>=10*scale&&box[2]>=24*scale&&
-    (box[3]>=15*scale&&box[2]>=74*scale||matchesSongTitle(text,view.titleQuery)||cleanWords(text).startsWith(view.titleQuery+' '))&&
+    (box[3]>=15*scale&&box[2]>=74*scale||relatedYoutubeTitle(text,view.titleQuery))&&
     !/(?:\bstream\s*["“]|\bverse \d|\bchapter \d)/i.test(text));
   return titleRows.flatMap(row=>{
     const title=String(row.text).trim().slice(0,180);
     const words=cleanWords(title).split(' ');
-    if(!terms.every(term=>words.includes(term))||view.items.some(item=>item.isAd&&cleanWords(item.title)===cleanWords(title)))return [];
+    if((!terms.every(term=>words.includes(term))&&!relatedYoutubeTitle(title,view.titleQuery))||view.items.some(item=>item.isAd&&cleanWords(item.title)===cleanWords(title)))return [];
     const [x,y,,h]=row.box;
     const sameColumn=near=>Math.abs(near.box[0]-x)<100*scale;
     // Observe the label next to the result rather than text inside its artwork.
@@ -509,13 +519,14 @@ function youtubeOcrResults(request,view,shot,area){
     const cues=meta.map(near=>near.text).join(' · ');
     if(localized.sponsored.test(title+' '+cues)||localized.short.test(title+' '+cues))return [];
     const musicCue=/\b(?:lyrics?|official audio|official music video|topic|vevo|paroles|letra)\b/i.test(title+' '+cues);
-    if(!musicCue&&!/\b(?:views?|vues?|visualiza[cç][oõ]es|mil)\b/i.test(cues)&&!localized.playlist.test(title))return [];
+    const viewCount=/\b(?:views?|vues?|visualiza[cç][oõ]es|mil)\b|\b\d+(?:[.,]\d+)?\s*[KMB]\s*(?:[·•]|há\b|ago\b)/i;
+    if(!musicCue&&!viewCount.test(cues)&&!localized.playlist.test(title))return [];
     const next=titleRows.filter(near=>sameColumn(near)&&near.box[1]>y+115*scale).sort((a,b)=>a.box[1]-b.box[1])[0];
     const maxY=Math.min(y+300*scale,(next?.box[1]??Infinity)-8*scale);
     const runtime=rows.find(near=>/^\d{1,2}:\d{2}(?::\d{2})?$/.test(near.text)&&near.box[0]+near.box[2]<=x&&
       x-near.box[0]<96*scale&&near.box[1]>=y+35*scale&&near.box[1]<maxY);
     const type=localized.mix.test(title)?'mix':localized.playlist.test(title)?'playlist':musicCue?'song':'video';
-    const channel=meta.find(near=>near.box[1]>y+24*scale&&near.box[1]<y+82*scale&&!/\b(?:views?|vues?|mil|views?|by|ago)\b/i.test(near.text))?.text||'';
+    const channel=meta.find(near=>near.box[1]>y+24*scale&&near.box[1]<y+82*scale&&!viewCount.test(near.text)&&!/\b(?:by|ago)\b/i.test(near.text))?.text||'';
     return [{key:'ocr-result-'+cleanWords(title)+'-'+Math.round(x/48)+'-'+Math.round(y/48),name:title,title,type,
       box:row.box,channel,duration:runtime?.text||'',pageText:title,musicCue,visual:true,source:'ocr-page',needsChoice:true}];
   }).slice(0,5);
@@ -890,20 +901,24 @@ async function resolveScreenItem(request,io){
     cleanWords(request.phrase)===titleQuery&&keywords(titleQuery).length===1?titleQuery:'');
   const alreadySearched=!!plainTitle&&resultsPage?.pathname==='/results'&&
     cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(plainTitle);
+  function relatedChoices(){
+    if(!plainTitle||request.verb!=='play'||request.selected||request.alias||request.cachedMusic||
+       youtubePage(view.url)?.pathname!=='/results')return [];
+    return view.items.filter(i=>['song','video'].includes(i.type)&&!i.isAd&&!i.isSponsored&&!i.isShort&&
+      (i.source==='ocr-page'||validYoutubeLink(i.link))&&relatedYoutubeTitle(i.title,titleQuery))
+      .slice(0,5).map(i=>({...i,needsChoice:true,related:true}));
+  }
   let direct=visibleTitleMatches(view.items,titleQuery);
+  if(!direct.length)direct=relatedChoices();
   const titleLabel=titleQuery&&view.rows.find(row=>row.role==='Text'&&matchesSongTitle(row.name,titleQuery));
   // Opera may omit the query string. Use the tab label only to decide whether
   // to read local evidence, never as proof of a playable result.
   const currentSearch=resultsPage?.pathname==='/results'&&titleQuery&&!request.alias&&!request.cachedMusic&&
     cleanWords(resultsPage.searchParams.get('search_query')||String(view.title||'').replace(/\s*[-·]\s*YouTube.*$/i,''));
-  if(!direct.length&&currentSearch&&(' '+currentSearch+' ').includes(' '+titleQuery+' ')&&
-     !view.items.some(i=>['song','video'].includes(i.type)&&!i.isAd&&!i.isShort)){
+  if(!direct.length&&currentSearch&&relatedYoutubeTitle(currentSearch,titleQuery)){
     await readVisualItems('original');
     direct=visibleTitleMatches(view.items,titleQuery);
-    if(!direct.length&&titleQuery.split(' ').length===1){
-      direct=view.items.filter(i=>i.source==='ocr-page'&&['video','song'].includes(i.type)&&
-        cleanWords(i.title).startsWith(titleQuery+' '));
-    }
+    if(!direct.length)direct=relatedChoices();
   }
   const stayHere=youtubeApp&&(request.visibleOnly||!!titleLabel);
   // A text node can identify a song, but it is never a click target. Try the
@@ -928,13 +943,16 @@ async function resolveScreenItem(request,io){
   const searchFirst=youtubeApp&&!direct.length&&!stayHere&&!request.visibleReference&&!strongVisibleMatch&&!request.alias&&!request.cachedMusic&&!request.pick&&!request.selected&&!positional&&keywords(request.phrase).length>0;
   // A hidden query is not proof of navigation. Only offer fresh, matching
   // choices in the same window. Never activate based on the tab caption.
+  function captionMatches(wanted){
+    const caption=String(view.title||'').replace(/^\s*\(\d+\)\s*/,'').replace(/\s*[-·]\s*YouTube(?:\s*[-·].*)?$/i,'');
+    return !!wanted?.searchParams.get('search_query')&&cleanWords(caption)===cleanWords(wanted.searchParams.get('search_query'));
+  }
   function hiddenSearch(expected){
     const wanted=youtubePage(expected),seen=youtubePage(view.url);
     if(!plainTitle||!wanted||!seen||view.window!==originalPage.window||
        wanted.origin!==seen.origin||seen.pathname!=='/results'||wanted.pathname!=='/results'||
        seen.searchParams.has('search_query')||wanted.searchParams.has('sp'))return false;
-    const caption=String(view.title||'').replace(/^\s*\(\d+\)\s*/,'').replace(/\s*[-·]\s*YouTube(?:\s*[-·].*)?$/i,'');
-    return cleanWords(caption)===cleanWords(wanted.searchParams.get('search_query'));
+    return captionMatches(wanted);
   }
   async function waitForPage(result){
     if(result?.verified===false&&!result.expectedUrl)return false;
@@ -943,7 +961,7 @@ async function resolveScreenItem(request,io){
       view=await observe(null);
       if(!result?.expectedUrl)return true;
       if(poll>=1&&hiddenSearch(result.expectedUrl))return false;
-      if(observedPage(result.expectedUrl,view.url)&&(poll===2||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
+      if(observedPage(result.expectedUrl,view.url)&&(poll===2||poll===1&&plainTitle&&captionMatches(youtubePage(result.expectedUrl))||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
     }
     return false;
   }
@@ -957,9 +975,11 @@ async function resolveScreenItem(request,io){
   async function inspectResults(phase){
     // Re-evaluate only the newly observed controls on each new page.
     direct=visibleTitleMatches(view.items,request.pick||request.alias?'':view.titleQuery);
+    if(!direct.length)direct=relatedChoices();
     if(!direct.length){
       await enrich(phase);
       if(namedTitle)direct=visibleTitleMatches(view.items,view.titleQuery);
+      if(!direct.length)direct=relatedChoices();
     }
     ranks=ranksNow();
   }
@@ -1009,17 +1029,17 @@ async function resolveScreenItem(request,io){
         if(!await waitForPage(result)){
           if(stage==='youtube-search'&&request.verb==='play'&&hiddenSearch(result.expectedUrl)){
             let choices=visibleTitleMatches(view.items,titleQuery);
+            if(!choices.length)choices=relatedChoices();
             if(!choices.length){
               await readVisualItems('search',true);
-              choices=view.items.filter(i=>i.source==='ocr-page'&&['video','song'].includes(i.type)&&
-                (matchesSongTitle(i.title,titleQuery)||cleanWords(i.title).startsWith(titleQuery+' ')));
+              choices=relatedChoices();
             }
             if(choices.length){
               choices=choices.slice(0,5);
               const names=choices.map(i=>visibleMusicChoiceName(i,choices));
               io.trace(view.items.map(itemView),{id:null,reason:'Hidden search query, confirm visible title'},ranksNow(),view);
               io.choice(names,choices,{kind:'media'});
-              return 'Which result should I play?\n'+names.map((name,index)=>(index+1)+'. '+name).join('\n');
+              return (names.length===1?'Choose 1 to play this match.':'Which result should I play?')+'\n'+names.map((name,index)=>(index+1)+'. '+name).join('\n');
             }
           }
           io.note('Search page unverified','The current tab did not show the requested search address.');
@@ -1110,7 +1130,7 @@ async function resolveScreenItem(request,io){
   const weakThumbnailTerms=thumbnailOnlyTerms(item,userPhrase);
   const wordConfidence=thumbnailConfidenceFor(item,weakThumbnailTerms);
   if(!request.selected&&(item.needsChoice||wordConfidence<.8)){
-    const reason=item.needsChoice?'Title read by Windows OCR; confirm the visible result':'Thumbnail-only match is below the automatic-action confidence threshold';
+    const reason=item.related?'Confirm related visible title':item.needsChoice?'Title read by Windows OCR; confirm the visible result':'Thumbnail-only match is below the automatic-action confidence threshold';
     io.trace(view.items.map(itemView),{id:null,confidence:item.needsChoice?0:wordConfidence,reason},ranks,view);
     io.choice([visibleMusicChoiceName(item,[item])],[item],{kind:'media'});
     const detail=wordConfidence<.8?'I read “'+weakThumbnailTerms[0]+'” on its thumbnail with low confidence ('+wordConfidence.toFixed(2)+'). Choose 1 if that’s the one.':
