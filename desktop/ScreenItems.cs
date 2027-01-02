@@ -124,7 +124,7 @@ internal static partial class InputControl {
                 var value=((ValuePattern)pattern).Current.Value;Uri url;
                 if(Uri.TryCreate(value,UriKind.Absolute,out url)&&(url.Scheme=="http"||url.Scheme=="https")&&String.IsNullOrEmpty(url.UserInfo))return Clip(url.AbsoluteUri,600);
             }
-            var help=element.Current.HelpText;Uri helpUrl;
+            var help=element.Cached.HelpText;Uri helpUrl;
             if(Uri.TryCreate(help,UriKind.Absolute,out helpUrl)&&(helpUrl.Scheme=="http"||helpUrl.Scheme=="https")&&String.IsNullOrEmpty(helpUrl.UserInfo))return Clip(helpUrl.AbsoluteUri,600);
         }catch(ElementNotAvailableException){}catch(InvalidOperationException){}catch(UnauthorizedAccessException){}
         return "";
@@ -145,7 +145,7 @@ internal static partial class InputControl {
         }
         return found;
     }
-    static List<VisibleNode> VisibleNodes(Rectangle area,Point origin,bool browser,bool narrow,out bool limited,out int[] pageBox){
+    static List<VisibleNode> VisibleNodes(Rectangle area,Point origin,bool browser,bool narrow,out bool limited,out int[] pageBox,string targetKey=null){
         var root=AutomationElement.FromHandle(bound);
         var viewport=new Rectangle(origin.x,origin.y,area.Width,area.Height);
         var content=Rectangle.Empty;
@@ -172,9 +172,14 @@ internal static partial class InputControl {
                 var element=scan.Element;
                 var key=String.Join(".",element.GetRuntimeId());
                 if(!keys.Add(key))continue;
+                // Activation needs only the live target, within the original scan budget.
+                if(targetKey!=null&&key!=targetKey){
+                    if(keys.Count>=(narrow?75:180))break;
+                    continue;
+                }
                 rows.Add(new VisibleNode{key=key,name=Clip(c.Name,180),role=c.ControlType.ProgrammaticName.Replace("ControlType.",""),help=Clip(c.HelpText,100),automation=Clip(c.AutomationId,60),link=c.ControlType==ControlType.Hyperlink?AccessibleLink(element):"",selected=c.ControlType==ControlType.TabItem&&Selected(element)==true,enabled=c.IsEnabled,element=element,
                     box=new[]{clipped.Left-origin.x,clipped.Top-origin.y,clipped.Width,clipped.Height}});
-                if(rows.Count>=(narrow?75:180))break;
+                if(targetKey!=null||rows.Count>=(narrow?75:180))break;
             }catch(ElementNotAvailableException){}
         }
         limited=budget.Exhausted||rows.Count>=(narrow?75:180);
@@ -365,10 +370,16 @@ internal static partial class InputControl {
                 if(stamp!=str("stamp"))rows=VisibleNodes(area,origin,browser,narrow,out limited,out pageBox);
             }
             var cached=stamp==str("stamp");
-            // The retry must not wait on a second Windows media COM call.
-            var playback=narrow&&browser?null:PlaybackInfo();
+            // A title lookup on a non-player page needs cards only. Playback verification
+            // always requests its own fresh media sample after activation.
+            Uri lookupPage;
+            bool lookup=browser&&Flag(arg,"titleLookup")&&Uri.TryCreate(url,UriKind.Absolute,out lookupPage)
+                &&lookupPage.Scheme=="https"&&lookupPage.IsDefaultPort&&lookupPage.UserInfo==""
+                &&(lookupPage.Host=="www.youtube.com"||lookupPage.Host=="youtube.com")
+                &&(lookupPage.AbsolutePath=="/"||lookupPage.AbsolutePath=="/results");
+            var playback=(narrow&&browser)||lookup?null:PlaybackInfo();
             Check();
-            Output(new{stamp,cached,rows=cached?null:rows,title,url,window=WindowToken(),width=area.Width,height=area.Height,pageBox,playback,seek=browser&&!narrow?SeekValue(rows):null,limited,accessibility=browser?(cached?"cached":rows!=null&&rows.Count>0?"available":"empty"):"not-browser"});return;
+            Output(new{stamp,cached,rows=cached?null:rows,title,url,window=WindowToken(),width=area.Width,height=area.Height,pageBox,playback,seek=browser&&!narrow&&!lookup?SeekValue(rows):null,limited,accessibility=browser?(cached?"cached":rows!=null&&rows.Count>0?"available":"empty"):"not-browser"});return;
         }
         bool ignored;
         int[] ignoredPage;
@@ -403,7 +414,7 @@ internal static partial class InputControl {
                 Output(new{results,language,capture,localOcr=engine!=null,reason=engine==null?"A Windows OCR language pack is unavailable.":""});return;
             }
         }
-        var nodes=VisibleNodes(area,origin,browser,narrow,out ignored,out ignoredPage);
+        var nodes=VisibleNodes(area,origin,browser,narrow,out ignored,out ignoredPage,browser&&op=="item-activate"?str("key"):null);
         if(op=="item-search"){
             var query=str("query");if(query.Length<1||query.Length>160||query.Any(char.IsControl))throw new Exception("Invalid search text.");
             var edits=nodes.Where(n=>n.role=="Edit"&&SearchLabel.IsMatch(n.name)&&!System.Text.RegularExpressions.Regex.IsMatch(n.name+" "+n.automation,"address|urlbar|omnibox|location bar",System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();

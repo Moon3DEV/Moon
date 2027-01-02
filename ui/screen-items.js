@@ -288,6 +288,33 @@ function rankedVisibleTitles(items,query){
   return ranked.filter(r=>r.score>=ranked[0].score-12)
     .sort((a,b)=>Math.round(b.score/4)-Math.round(a.score/4)||a.item.box[1]-b.item.box[1]).map(r=>r.item);
 }
+// An exact version or a single clearly credited release can resolve a
+// choice. Never use row order to break a tie between different recordings.
+function bestRecording(items,query){
+  if(!query||!items.length)return null;
+  const scored=items.map(item=>{
+    const title=cleanWords(item.title),score=visibleTitleScore(item,query);
+    const release=/\b(?:topic|vevo)$/i.test(cleanWords(item.channel||item.artist||''));
+    const recording=title===query+' slowed'||title===query+' sped up';
+    // Extra credits after a distinctive multi-word title are common.
+    // A partial title needs both a channel and a normal song duration.
+    const seconds=durationSeconds(item.duration);
+    const credited=items.length===1&&query.includes(' ')&&query.length>=9&&
+      !!item.channel&&seconds>=60&&seconds<=600&&score>0&&
+      relatedYoutubeTitle(title.split(' ').slice(0,query.split(' ').length).join(' '),query)&&
+      !/\b(?:cover|remix|sped|slowed|reaction|compilation|karaoke|live|instrumental|tutorial|trailer)\b/.test(title);
+    if(score!==100&&!recording&&!credited)return null;
+    if(item.source==='ocr-page'&&(!item.hasViews||(!item.channel&&!item.duration)))return null;
+    if(item.source!=='ocr-page'&&!validYoutubeLink(item.link))return null;
+    return {item,score:(recording?80:100)+(release?10:0)};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score);
+  if(!scored.length||scored[0].score-(scored[1]?.score||0)<10)return null;
+  const best=scored[0].item;
+  if(items.some(other=>other!==best&&(cleanWords(other.title)!==cleanWords(best.title)||
+     !/\b(?:topic|vevo)$/i.test(cleanWords(best.channel||best.artist||'')))&&
+     visibleTitleScore(other,query)>=visibleTitleScore(best,query)-8))return null;
+  return {...best,needsChoice:false,verifyTitle:best.source==='ocr-page'};
+}
 function visibleTitleMatches(items,title){
   if(!title)return [];
   const videos=new Set();
@@ -572,7 +599,7 @@ function youtubeOcrResults(request,view,shot,area){
     const channel=meta.find(near=>near.box[1]>y+24*scale&&near.box[1]<y+82*scale&&!viewCount.test(near.text)&&!/\b(?:by|ago)\b/i.test(near.text))?.text||'';
     if(!terms.every(term=>words.includes(term))&&!visibleTitleScore({title,channel,type},view.titleQuery))return [];
     return [{key:'ocr-result-'+cleanWords(title)+'-'+Math.round(x/48)+'-'+Math.round(y/48),name:title,title,type,
-      box:row.box,channel,duration:runtime?.text||'',pageText:title,musicCue,visual:true,source:'ocr-page',needsChoice:true}];
+      box:row.box,channel,hasViews:viewCount.test(cues),duration:runtime?.text||'',pageText:title,musicCue,visual:true,source:'ocr-page',needsChoice:true}];
   }).slice(0,5);
 }
 function youtubeOcrThumbnailEvidence(request,view,shot,area){
@@ -725,8 +752,8 @@ async function resolveScreenItem(request,io){
   const previous=screenCache.get(io.window);
   const userPhrase=request.phrase;
   const requestedTitle=requestedSongTitle(request);
-  async function observe(cache,progressOnly=false){
-    const result=await io.tool('item-list',{stamp:cache?.stamp||'',...(progressOnly?{progressOnly:true}:{})});io.check();
+  async function observe(cache,progressOnly=false,narrow=false,titleLookup=false){
+    const result=await io.tool('item-list',{stamp:cache?.stamp||'',...(titleLookup?{titleLookup:true}:{}),...(narrow?{narrow:true}:{}),...(progressOnly?{progressOnly:true}:{})});io.check();
     if(result.progressOnly){
       if(!progressOnly||result.window!==cache.window||result.url!==cache.url||result.title!==cache.title)return null;
       return {...result,rows:[],items:[]};
@@ -742,7 +769,8 @@ async function resolveScreenItem(request,io){
     const view={...(reuse?cache:{}),...result,rows,items,titleQuery};
     screenCache.clear();screenCache.set(view.window||io.window,view);return view;
   }
-  let view=await observe(previous);
+  const lookup=!!(io.browser&&requestedTitle&&request.verb==='play'&&!request.selected);
+  let view=await observe(previous,false,false,lookup);
   // A freshly opened results tab can have a URL before it exposes any cards.
   // Recheck the same search once locally before paying for a screenshot.
   if(io.browser&&requestedTitle&&!request.selected&&!request.visibleOnly&&
@@ -750,7 +778,7 @@ async function resolveScreenItem(request,io){
     const page=youtubePage(view.url);
     if(page?.pathname==='/results'&&cleanWords(page.searchParams.get('search_query')||'')===requestedTitle){
       await io.delay(180);io.check();
-      const ready=await observe(null);
+      const ready=await observe(null,false,false,lookup);
       if(ready.window!==view.window||!observedPage(view.url,ready.url))
         return 'The YouTube search changed while loading. I stopped before clicking.';
       view=ready;
@@ -846,7 +874,8 @@ async function resolveScreenItem(request,io){
     if(local.length){
       add(local);
       io.note('Local YouTube result OCR',local.length+' matching title'+(local.length===1?'':'s')+' read from the results pane.');
-      if(ranksNow().some(rank=>rank.lexical>0&&rank.score>=.54))return;
+      if(ranksNow().some(rank=>rank.lexical>0&&rank.score>=.54)||
+         (request.verb==='play'&&bestRecording(local,view.titleQuery)))return;
     }
     // A literal title can use local OCR and the optional metadata search.
     // Keep visual requests and an unlinked title on the existing vision path.
@@ -886,6 +915,12 @@ async function resolveScreenItem(request,io){
         thumbnailConfidenceFor(card,thumbnailOnlyTerms(card,phrase()))>=.8;
     };
     if(isClear())return;
+    // Read visible result titles before attempting individual thumbnail crops.
+    if(plainTitle&&youtubePage(view.url)?.pathname==='/results'&&request.verb==='play'&&
+       !request.selected&&!request.alias&&!request.cachedMusic){
+      await readVisualItems(phase,view.items.some(i=>i.thumbnailBox));
+      if(relatedChoices().length||visibleTitleMatches(view.items,view.titleQuery).length)return;
+    }
     await readKnownThumbnails();
     ranks=ranksNow();
     if(isClear())return;
@@ -1037,8 +1072,9 @@ async function resolveScreenItem(request,io){
   async function waitForPage(result){
     if(result?.verified===false&&!result.expectedUrl)return false;
     for(let poll=0;poll<3;poll++){
-      await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
-      view=await observe(null);
+      if(poll||!result?.resultsReady)await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
+      view=await observe(null,false,!!(youtubeApp&&plainTitle&&poll===0),lookup);
+      if(view.limited&&poll===0&&youtubeApp&&plainTitle)continue;
       if(!result?.expectedUrl)return true;
       // A settled title plus fresh candidate controls can go straight to
       // confirmation. Still wait for a blank or stale page to populate.
@@ -1124,6 +1160,8 @@ async function resolveScreenItem(request,io){
               choices=relatedChoices();
             }
             if(choices.length){
+              const winner=view.url&&bestRecording(choices,titleQuery);
+              if(winner){direct=[winner];item=winner;ranks=ranksNow();break;}
               choices=choices.slice(0,5);
               const names=choices.map(i=>visibleMusicChoiceName(i,choices));
               io.trace(view.items.map(itemView),{id:null,reason:'Hidden search query, confirm visible title'},ranksNow(),view);
@@ -1148,6 +1186,10 @@ async function resolveScreenItem(request,io){
       }
       if(item||visibleChoice().length>1)break;
     }
+  }
+  if(youtubeApp&&request.verb==='play'&&!request.selected&&direct.length&&youtubePage(view.url)){
+    const winner=bestRecording(direct,titleQuery);
+    if(winner){direct=[winner];item=winner;}
   }
   const uncertainTitle=stayHere&&!!titleQuery&&!direct.length&&request.verb==='play';
   const musicChoices=uncertainTitle?ranks.filter(rank=>rank.score>=.54&&rank.lexical>0)
@@ -1374,6 +1416,10 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
     if(before&&!result?.dry){
       await delay(90);
       const placement=await helpers.browserContext(before,args.url);
+      // A verified results tab can be read immediately. Empty/stale lists still retry.
+      if(placement?.verified&&placement.foreground&&placement.window===binding.window&&
+         youtubePage(args.url)?.pathname==='/results'&&placement.url&&observedPage(args.url,placement.url))
+        return {...result,resultsReady:true};
       if(placement&&!placement.verified){
         await delay(450);
         await helpers.browserContext(before,args.url);
@@ -1495,13 +1541,19 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
       const original=v.visualShot;
       const area=original&&screenshotRegion(original);
       if(!area||!insideBox(item.box,area))throw Error('The visible tile has no current capture.');
-      const fresh=await tool('observe',{narrow:true,page:true,pageBox:original.pageBox,skipOcr:true});
+      const fresh=await tool('observe',{narrow:true,page:true,pageBox:original.pageBox,skipOcr:!item.verifyTitle});
       check();
       const [left,top,width,height]=item.box,px=left+width/2,py=top+height/2;
       const imageX=Math.round((px-area[0])*1000/area[2]),imageY=Math.round((py-area[1])*1000/area[3]);
       if(!fresh?.image||fresh.window!==v.window||fresh.title!==v.title||fresh.width!==v.width||fresh.height!==v.height||
         screenshotRegion(fresh).some((n,i)=>n!==area[i])||!await sameVisualTarget(original.image,fresh.image,imageX,imageY))
         throw Error('The visible tile moved. Ask again to identify it.');
+      if(item.verifyTitle){
+        const reread=youtubeOcrResults({phrase:v.titleQuery,verb:'play'},v,fresh,area);
+        if(!reread.some(row=>row.key===item.key&&row.title===item.title&&row.channel===item.channel&&
+           row.duration===item.duration&&row.hasViews&&insideBox([px,py,1,1],row.box)))
+          throw Error('The title or artist changed while I checked it. I did not click.');
+      }
       const x=Math.round(px*1000/v.width),y=Math.round(py*1000/v.height);
       return tool('click',{x,y,width:v.width,height:v.height});
     },
