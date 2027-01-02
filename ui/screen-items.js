@@ -752,8 +752,8 @@ async function resolveScreenItem(request,io){
   const previous=screenCache.get(io.window);
   const userPhrase=request.phrase;
   const requestedTitle=requestedSongTitle(request);
-  async function observe(cache,progressOnly=false,narrow=false){
-    const result=await io.tool('item-list',{stamp:cache?.stamp||'',...(narrow?{narrow:true}:{}),...(progressOnly?{progressOnly:true}:{})});io.check();
+  async function observe(cache,progressOnly=false,narrow=false,titleLookup=false){
+    const result=await io.tool('item-list',{stamp:cache?.stamp||'',...(titleLookup?{titleLookup:true}:{}),...(narrow?{narrow:true}:{}),...(progressOnly?{progressOnly:true}:{})});io.check();
     if(result.progressOnly){
       if(!progressOnly||result.window!==cache.window||result.url!==cache.url||result.title!==cache.title)return null;
       return {...result,rows:[],items:[]};
@@ -769,7 +769,8 @@ async function resolveScreenItem(request,io){
     const view={...(reuse?cache:{}),...result,rows,items,titleQuery};
     screenCache.clear();screenCache.set(view.window||io.window,view);return view;
   }
-  let view=await observe(previous);
+  const lookup=!!(io.browser&&requestedTitle&&request.verb==='play'&&!request.selected);
+  let view=await observe(previous,false,false,lookup);
   // A freshly opened results tab can have a URL before it exposes any cards.
   // Recheck the same search once locally before paying for a screenshot.
   if(io.browser&&requestedTitle&&!request.selected&&!request.visibleOnly&&
@@ -777,7 +778,7 @@ async function resolveScreenItem(request,io){
     const page=youtubePage(view.url);
     if(page?.pathname==='/results'&&cleanWords(page.searchParams.get('search_query')||'')===requestedTitle){
       await io.delay(180);io.check();
-      const ready=await observe(null);
+      const ready=await observe(null,false,false,lookup);
       if(ready.window!==view.window||!observedPage(view.url,ready.url))
         return 'The YouTube search changed while loading. I stopped before clicking.';
       view=ready;
@@ -1071,8 +1072,8 @@ async function resolveScreenItem(request,io){
   async function waitForPage(result){
     if(result?.verified===false&&!result.expectedUrl)return false;
     for(let poll=0;poll<3;poll++){
-      await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
-      view=await observe(null,false,!!(youtubeApp&&plainTitle&&poll===0));
+      if(poll||!result?.resultsReady)await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
+      view=await observe(null,false,!!(youtubeApp&&plainTitle&&poll===0),lookup);
       if(view.limited&&poll===0&&youtubeApp&&plainTitle)continue;
       if(!result?.expectedUrl)return true;
       // A settled title plus fresh candidate controls can go straight to
@@ -1415,6 +1416,10 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
     if(before&&!result?.dry){
       await delay(90);
       const placement=await helpers.browserContext(before,args.url);
+      // A verified results tab can be read immediately. Empty/stale lists still retry.
+      if(placement?.verified&&placement.foreground&&placement.window===binding.window&&
+         youtubePage(args.url)?.pathname==='/results'&&placement.url&&observedPage(args.url,placement.url))
+        return {...result,resultsReady:true};
       if(placement&&!placement.verified){
         await delay(450);
         await helpers.browserContext(before,args.url);
