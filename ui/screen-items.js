@@ -757,7 +757,7 @@ async function resolveScreenItem(request,io){
     }
     while(thumbnailTextCache.size>350)thumbnailTextCache.delete(thumbnailTextCache.keys().next().value);
   }
-  async function readVisualItems(phase){
+  async function readVisualItems(phase,localOnly=false){
     const pageKey=[phase,view.window,view.url||view.title].join('|');
     if(!io.browser||pageReads.has(pageKey)||pageReadCount[phase]>=(phase==='search'?2:1))return;
     pageReads.add(pageKey);pageReadCount[phase]++;
@@ -795,7 +795,7 @@ async function resolveScreenItem(request,io){
     }
     // A literal title can use local OCR and the optional metadata search.
     // Keep visual requests and an unlinked title on the existing vision path.
-    if(namedTitle&&!titleLabel)return;
+    if(localOnly||namedTitle&&!titleLabel)return;
     if(pageVisionPhases.has(phase))return;
     pageVisionPhases.add(phase);
     let result;
@@ -886,8 +886,10 @@ async function resolveScreenItem(request,io){
   const titleQuery=view.titleQuery;
   const namedTitle=youtubeApp&&youtubeTitleQuery(request);
   const resultsPage=youtubePage(view.url);
-  const alreadySearched=!!namedTitle&&resultsPage?.pathname==='/results'&&
-    cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(namedTitle);
+  const plainTitle=namedTitle||(!request.selected&&!request.pick&&!request.alias&&!request.cachedMusic&&titleQuery&&
+    cleanWords(request.phrase)===titleQuery&&keywords(titleQuery).length===1?titleQuery:'');
+  const alreadySearched=!!plainTitle&&resultsPage?.pathname==='/results'&&
+    cleanWords(resultsPage.searchParams.get('search_query'))===cleanWords(plainTitle);
   let direct=visibleTitleMatches(view.items,titleQuery);
   const titleLabel=titleQuery&&view.rows.find(row=>row.role==='Text'&&matchesSongTitle(row.name,titleQuery));
   // Opera may omit the query string. Use the tab label only to decide whether
@@ -924,12 +926,23 @@ async function resolveScreenItem(request,io){
   const initialRanks=ranksNow(),initialTop=initialRanks[0],initialGap=initialTop?.score-(initialRanks[1]?.score||0);
   const strongVisibleMatch=initialTop?.score>=.75&&initialGap>=.14;
   const searchFirst=youtubeApp&&!direct.length&&!stayHere&&!request.visibleReference&&!strongVisibleMatch&&!request.alias&&!request.cachedMusic&&!request.pick&&!request.selected&&!positional&&keywords(request.phrase).length>0;
+  // A hidden query is not proof of navigation. Only offer fresh, matching
+  // choices in the same window. Never activate based on the tab caption.
+  function hiddenSearch(expected){
+    const wanted=youtubePage(expected),seen=youtubePage(view.url);
+    if(!plainTitle||!wanted||!seen||view.window!==originalPage.window||
+       wanted.origin!==seen.origin||seen.pathname!=='/results'||wanted.pathname!=='/results'||
+       seen.searchParams.has('search_query')||wanted.searchParams.has('sp'))return false;
+    const caption=String(view.title||'').replace(/^\s*\(\d+\)\s*/,'').replace(/\s*[-·]\s*YouTube(?:\s*[-·].*)?$/i,'');
+    return cleanWords(caption)===cleanWords(wanted.searchParams.get('search_query'));
+  }
   async function waitForPage(result){
     if(result?.verified===false&&!result.expectedUrl)return false;
     for(let poll=0;poll<3;poll++){
       await io.delay((youtubeApp?[100,360,950]:[250,480,750])[poll]);
       view=await observe(null);
       if(!result?.expectedUrl)return true;
+      if(poll>=1&&hiddenSearch(result.expectedUrl))return false;
       if(observedPage(result.expectedUrl,view.url)&&(poll===2||view.items.some(i=>mediaTypes.includes(i.type)&&!i.isAd&&!i.isShort)))return true;
     }
     return false;
@@ -994,6 +1007,21 @@ async function resolveScreenItem(request,io){
         const result=await io.search(query,view,stage);searched=true;
         if(result?.dry)return 'Dry run · would search for “'+query+'”.';
         if(!await waitForPage(result)){
+          if(stage==='youtube-search'&&request.verb==='play'&&hiddenSearch(result.expectedUrl)){
+            let choices=visibleTitleMatches(view.items,titleQuery);
+            if(!choices.length){
+              await readVisualItems('search',true);
+              choices=view.items.filter(i=>i.source==='ocr-page'&&['video','song'].includes(i.type)&&
+                (matchesSongTitle(i.title,titleQuery)||cleanWords(i.title).startsWith(titleQuery+' ')));
+            }
+            if(choices.length){
+              choices=choices.slice(0,5);
+              const names=choices.map(i=>visibleMusicChoiceName(i,choices));
+              io.trace(view.items.map(itemView),{id:null,reason:'Hidden search query, confirm visible title'},ranksNow(),view);
+              io.choice(names,choices,{kind:'media'});
+              return 'Which result should I play?\n'+names.map((name,index)=>(index+1)+'. '+name).join('\n');
+            }
+          }
           io.note('Search page unverified','The current tab did not show the requested search address.');
           ranks=[];continue;
         }
@@ -1069,6 +1097,13 @@ async function resolveScreenItem(request,io){
     const visible=view.items.filter(i=>!i.isAd&&!i.isShort&&i.type!=='ad'&&i.type!=='short');
     const options=(mediaRequest?visible.filter(i=>mediaTypes.includes(i.type)):visible).slice(0,mediaRequest?5:3);
     if(options.length)io.choice(options.map(i=>i.title),options,mediaRequest?{kind:'media'}:{});
+    if(!options.length&&io.browser&&request.verb==='play'&&searched&&
+       (youtubeApp||/youtube/i.test(view.title||'')||youtubePage(view.url))){
+      const reason=!view.url?'Opera didn’t expose the page address.':
+        thumbnailCapabilityError||(!youtubePage(view.url)?'I couldn’t verify the YouTube tab.':
+          'I couldn’t verify the search page or read matching video titles.');
+      return reason+' I didn’t click.'+(io.metadataEnabled?.()?'':' For a second search method, turn on “Use yt-dlp for search” in Music search.');
+    }
     if(!options.length&&thumbnailCapabilityError&&youtubeApp)return 'I couldn’t read a playable YouTube result. '+thumbnailCapabilityError+' Can you share the title or link?';
     return (searched?'After looking again, ':'')+'I see '+(options.map(i=>'“'+i.title+'”').join(', ')||'no identifiable items')+'.'+(thumbnailCapabilityError&&youtubeApp?' Thumbnail inspection was unavailable: '+thumbnailCapabilityError.replace(/[. ]+$/,'')+'. I did not guess or click.':'')+' Which item did you mean?';
   }
@@ -1230,6 +1265,7 @@ function screenResolverIO(scope,binding,tool,invoke,check,helpers={}){
     return result;
   }
   const io={app,get window(){return binding.window;},browser:scope.browser,subject,tool,check,delay,feed,history:read,facts:rankFacts(scope.goal),
+    metadataEnabled:()=>!!helpers.youtubeSearchEnabled?.(),
     musicSearch:/^youtube(?:-music)?$/.test(cleanWords(mediaAppId(scope.app,binding.url||'' )).replace(/ /g,'-')),
     confirmLongMusic:helpers.confirmLongMusic,
     beforeChange:helpers.browserContext?()=>agentDry.checked?null:helpers.browserContext():null,
