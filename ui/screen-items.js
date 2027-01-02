@@ -1344,12 +1344,12 @@ async function resolveScreenItem(request,io){
       continue;
     }
     if(result?.dry)return 'Dry run · selected “'+item.title+'”.';
-    let resumedPlay=false,progress=null,probeUsed=false;
+    let resumedPlay=false,progress=null,probeUsed=false,recheckedClock=false;
     const started=Date.now();
     for(let poll=0;poll<(youtubeApp?8:before?6:14)&&Date.now()-started<(youtubeApp?5000:12000);poll++){
-      await io.delay(youtubeApp?[160,260,400,520,600,700,780,850][poll]:poll<3?350:850);
+      await io.delay(youtubeApp?(poll===1&&Number.isFinite(progress?.seconds)?160:[160,260,400,520,600,700,780,850][poll]):poll<3?350:850);
       // Only probe after a full read identified the requested playing session.
-      // If the timeline stalls, the next poll restores full seek and error checks.
+      // Allow one more lightweight sample for a coarse Windows media clock.
       const probe=!before&&!probeUsed&&Number.isFinite(progress?.seconds)&&
         lastEvidence?.checks?.mediaSessionPlaying&&lastEvidence.checks.urlMatch;
       if(probe)probeUsed=true;
@@ -1359,6 +1359,9 @@ async function resolveScreenItem(request,io){
       if(fresh.progressOnly&&(!fresh.playback?.playing||fresh.playback.title!==progress.title||
          !Number.isFinite(fresh.playback.position)||fresh.playback.position<=progress.seconds)){
         if(!fresh.playback?.playing||fresh.playback.title!==progress.title)progress=null;
+        else if(!recheckedClock&&fresh.playback.position===progress.seconds){
+          recheckedClock=true;probeUsed=false;
+        }
         continue;
       }
       if(fresh.watchProbe||fresh.window!==view.window||fresh.url!==view.url||fresh.title!==view.title||poll>=2)before=null;
